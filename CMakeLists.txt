@@ -39,6 +39,11 @@ include(Options)
 set_options()
 set_directory_options()
 
+if(OPTION_GODOT)
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+    add_definitions(-DWITH_GODOT)
+endif()
+
 include(Static)
 set_static_if_needed()
 
@@ -125,6 +130,18 @@ find_package(ZLIB)
 find_package(LibLZMA)
 find_package(LZO)
 find_package(PNG)
+if(OPTION_GODOT AND NOT PNG_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/thirdparty/libpng/CMakeLists.txt")
+    set(PNG_SHARED OFF CACHE BOOL "" FORCE)
+    set(PNG_STATIC ON CACHE BOOL "" FORCE)
+    set(PNG_FRAMEWORK OFF CACHE BOOL "" FORCE)
+    set(PNG_TESTS OFF CACHE BOOL "" FORCE)
+    set(PNG_TOOLS OFF CACHE BOOL "" FORCE)
+    set(PNG_EXECUTABLES OFF CACHE BOOL "" FORCE)
+    add_subdirectory("${CMAKE_SOURCE_DIR}/thirdparty/libpng" "${CMAKE_BINARY_DIR}/thirdparty/libpng" EXCLUDE_FROM_ALL)
+    target_compile_options(png_static PRIVATE -w)
+    add_library(PNG::PNG ALIAS png_static)
+    set(PNG_FOUND TRUE)
+endif()
 
 if(WIN32 OR EMSCRIPTEN)
     # Windows uses WinHttp for HTTP requests.
@@ -472,3 +489,7 @@ if(APPLE OR WIN32)
 endif()
 
 include(InstallAndPackage)
+
+if(OPTION_GODOT)
+    add_subdirectory(${CMAKE_SOURCE_DIR}/godot)
+endif()

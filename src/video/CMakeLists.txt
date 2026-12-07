@@ -40,6 +40,12 @@ if(NOT OPTION_DEDICATED)
 endif()
 
 add_files(
+    godot_v.cpp
+    godot_v.h
+    CONDITION OPTION_GODOT
+)
+
+add_files(
     dedicated_v.cpp
     dedicated_v.h
     null_v.cpp

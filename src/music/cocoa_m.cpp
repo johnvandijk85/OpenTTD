@@ -98,8 +98,25 @@ bool MusicDriver_Cocoa::IsSongPlaying()
  */
 void MusicDriver_Cocoa::Stop()
 {
-	if (_player != nullptr) DisposeMusicPlayer(_player);
-	if (_sequence != nullptr) DisposeMusicSequence(_sequence);
+	this->StopSong();
+	if (_sequence != nullptr) {
+		AUGraph graph = nullptr;
+		if (MusicSequenceGetAUGraph(_sequence, &graph) == noErr && graph != nullptr) {
+			AUGraphStop(graph);
+			AUGraphUninitialize(graph);
+			AUGraphClose(graph);
+		}
+	}
+	if (_player != nullptr) {
+		DisposeMusicPlayer(_player);
+		_player = nullptr;
+	}
+	if (_sequence != nullptr) {
+		DisposeMusicSequence(_sequence);
+		_sequence = nullptr;
+	}
+	_seq_length = 0;
+	_playing = false;
 }
 
 
@@ -175,8 +192,16 @@ void MusicDriver_Cocoa::PlaySong(const MusicSongInfo &song)
  */
 void MusicDriver_Cocoa::StopSong()
 {
-	MusicPlayerStop(_player);
-	MusicPlayerSetSequence(_player, nullptr);
+	if (_player != nullptr) {
+		MusicPlayerStop(_player);
+		MusicPlayerSetSequence(_player, nullptr);
+	}
+	if (_sequence != nullptr) {
+		AUGraph graph = nullptr;
+		if (MusicSequenceGetAUGraph(_sequence, &graph) == noErr && graph != nullptr) {
+			AUGraphStop(graph);
+		}
+	}
 	_playing = false;
 }
 

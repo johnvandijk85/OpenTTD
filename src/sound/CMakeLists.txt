@@ -31,6 +31,12 @@ if(NOT OPTION_DEDICATED)
 endif()
 
 add_files(
+    godot_s.cpp
+    godot_s.h
+    CONDITION OPTION_GODOT
+)
+
+add_files(
     sound_driver.hpp
     null_s.cpp
     null_s.h

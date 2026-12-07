@@ -660,6 +660,14 @@ bool ExtractTar(const std::string &tar_filename, Subdirectory subdir)
 	return true;
 }
 
+static std::string _godot_data_dir;
+
+void SetGodotDataDir(std::string_view dir)
+{
+	_godot_data_dir = dir;
+	if (!_godot_data_dir.empty()) AppendPathSeparator(_godot_data_dir);
+}
+
 #if defined(_WIN32)
 /**
  * Determine the base (personal dir and game data dir) paths
@@ -839,24 +847,28 @@ void DetermineBasePaths(std::string_view exe)
 		_searchpaths[Searchpath::WorkingDir] = tmp;
 	}
 
-	/* Change the working directory to that one of the executable */
-	if (ChangeWorkingDirectoryToExecutable(exe)) {
-		char buf[MAX_PATH];
-		if (getcwd(buf, lengthof(buf)) == nullptr) {
-			tmp.clear();
-		} else {
-			tmp = buf;
-		}
-		AppendPathSeparator(tmp);
-		_searchpaths[Searchpath::BinaryDir] = tmp;
+	if (!_godot_data_dir.empty()) {
+		_searchpaths[Searchpath::BinaryDir] = _godot_data_dir;
 	} else {
-		_searchpaths[Searchpath::BinaryDir].clear();
-	}
+		/* Change the working directory to that one of the executable */
+		if (ChangeWorkingDirectoryToExecutable(exe)) {
+			char buf[MAX_PATH];
+			if (getcwd(buf, lengthof(buf)) == nullptr) {
+				tmp.clear();
+			} else {
+				tmp = buf;
+			}
+			AppendPathSeparator(tmp);
+			_searchpaths[Searchpath::BinaryDir] = tmp;
+		} else {
+			_searchpaths[Searchpath::BinaryDir].clear();
+		}
 
-	if (cwd[0] != '\0') {
-		/* Go back to the current working directory. */
-		if (chdir(cwd) != 0) {
-			Debug(Facility::Misc, Severity::Critical, "Failed to return to working directory!");
+		if (cwd[0] != '\0') {
+			/* Go back to the current working directory. */
+			if (chdir(cwd) != 0) {
+				Debug(Facility::Misc, Severity::Critical, "Failed to return to working directory!");
+			}
 		}
 	}
 
@@ -867,12 +879,16 @@ void DetermineBasePaths(std::string_view exe)
 	AppendPathSeparator(tmp);
 	_searchpaths[Searchpath::InstallationDir] = std::move(tmp);
 #endif
+	if (!_godot_data_dir.empty()) {
+		_searchpaths[Searchpath::ApplicationBundleDir] = _godot_data_dir;
+	} else {
 #ifdef WITH_COCOA
 extern void CocoaSetApplicationBundleDir();
-	CocoaSetApplicationBundleDir();
+		CocoaSetApplicationBundleDir();
 #else
-	_searchpaths[Searchpath::ApplicationBundleDir].clear();
+		_searchpaths[Searchpath::ApplicationBundleDir].clear();
 #endif
+	}
 
 	/* Look for Atari release of Transport Tycoon Deluxe for original data files */
 	std::string config_file_path;

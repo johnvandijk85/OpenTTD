@@ -74,6 +74,10 @@
 #include "social_integration.h"
 #include "core/string_consumer.hpp"
 #include "window_func.h"
+#ifdef WITH_GODOT
+#include "godot_host.h"
+#include "video/godot_v.h"
+#endif
 
 #include "linkgraph/linkgraphschedule.h"
 
@@ -93,6 +97,12 @@ void DoPaletteAnimations();
 void MusicLoop();
 void CallWindowGameTickEvent();
 bool HandleBootstrap();
+bool HandleBootstrapBegin();
+bool HandleBootstrapFinish();
+
+#ifdef WITH_GODOT
+static bool _godot_host_active = false;
+#endif
 
 extern void CheckCaches();
 extern Company *DoStartupNewCompany(bool is_ai, CompanyID company = CompanyID::Invalid());
@@ -111,6 +121,12 @@ NewGRFScanCallback *_request_newgrf_scan_callback = nullptr;
  */
 void UserErrorI(const std::string &str)
 {
+#ifdef WITH_GODOT
+	if (_godot_host_active) {
+		Debug(Facility::Misc, Severity::Critical, "OpenTTD UserError: {}", str);
+		throw OpenTTDHostError(str);
+	}
+#endif
 	ShowOSErrorBox(str, false);
 	if (VideoDriver::GetInstance() != nullptr) VideoDriver::GetInstance()->Stop();
 
@@ -128,6 +144,12 @@ void UserErrorI(const std::string &str)
 /* Doxygen in error_func.h */
 void FatalErrorI(const std::string &str)
 {
+#ifdef WITH_GODOT
+	if (_godot_host_active) {
+		Debug(Facility::Misc, Severity::Critical, "OpenTTD FatalError: {}", str);
+		throw OpenTTDHostError(str);
+	}
+#endif
 	if (VideoDriver::GetInstance() == nullptr || VideoDriver::GetInstance()->HasGUI()) {
 		ShowOSErrorBox(str, true);
 	}
@@ -479,15 +501,9 @@ static std::vector<OptionData> CreateOptions()
 }
 
 /**
- * Main entry point for this lovely game.
- * @param arguments The command line arguments passed to the application.
- * @return 0 when there is no error.
+ * Shared startup state for both standalone openttd_main() and embedded OpenTTDHostSession.
  */
-int openttd_main(std::span<std::string_view> arguments)
-{
-	_game_session_stats.start_time = std::chrono::steady_clock::now();
-	_game_session_stats.savegame_size = std::nullopt;
-
+struct StartupContext {
 	std::string musicdriver;
 	std::string sounddriver;
 	std::string videodriver;
@@ -500,305 +516,502 @@ int openttd_main(std::span<std::string_view> arguments)
 	bool dedicated = false;
 	bool only_local_path = false;
 
-	extern bool _dedicated_forks;
-	_dedicated_forks = false;
+	std::optional<int> InitPhase1(std::span<std::string_view> arguments)
+	{
+		_game_session_stats.start_time = std::chrono::steady_clock::now();
+		_game_session_stats.savegame_size = std::nullopt;
 
-	_game_mode = GameMode::Menu;
-	_switch_mode = SwitchMode::Menu;
+		extern bool _dedicated_forks;
+		_dedicated_forks = false;
 
-	auto options = CreateOptions();
-	GetOptData mgo(arguments.subspan(1), options);
+		_game_mode = GameMode::Menu;
+		_switch_mode = SwitchMode::Menu;
 
-	int i;
-	while ((i = mgo.GetOpt()) != -1) {
-		switch (i) {
-		case 'I': graphics_set = mgo.opt; break;
-		case 'S': sounds_set = mgo.opt; break;
-		case 'M': music_set = mgo.opt; break;
-		case 'm': musicdriver = mgo.opt; break;
-		case 's': sounddriver = mgo.opt; break;
-		case 'v': videodriver = mgo.opt; break;
-		case 'b': blitter = mgo.opt; break;
-		case 'D':
-			musicdriver = "null";
-			sounddriver = "null";
-			videodriver = "dedicated";
-			blitter = "null";
-			dedicated = true;
-			SetDebugString("net=4", ShowInfoI);
-			if (!mgo.opt.empty()) {
-				scanner->dedicated_host = ParseFullConnectionString(mgo.opt, scanner->dedicated_port);
-			}
-			break;
-		case 'f': _dedicated_forks = true; break;
-		case 'n':
-			scanner->connection_string = mgo.opt; // host:port#company parameter
-			break;
-		case 'p':
-			scanner->join_server_password = mgo.opt;
-			break;
-		case 'r': ParseResolution(resolution, mgo.opt); break;
-		case 't':
-			if (auto value = ParseInteger(mgo.opt); value.has_value()) {
-				scanner->startyear = TimerGameCalendar::Year(*value);
-			} else {
-				fmt::print(stderr, "Invalid start year: {}\n", mgo.opt);
-			}
-			break;
-		case 'd': {
-#if defined(_WIN32)
-				CreateConsole();
-#endif
-				if (!mgo.opt.empty()) SetDebugString(mgo.opt, ShowInfoI);
+		auto options = CreateOptions();
+		GetOptData mgo(arguments.subspan(1), options);
+
+		int i;
+		while ((i = mgo.GetOpt()) != -1) {
+			switch (i) {
+			case 'I': this->graphics_set = mgo.opt; break;
+			case 'S': this->sounds_set = mgo.opt; break;
+			case 'M': this->music_set = mgo.opt; break;
+			case 'm': this->musicdriver = mgo.opt; break;
+			case 's': this->sounddriver = mgo.opt; break;
+			case 'v': this->videodriver = mgo.opt; break;
+			case 'b': this->blitter = mgo.opt; break;
+			case 'D':
+				this->musicdriver = "null";
+				this->sounddriver = "null";
+				this->videodriver = "dedicated";
+				this->blitter = "null";
+				this->dedicated = true;
+				SetDebugString("net=4", ShowInfoI);
+				if (!mgo.opt.empty()) {
+					this->scanner->dedicated_host = ParseFullConnectionString(mgo.opt, this->scanner->dedicated_port);
+				}
 				break;
-			}
-		case 'e':
-			/* Allow for '-e' before or after '-g'. */
-			switch (_switch_mode) {
-				case SwitchMode::Menu: _switch_mode = SwitchMode::Editor; break;
-				case SwitchMode::LoadGame: _switch_mode = SwitchMode::LoadScenario; break;
-				case SwitchMode::StartHeightmap: _switch_mode = SwitchMode::LoadHeightmap; break;
-				default: break;
-			}
-			break;
-		case 'g':
-			if (!mgo.opt.empty()) {
-				_file_to_saveload.name = mgo.opt;
-
-				std::string extension = FS2OTTD(std::filesystem::path(OTTD2FS(_file_to_saveload.name)).extension().native());
-				auto [ft, _] = FiosGetSavegameListCallback(SaveLoadOperation::Load, _file_to_saveload.name, extension);
-				if (ft == FIOS_TYPE_INVALID) {
-					std::tie(ft, _) = FiosGetScenarioListCallback(SaveLoadOperation::Load, _file_to_saveload.name, extension);
+			case 'f': _dedicated_forks = true; break;
+			case 'n':
+				this->scanner->connection_string = mgo.opt; // host:port#company parameter
+				break;
+			case 'p':
+				this->scanner->join_server_password = mgo.opt;
+				break;
+			case 'r': ParseResolution(this->resolution, mgo.opt); break;
+			case 't':
+				if (auto value = ParseInteger(mgo.opt); value.has_value()) {
+					this->scanner->startyear = TimerGameCalendar::Year(*value);
+				} else {
+					fmt::print(stderr, "Invalid start year: {}\n", mgo.opt);
 				}
-				if (ft == FIOS_TYPE_INVALID) {
-					std::tie(ft, _) = FiosGetHeightmapListCallback(SaveLoadOperation::Load, _file_to_saveload.name, extension);
+				break;
+			case 'd': {
+#if defined(_WIN32)
+					CreateConsole();
+#endif
+					if (!mgo.opt.empty()) SetDebugString(mgo.opt, ShowInfoI);
+					break;
 				}
-
+			case 'e':
 				/* Allow for '-e' before or after '-g'. */
-				switch (ft.abstract) {
-					case AbstractFileType::Savegame: _switch_mode = (_switch_mode == SwitchMode::Editor ? SwitchMode::LoadScenario : SwitchMode::LoadGame); break;
-					case AbstractFileType::Scenario: _switch_mode = (_switch_mode == SwitchMode::Editor ? SwitchMode::LoadScenario : SwitchMode::LoadGame); break;
-					case AbstractFileType::Heightmap: _switch_mode = (_switch_mode == SwitchMode::Editor ? SwitchMode::LoadHeightmap : SwitchMode::StartHeightmap); break;
+				switch (_switch_mode) {
+					case SwitchMode::Menu: _switch_mode = SwitchMode::Editor; break;
+					case SwitchMode::LoadGame: _switch_mode = SwitchMode::LoadScenario; break;
+					case SwitchMode::StartHeightmap: _switch_mode = SwitchMode::LoadHeightmap; break;
 					default: break;
 				}
+				break;
+			case 'g':
+				if (!mgo.opt.empty()) {
+					_file_to_saveload.name = mgo.opt;
 
-				_file_to_saveload.SetMode(ft, SaveLoadOperation::Load);
+					std::string extension = FS2OTTD(std::filesystem::path(OTTD2FS(_file_to_saveload.name)).extension().native());
+					auto [ft, _] = FiosGetSavegameListCallback(SaveLoadOperation::Load, _file_to_saveload.name, extension);
+					if (ft == FIOS_TYPE_INVALID) {
+						std::tie(ft, _) = FiosGetScenarioListCallback(SaveLoadOperation::Load, _file_to_saveload.name, extension);
+					}
+					if (ft == FIOS_TYPE_INVALID) {
+						std::tie(ft, _) = FiosGetHeightmapListCallback(SaveLoadOperation::Load, _file_to_saveload.name, extension);
+					}
+
+					/* Allow for '-e' before or after '-g'. */
+					switch (ft.abstract) {
+						case AbstractFileType::Savegame: _switch_mode = (_switch_mode == SwitchMode::Editor ? SwitchMode::LoadScenario : SwitchMode::LoadGame); break;
+						case AbstractFileType::Scenario: _switch_mode = (_switch_mode == SwitchMode::Editor ? SwitchMode::LoadScenario : SwitchMode::LoadGame); break;
+						case AbstractFileType::Heightmap: _switch_mode = (_switch_mode == SwitchMode::Editor ? SwitchMode::LoadHeightmap : SwitchMode::StartHeightmap); break;
+						default: break;
+					}
+
+					_file_to_saveload.SetMode(ft, SaveLoadOperation::Load);
+					break;
+				}
+
+				_switch_mode = SwitchMode::NewGame;
+				/* Give a random map if no seed has been given */
+				if (this->scanner->generation_seed == GENERATE_NEW_SEED) {
+					this->scanner->generation_seed = InteractiveRandom();
+				}
+				break;
+			case 'q': {
+				DeterminePaths(arguments[0], this->only_local_path);
+				if (mgo.opt.empty()) {
+					return 1;
+				}
+
+				std::string extension = FS2OTTD(std::filesystem::path(OTTD2FS(mgo.opt)).extension().native());
+				auto [_, title] = FiosGetSavegameListCallback(SaveLoadOperation::Load, mgo.opt, extension);
+
+				_load_check_data.Clear();
+				SaveLoadResult res = SaveOrLoad(mgo.opt, SaveLoadOperation::Check, DetailedFileType::GameFile, Subdirectory::Save, false);
+				if (res != SaveLoadResult::Ok || _load_check_data.HasErrors()) {
+					fmt::print(stderr, "Failed to open savegame\n");
+					if (_load_check_data.HasErrors()) {
+						InitializeLanguagePacks(); // A language pack is needed for GetString()
+						fmt::print(stderr, "{}\n", GetString(_load_check_data.error, _load_check_data.error_msg));
+					}
+					return 1;
+				}
+
+				WriteSavegameInfo(title);
+				return 0;
+			}
+			case 'Q': {
+				extern int _skip_all_newgrf_scanning;
+				_skip_all_newgrf_scanning += 1;
 				break;
 			}
-
-			_switch_mode = SwitchMode::NewGame;
-			/* Give a random map if no seed has been given */
-			if (scanner->generation_seed == GENERATE_NEW_SEED) {
-				scanner->generation_seed = InteractiveRandom();
-			}
-			break;
-		case 'q': {
-			DeterminePaths(arguments[0], only_local_path);
-			if (mgo.opt.empty()) {
-				return 1;
-			}
-
-			std::string extension = FS2OTTD(std::filesystem::path(OTTD2FS(mgo.opt)).extension().native());
-			auto [_, title] = FiosGetSavegameListCallback(SaveLoadOperation::Load, mgo.opt, extension);
-
-			_load_check_data.Clear();
-			SaveLoadResult res = SaveOrLoad(mgo.opt, SaveLoadOperation::Check, DetailedFileType::GameFile, Subdirectory::Save, false);
-			if (res != SaveLoadResult::Ok || _load_check_data.HasErrors()) {
-				fmt::print(stderr, "Failed to open savegame\n");
-				if (_load_check_data.HasErrors()) {
-					InitializeLanguagePacks(); // A language pack is needed for GetString()
-					fmt::print(stderr, "{}\n", GetString(_load_check_data.error, _load_check_data.error_msg));
+			case 'G':
+				if (auto value = ParseInteger(mgo.opt); value.has_value()) {
+					this->scanner->generation_seed = *value;
+				} else {
+					fmt::print(stderr, "Invalid generation seed: {}\n", mgo.opt);
 				}
-				return 1;
+				break;
+			case 'c': _config_file = mgo.opt; break;
+			case 'x': this->scanner->save_config = false; break;
+			case 'X': this->only_local_path = true; break;
+			case 'h': break; // handled below
 			}
+			if (i == 'h' || i == -2) break;
+		}
 
-			WriteSavegameInfo(title);
-			return 0;
-		}
-		case 'Q': {
-			extern int _skip_all_newgrf_scanning;
-			_skip_all_newgrf_scanning += 1;
-			break;
-		}
-		case 'G':
-			if (auto value = ParseInteger(mgo.opt); value.has_value()) {
-				scanner->generation_seed = *value;
-			} else {
-				fmt::print(stderr, "Invalid generation seed: {}\n", mgo.opt);
-			}
-			break;
-		case 'c': _config_file = mgo.opt; break;
-		case 'x': scanner->save_config = false; break;
-		case 'X': only_local_path = true; break;
-		case 'h': break; // handled below
-		}
-		if (i == 'h' || i == -2) break;
-	}
+		if (i == 'h' || i == -2 || !mgo.arguments.empty()) {
+			/* Either the user typed '-h', they made an error, or they added unrecognized command line arguments.
+			 * In all cases, print the help, and exit.
+			 *
+			 * The next two functions are needed to list the graphics sets. We can't do them earlier
+			 * because then we cannot show it on the debug console as that hasn't been configured yet. */
+			DeterminePaths(arguments[0], this->only_local_path);
+			TarScanner::DoScan(TarScanner::Mode::Baseset);
+			BaseGraphics::FindSets();
+			BaseSounds::FindSets();
+			BaseMusic::FindSets();
+			ShowHelp();
 
-	if (i == 'h' || i == -2 || !mgo.arguments.empty()) {
-		/* Either the user typed '-h', they made an error, or they added unrecognized command line arguments.
-		 * In all cases, print the help, and exit.
-		 *
-		 * The next two functions are needed to list the graphics sets. We can't do them earlier
-		 * because then we cannot show it on the debug console as that hasn't been configured yet. */
-		DeterminePaths(arguments[0], only_local_path);
+			/* Return zero when asked to print help, and 1 for all other cases. */
+			if (i == 'h') return 0;
+			return 1;
+		}
+
+		DeterminePaths(arguments[0], this->only_local_path);
 		TarScanner::DoScan(TarScanner::Mode::Baseset);
-		BaseGraphics::FindSets();
-		BaseSounds::FindSets();
-		BaseMusic::FindSets();
-		ShowHelp();
 
-		/* Return zero when asked to print help, and 1 for all other cases. */
-		if (i == 'h') return 0;
-		return 1;
-	}
-
-	DeterminePaths(arguments[0], only_local_path);
-	TarScanner::DoScan(TarScanner::Mode::Baseset);
-
-	if (dedicated) Debug(Facility::Net, Severity::Notice, "Starting dedicated server, version {}", _openttd_revision);
-	if (_dedicated_forks && !dedicated) _dedicated_forks = false;
+		if (this->dedicated) Debug(Facility::Net, Severity::Notice, "Starting dedicated server, version {}", _openttd_revision);
+		if (_dedicated_forks && !this->dedicated) _dedicated_forks = false;
 
 #if defined(UNIX)
-	/* We must fork here, or we'll end up without some resources we need (like sockets) */
-	if (_dedicated_forks) DedicatedFork();
+		/* We must fork here, or we'll end up without some resources we need (like sockets) */
+		if (_dedicated_forks) DedicatedFork();
 #endif
 
-	LoadFromConfig(true);
+		LoadFromConfig(true);
 
-	if (resolution.width != 0) _cur_resolution = resolution;
+		if (this->resolution.width != 0) _cur_resolution = this->resolution;
 
-	/* Limit width times height times bytes per pixel to fit a 32 bit
-	 * integer, This way all internal drawing routines work correctly.
-	 * A resolution that has one component as 0 is treated as a marker to
-	 * auto-detect a good window size. */
-	_cur_resolution.width  = std::min(_cur_resolution.width, UINT16_MAX / 2u);
-	_cur_resolution.height = std::min(_cur_resolution.height, UINT16_MAX / 2u);
+		/* Limit width times height times bytes per pixel to fit a 32 bit
+		 * integer, This way all internal drawing routines work correctly.
+		 * A resolution that has one component as 0 is treated as a marker to
+		 * auto-detect a good window size. */
+		_cur_resolution.width  = std::min(_cur_resolution.width, UINT16_MAX / 2u);
+		_cur_resolution.height = std::min(_cur_resolution.height, UINT16_MAX / 2u);
 
-	/* Assume the cursor starts within the game as not all video drivers
-	 * get an event that the cursor is within the window when it is opened.
-	 * Saying the cursor is there makes no visible difference as it would
-	 * just be out of the bounds of the window. */
-	_cursor.in_window = true;
+		/* Assume the cursor starts within the game as not all video drivers
+		 * get an event that the cursor is within the window when it is opened.
+		 * Saying the cursor is there makes no visible difference as it would
+		 * just be out of the bounds of the window. */
+		_cursor.in_window = true;
 
-	/* enumerate language files */
-	InitializeLanguagePacks();
+		/* enumerate language files */
+		InitializeLanguagePacks();
 
-	/* Initialize the font cache */
-	FontCache::LoadFontCaches(FONTSIZES_REQUIRED);
+		/* Initialize the font cache */
+		FontCache::LoadFontCaches(FONTSIZES_REQUIRED);
 
-	/* This must be done early, since functions use the SetWindowDirty* calls */
-	InitWindowSystem();
+		/* This must be done early, since functions use the SetWindowDirty* calls */
+		InitWindowSystem();
 
-	BaseGraphics::FindSets();
-	bool valid_graphics_set;
-	if (!graphics_set.empty()) {
-		valid_graphics_set = BaseGraphics::SetSetByName(graphics_set);
-	} else if (BaseGraphics::ini_data.shortname != 0) {
-		graphics_set = BaseGraphics::ini_data.name;
-		valid_graphics_set = BaseGraphics::SetSetByShortname(BaseGraphics::ini_data.shortname);
-		if (valid_graphics_set && !BaseGraphics::ini_data.extra_params.empty()) {
-			GRFConfig &extra_cfg = BaseGraphics::GetUsedSet()->GetOrCreateExtraConfig();
-			if (extra_cfg.IsCompatible(BaseGraphics::ini_data.extra_version)) {
-				extra_cfg.SetParams(BaseGraphics::ini_data.extra_params);
+		BaseGraphics::FindSets();
+		bool valid_graphics_set;
+		if (!this->graphics_set.empty()) {
+			valid_graphics_set = BaseGraphics::SetSetByName(this->graphics_set);
+		} else if (BaseGraphics::ini_data.shortname != 0) {
+			this->graphics_set = BaseGraphics::ini_data.name;
+			valid_graphics_set = BaseGraphics::SetSetByShortname(BaseGraphics::ini_data.shortname);
+			if (valid_graphics_set && !BaseGraphics::ini_data.extra_params.empty()) {
+				GRFConfig &extra_cfg = BaseGraphics::GetUsedSet()->GetOrCreateExtraConfig();
+				if (extra_cfg.IsCompatible(BaseGraphics::ini_data.extra_version)) {
+					extra_cfg.SetParams(BaseGraphics::ini_data.extra_params);
+				}
+			}
+		} else if (!BaseGraphics::ini_data.name.empty()) {
+			this->graphics_set = BaseGraphics::ini_data.name;
+			valid_graphics_set = BaseGraphics::SetSetByName(BaseGraphics::ini_data.name);
+		} else {
+			valid_graphics_set = true;
+			BaseGraphics::SetSet(nullptr); // ignore error, continue to bootstrap GUI
+		}
+		if (!valid_graphics_set) {
+			BaseGraphics::SetSet(nullptr);
+
+			ErrorMessageData msg(GetEncodedString(STR_CONFIG_ERROR), GetEncodedString(STR_CONFIG_ERROR_INVALID_BASE_GRAPHICS_NOT_FOUND, this->graphics_set));
+			ScheduleErrorMessage(msg);
+		}
+
+		/* Initialize game palette */
+		GfxInitPalettes();
+
+		Debug(Facility::Misc, Severity::Error, "Loading blitter...");
+		if (this->blitter.empty() && !_ini_blitter.empty()) this->blitter = _ini_blitter;
+		_blitter_autodetected = this->blitter.empty();
+		/* Activate the initial blitter.
+		 * This is only some initial guess, after NewGRFs have been loaded SwitchNewGRFBlitter may switch to a different one.
+		 *  - Never guess anything, if the user specified a blitter. (_blitter_autodetected)
+		 *  - Use 32bpp blitter if baseset or 8bpp-support settings says so.
+		 *  - Use 8bpp blitter otherwise.
+		 */
+		if (!_blitter_autodetected ||
+				(_support8bpp != Support8bpp::None && (BaseGraphics::GetUsedSet() == nullptr || BaseGraphics::GetUsedSet()->blitter == BLT_8BPP)) ||
+				BlitterFactory::SelectBlitter("32bpp-anim") == nullptr) {
+			if (BlitterFactory::SelectBlitter(this->blitter) == nullptr) {
+				this->blitter.empty() ?
+					UserError("Failed to autoprobe blitter") :
+					UserError("Failed to select requested blitter '{}'; does it exist?", this->blitter);
 			}
 		}
-	} else if (!BaseGraphics::ini_data.name.empty()) {
-		graphics_set = BaseGraphics::ini_data.name;
-		valid_graphics_set = BaseGraphics::SetSetByName(BaseGraphics::ini_data.name);
-	} else {
-		valid_graphics_set = true;
-		BaseGraphics::SetSet(nullptr); // ignore error, continue to bootstrap GUI
+
+		if (this->videodriver.empty() && !_ini_videodriver.empty()) this->videodriver = _ini_videodriver;
+		DriverFactoryBase::SelectDriver(this->videodriver, Driver::Type::Video);
+
+		InitializeSpriteSorter();
+
+		/* Initialize the zoom level of the screen to normal */
+		_screen.zoom = ZoomLevel::Min;
+
+		/* The video driver is now selected, now initialise GUI zoom */
+		UpdateGUIZoom();
+
+		SocialIntegration::Initialize();
+		NetworkStartUp(); // initialize network-core
+
+		return std::nullopt;
 	}
-	if (!valid_graphics_set) {
-		BaseGraphics::SetSet(nullptr);
 
-		ErrorMessageData msg(GetEncodedString(STR_CONFIG_ERROR), GetEncodedString(STR_CONFIG_ERROR_INVALID_BASE_GRAPHICS_NOT_FOUND, graphics_set));
-		ScheduleErrorMessage(msg);
-	}
+	void InitPhase2()
+	{
+		VideoDriver::GetInstance()->ClaimMousePointer();
 
-	/* Initialize game palette */
-	GfxInitPalettes();
-
-	Debug(Facility::Misc, Severity::Error, "Loading blitter...");
-	if (blitter.empty() && !_ini_blitter.empty()) blitter = _ini_blitter;
-	_blitter_autodetected = blitter.empty();
-	/* Activate the initial blitter.
-	 * This is only some initial guess, after NewGRFs have been loaded SwitchNewGRFBlitter may switch to a different one.
-	 *  - Never guess anything, if the user specified a blitter. (_blitter_autodetected)
-	 *  - Use 32bpp blitter if baseset or 8bpp-support settings says so.
-	 *  - Use 8bpp blitter otherwise.
-	 */
-	if (!_blitter_autodetected ||
-			(_support8bpp != Support8bpp::None && (BaseGraphics::GetUsedSet() == nullptr || BaseGraphics::GetUsedSet()->blitter == BLT_8BPP)) ||
-			BlitterFactory::SelectBlitter("32bpp-anim") == nullptr) {
-		if (BlitterFactory::SelectBlitter(blitter) == nullptr) {
-			blitter.empty() ?
-				UserError("Failed to autoprobe blitter") :
-				UserError("Failed to select requested blitter '{}'; does it exist?", blitter);
+		BaseSounds::FindSets();
+		if (this->sounds_set.empty() && !BaseSounds::ini_set.empty()) this->sounds_set = BaseSounds::ini_set;
+		if (!BaseSounds::SetSetByName(this->sounds_set)) {
+			if (this->sounds_set.empty() || !BaseSounds::SetSet({})) {
+				UserError("Failed to find a sounds set. Please acquire a sounds set for OpenTTD. See section 1.4 of README.md.");
+			} else {
+				ErrorMessageData msg(GetEncodedString(STR_CONFIG_ERROR), GetEncodedString(STR_CONFIG_ERROR_INVALID_BASE_SOUNDS_NOT_FOUND, this->sounds_set));
+				ScheduleErrorMessage(msg);
+			}
 		}
+
+		BaseMusic::FindSets();
+		if (this->music_set.empty() && !BaseMusic::ini_set.empty()) this->music_set = BaseMusic::ini_set;
+		if (!BaseMusic::SetSetByName(this->music_set)) {
+			if (this->music_set.empty() || !BaseMusic::SetSet({})) {
+				UserError("Failed to find a music set. Please acquire a music set for OpenTTD. See section 1.4 of README.md.");
+			} else {
+				ErrorMessageData msg(GetEncodedString(STR_CONFIG_ERROR), GetEncodedString(STR_CONFIG_ERROR_INVALID_BASE_MUSIC_NOT_FOUND, this->music_set));
+				ScheduleErrorMessage(msg);
+			}
+		}
+
+		if (this->sounddriver.empty() && !_ini_sounddriver.empty()) this->sounddriver = _ini_sounddriver;
+		DriverFactoryBase::SelectDriver(this->sounddriver, Driver::Type::Sound);
+
+		if (this->musicdriver.empty() && !_ini_musicdriver.empty()) this->musicdriver = _ini_musicdriver;
+		DriverFactoryBase::SelectDriver(this->musicdriver, Driver::Type::Music);
+
+		GenerateWorld(GWM_EMPTY, 64, 64); // Make the viewport initialization happy
+		LoadIntroGame(false);
+
+		/* ScanNewGRFFiles now has control over the scanner. */
+		RequestNewGRFScan(this->scanner.release());
 	}
+};
 
-	if (videodriver.empty() && !_ini_videodriver.empty()) videodriver = _ini_videodriver;
-	DriverFactoryBase::SelectDriver(videodriver, Driver::Type::Video);
-
-	InitializeSpriteSorter();
-
-	/* Initialize the zoom level of the screen to normal */
-	_screen.zoom = ZoomLevel::Min;
-
-	/* The video driver is now selected, now initialise GUI zoom */
-	UpdateGUIZoom();
-
-	SocialIntegration::Initialize();
-	NetworkStartUp(); // initialize network-core
+/**
+ * Main entry point for this lovely game.
+ * @param arguments The command line arguments passed to the application.
+ * @return 0 when there is no error.
+ */
+int openttd_main(std::span<std::string_view> arguments)
+{
+	StartupContext ctx;
+	if (auto early_exit = ctx.InitPhase1(arguments); early_exit.has_value()) {
+		return *early_exit;
+	}
 
 	if (!HandleBootstrap()) {
 		ShutdownGame();
 		return 0;
 	}
 
-	VideoDriver::GetInstance()->ClaimMousePointer();
-
-	BaseSounds::FindSets();
-	if (sounds_set.empty() && !BaseSounds::ini_set.empty()) sounds_set = BaseSounds::ini_set;
-	if (!BaseSounds::SetSetByName(sounds_set)) {
-		if (sounds_set.empty() || !BaseSounds::SetSet({})) {
-			UserError("Failed to find a sounds set. Please acquire a sounds set for OpenTTD. See section 1.4 of README.md.");
-		} else {
-			ErrorMessageData msg(GetEncodedString(STR_CONFIG_ERROR), GetEncodedString(STR_CONFIG_ERROR_INVALID_BASE_SOUNDS_NOT_FOUND, sounds_set));
-			ScheduleErrorMessage(msg);
-		}
-	}
-
-	BaseMusic::FindSets();
-	if (music_set.empty() && !BaseMusic::ini_set.empty()) music_set = BaseMusic::ini_set;
-	if (!BaseMusic::SetSetByName(music_set)) {
-		if (music_set.empty() || !BaseMusic::SetSet({})) {
-			UserError("Failed to find a music set. Please acquire a music set for OpenTTD. See section 1.4 of README.md.");
-		} else {
-			ErrorMessageData msg(GetEncodedString(STR_CONFIG_ERROR), GetEncodedString(STR_CONFIG_ERROR_INVALID_BASE_MUSIC_NOT_FOUND, music_set));
-			ScheduleErrorMessage(msg);
-		}
-	}
-
-	if (sounddriver.empty() && !_ini_sounddriver.empty()) sounddriver = _ini_sounddriver;
-	DriverFactoryBase::SelectDriver(sounddriver, Driver::Type::Sound);
-
-	if (musicdriver.empty() && !_ini_musicdriver.empty()) musicdriver = _ini_musicdriver;
-	DriverFactoryBase::SelectDriver(musicdriver, Driver::Type::Music);
-
-	GenerateWorld(GWM_EMPTY, 64, 64); // Make the viewport initialization happy
-	LoadIntroGame(false);
-
-	/* ScanNewGRFFiles now has control over the scanner. */
-	RequestNewGRFScan(scanner.release());
+	ctx.InitPhase2();
 
 	VideoDriver::GetInstance()->MainLoop();
 
 	PostMainLoop();
 	return 0;
 }
+
+#ifdef WITH_GODOT
+struct OpenTTDHostSession::Impl {
+	OpenTTDHostPhase phase = OpenTTDHostPhase::Uninitialized;
+	std::string last_error;
+	StartupContext ctx;
+
+	static VideoDriver_Godot *GetGodotVideo()
+	{
+		return dynamic_cast<VideoDriver_Godot *>(VideoDriver::GetInstance());
+	}
+};
+
+OpenTTDHostSession::OpenTTDHostSession() : impl(std::make_unique<Impl>()) {}
+OpenTTDHostSession::~OpenTTDHostSession() { this->Shutdown(); }
+
+OpenTTDHostPhase OpenTTDHostSession::Start(std::span<std::string_view> arguments, std::string_view data_dir_override)
+{
+	this->Shutdown();
+
+	this->impl->last_error.clear();
+	_exit_game = false;
+	_godot_host_active = true;
+	SetGodotDataDir(data_dir_override);
+
+	try {
+		if (auto early_exit = this->impl->ctx.InitPhase1(arguments); early_exit.has_value()) {
+			_godot_host_active = false;
+			SetGodotDataDir({});
+			this->impl->phase = (*early_exit == 0) ? OpenTTDHostPhase::Exited : OpenTTDHostPhase::Error;
+			if (*early_exit != 0) this->impl->last_error = "OpenTTD argument parsing failed.";
+			return this->impl->phase;
+		}
+
+		if (HandleBootstrapBegin()) {
+			this->impl->phase = OpenTTDHostPhase::Bootstrap;
+		} else {
+			this->impl->ctx.InitPhase2();
+			this->impl->phase = OpenTTDHostPhase::Running;
+		}
+
+		if (auto *vd = Impl::GetGodotVideo(); vd != nullptr) {
+			vd->StartLoop();
+		}
+		return this->impl->phase;
+	} catch (const OpenTTDHostError &e) {
+		this->impl->last_error = e.what();
+		this->impl->phase = OpenTTDHostPhase::Error;
+		if (auto *md = MusicDriver::GetInstance(); md != nullptr) md->StopSong();
+		if (auto *vd = Impl::GetGodotVideo(); vd != nullptr) vd->EndLoop();
+		ShutdownGame();
+		SetGodotDataDir({});
+		_godot_host_active = false;
+		return this->impl->phase;
+	}
+}
+
+OpenTTDHostPhase OpenTTDHostSession::TickOnce()
+{
+	if (this->impl->phase != OpenTTDHostPhase::Bootstrap && this->impl->phase != OpenTTDHostPhase::Running) {
+		return this->impl->phase;
+	}
+
+	try {
+		auto *vd = Impl::GetGodotVideo();
+		if (vd == nullptr) {
+			this->impl->last_error = "VideoDriver_Godot is not active.";
+			this->impl->phase = OpenTTDHostPhase::Error;
+			_godot_host_active = false;
+			return this->impl->phase;
+		}
+
+		vd->TickOnce();
+
+		if (this->impl->phase == OpenTTDHostPhase::Bootstrap && _exit_game) {
+			vd->EndLoop();
+			if (!HandleBootstrapFinish()) {
+				ShutdownGame();
+				SetGodotDataDir({});
+				_godot_host_active = false;
+				this->impl->phase = OpenTTDHostPhase::Exited;
+				return this->impl->phase;
+			}
+			_exit_game = false;
+			this->impl->ctx.InitPhase2();
+			this->impl->phase = OpenTTDHostPhase::Running;
+			vd->StartLoop();
+			return this->impl->phase;
+		}
+
+		if (this->impl->phase == OpenTTDHostPhase::Running && _exit_game) {
+			if (auto *md = MusicDriver::GetInstance(); md != nullptr) md->StopSong();
+			vd->EndLoop();
+			PostMainLoop();
+			SetGodotDataDir({});
+			_godot_host_active = false;
+			this->impl->phase = OpenTTDHostPhase::Exited;
+			return this->impl->phase;
+		}
+
+		return this->impl->phase;
+	} catch (const OpenTTDHostError &e) {
+		this->impl->last_error = e.what();
+		this->impl->phase = OpenTTDHostPhase::Error;
+		if (auto *md = MusicDriver::GetInstance(); md != nullptr) md->StopSong();
+		if (auto *vd = Impl::GetGodotVideo(); vd != nullptr) vd->EndLoop();
+		ShutdownGame();
+		SetGodotDataDir({});
+		_godot_host_active = false;
+		return this->impl->phase;
+	}
+}
+
+void OpenTTDHostSession::RequestQuit()
+{
+	if (this->impl->phase != OpenTTDHostPhase::Bootstrap && this->impl->phase != OpenTTDHostPhase::Running) return;
+	if (auto *vd = VideoDriver::GetInstance(); vd != nullptr) {
+		vd->QueueOnMainThread([]() {
+			HandleExitGameRequest();
+		});
+	}
+}
+
+void OpenTTDHostSession::ForceQuit()
+{
+	_exit_game = true;
+	this->Shutdown();
+}
+
+void OpenTTDHostSession::ExecuteConsoleCommand(std::string_view command)
+{
+	if (this->impl->phase != OpenTTDHostPhase::Running) return;
+	if (auto *vd = VideoDriver::GetInstance(); vd != nullptr) {
+		std::string cmd_copy{command};
+		vd->QueueOnMainThread([cmd = std::move(cmd_copy)]() {
+			IConsoleCmdExec(cmd.c_str());
+		});
+	}
+}
+
+void OpenTTDHostSession::Shutdown()
+{
+	if (this->impl->phase == OpenTTDHostPhase::Bootstrap || this->impl->phase == OpenTTDHostPhase::Running) {
+		_exit_game = true;
+		if (auto *md = MusicDriver::GetInstance(); md != nullptr) {
+			md->StopSong();
+		}
+		if (auto *vd = Impl::GetGodotVideo(); vd != nullptr) {
+			vd->EndLoop();
+		}
+		if (this->impl->phase == OpenTTDHostPhase::Running) {
+			PostMainLoop();
+		} else {
+			ShutdownGame();
+		}
+		this->impl->phase = OpenTTDHostPhase::Exited;
+	}
+	SetGodotDataDir({});
+	_godot_host_active = false;
+}
+
+OpenTTDHostPhase OpenTTDHostSession::GetPhase() const
+{
+	return this->impl->phase;
+}
+
+const std::string &OpenTTDHostSession::GetLastError() const
+{
+	return this->impl->last_error;
+}
+#endif /* WITH_GODOT */
 
 void HandleExitGameRequest()
 {

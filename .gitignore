@@ -6,3 +6,8 @@ docs/gamedocs/*
 docs/source/*
 /out
 /vcpkg_installed
+/.tools
+/thirdparty
+/godot/bin
+/godot/data
+/godot/.godot

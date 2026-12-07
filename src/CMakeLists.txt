@@ -216,6 +216,8 @@ add_files(
     goal_gui.cpp
     goal_gui.h
     goal_type.h
+    godot_bridge.h
+    godot_host.h
     graph_gui.cpp
     graph_gui.h
     ground_vehicle.cpp

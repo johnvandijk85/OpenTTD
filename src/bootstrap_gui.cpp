@@ -356,14 +356,13 @@ public:
 #endif /* __EMSCRIPTEN__ */
 
 /**
- * Handle all procedures for bootstrapping OpenTTD without a base graphics set.
- * This requires all kinds of trickery that is needed to avoid the use of
- * sprites from the base graphics set which are pretty interwoven.
- * @return True if a base set exists, otherwise false.
+ * Start the bootstrap GUI if no base graphics set is present.
+ * @return True if the bootstrap UI was started and needs the main loop to run,
+ *         false if a base graphics set is already available.
  */
-bool HandleBootstrap()
+bool HandleBootstrapBegin()
 {
-	if (BaseGraphics::GetUsedSet() != nullptr) return true;
+	if (BaseGraphics::GetUsedSet() != nullptr) return false;
 
 	/* No user interface, bail out with an error. */
 	if (BlitterFactory::GetCurrentBlitter()->GetScreenDepth() == 0) goto failure;
@@ -398,20 +397,6 @@ bool HandleBootstrap()
 	new BootstrapAskForDownloadWindow();
 #endif /* __EMSCRIPTEN__ */
 
-	/* Process the user events. */
-	VideoDriver::GetInstance()->MainLoop();
-
-	/* _exit_game is used to get out of the video driver's main loop.
-	 * In case GameMode::Bootstrap is still set we did not exit it via the
-	 * "download complete" event, so it was a manual exit. Obey it. */
-	_exit_game = _game_mode == GameMode::Bootstrap;
-	if (_exit_game) return false;
-
-	/* Try to probe the graphics. Should work this time. */
-	if (!BaseGraphics::SetSet(nullptr)) goto failure;
-
-	/* Finally we can continue heading for the menu. */
-	_game_mode = GameMode::Menu;
 	return true;
 #endif
 
@@ -419,4 +404,43 @@ bool HandleBootstrap()
 failure:
 	UserError("Failed to find a graphics set. Please acquire a graphics set for OpenTTD. See section 1.4 of README.md.");
 	return false;
+}
+
+/**
+ * Finish the bootstrap sequence after the bootstrap loop ends.
+ * @return True if a graphics set was successfully acquired and loaded.
+ */
+bool HandleBootstrapFinish()
+{
+	/* _exit_game is used to get out of the video driver's main loop.
+	 * In case GameMode::Bootstrap is still set we did not exit it via the
+	 * "download complete" event, so it was a manual exit. Obey it. */
+	_exit_game = _game_mode == GameMode::Bootstrap;
+	if (_exit_game) return false;
+
+	/* Try to probe the graphics. Should work this time. */
+	if (!BaseGraphics::SetSet(nullptr)) {
+		UserError("Failed to find a graphics set. Please acquire a graphics set for OpenTTD. See section 1.4 of README.md.");
+		return false;
+	}
+
+	/* Finally we can continue heading for the menu. */
+	_game_mode = GameMode::Menu;
+	return true;
+}
+
+/**
+ * Handle all procedures for bootstrapping OpenTTD without a base graphics set.
+ * This requires all kinds of trickery that is needed to avoid the use of
+ * sprites from the base graphics set which are pretty interwoven.
+ * @return True if a base set exists, otherwise false.
+ */
+bool HandleBootstrap()
+{
+	if (!HandleBootstrapBegin()) return true;
+
+	/* Process the user events. */
+	VideoDriver::GetInstance()->MainLoop();
+
+	return HandleBootstrapFinish();
 }

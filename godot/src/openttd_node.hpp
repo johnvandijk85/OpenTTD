@@ -1,0 +1,116 @@
+#ifndef OPENTTD_GODOT_NODE_HPP
+#define OPENTTD_GODOT_NODE_HPP
+
+#include <godot_cpp/classes/audio_stream_generator.hpp>
+#include <godot_cpp/classes/audio_stream_generator_playback.hpp>
+#include <godot_cpp/classes/audio_stream_player.hpp>
+#include <godot_cpp/classes/control.hpp>
+#include <godot_cpp/classes/image.hpp>
+#include <godot_cpp/classes/image_texture.hpp>
+#include <godot_cpp/classes/input_event.hpp>
+#include <godot_cpp/classes/shader_material.hpp>
+#include <godot_cpp/classes/texture_rect.hpp>
+#include <godot_cpp/variant/packed_byte_array.hpp>
+#include <godot_cpp/variant/packed_string_array.hpp>
+#include <godot_cpp/variant/packed_vector2_array.hpp>
+#include <godot_cpp/variant/string.hpp>
+
+#include "godot_bridge.h"
+#include "godot_host.h"
+
+#include <vector>
+
+class OpenTTDGame : public godot::Control {
+	GDCLASS(OpenTTDGame, godot::Control);
+
+protected:
+	static void _bind_methods();
+
+public:
+	OpenTTDGame();
+	~OpenTTDGame() override;
+
+	void _ready() override;
+	void _exit_tree() override;
+	void _process(double delta) override;
+	void _input(const godot::Ref<godot::InputEvent> &event) override;
+	void _notification(int what);
+
+	void start_game();
+	void stop_game();
+	void request_quit();
+	void execute_console_command(const godot::String &command);
+
+	void set_data_dir(const godot::String &dir);
+	godot::String get_data_dir() const;
+
+	void set_extra_args(const godot::PackedStringArray &args);
+	godot::PackedStringArray get_extra_args() const;
+
+	void set_use_hidpi(bool enabled);
+	bool get_use_hidpi() const;
+
+	void set_sample_rate(int hz);
+	int get_sample_rate() const;
+
+	void set_auto_start(bool enabled);
+	bool get_auto_start() const;
+
+	bool is_running() const;
+
+private:
+	void setup_display_and_audio();
+	void setup_callbacks();
+	void update_framebuffer_textures();
+	void pump_audio();
+	void sync_viewport_size();
+	void update_mouse_mode(bool force_visible = false);
+	godot::Vector2 get_fb_scale() const;
+	godot::Vector2i map_viewport_pos_to_fb(const godot::Vector2 &viewport_pos) const;
+	godot::String resolve_data_directory() const;
+
+	void on_resized();
+	void on_mouse_entered();
+	void on_mouse_exited();
+
+	godot::String data_dir = "res://data";
+	godot::PackedStringArray extra_args;
+	bool use_hidpi = true;
+	int sample_rate = 44100;
+	bool auto_start = true;
+
+	OpenTTDHostSession host;
+	OpenTTDHostPhase last_phase = OpenTTDHostPhase::Uninitialized;
+
+	godot::TextureRect *screen_rect = nullptr;
+	godot::Ref<godot::ShaderMaterial> shader_material;
+	godot::Ref<godot::Image> color_image;
+	godot::Ref<godot::ImageTexture> color_texture;
+	godot::Ref<godot::Image> anim_image;
+	godot::Ref<godot::ImageTexture> anim_texture;
+	godot::Ref<godot::Image> palette_image;
+	godot::Ref<godot::ImageTexture> palette_texture;
+
+	godot::PackedByteArray color_staging;
+	godot::PackedByteArray anim_staging;
+	godot::PackedByteArray palette_staging;
+
+	godot::AudioStreamPlayer *audio_player = nullptr;
+	godot::Ref<godot::AudioStreamGenerator> audio_generator;
+	godot::Ref<godot::AudioStreamGeneratorPlayback> audio_playback;
+	std::vector<float> audio_scratch;
+	godot::PackedVector2Array audio_frames_buffer;
+
+	int fb_width = 0;
+	int fb_height = 0;
+	int fb_blitter_mode = -1;
+	int requested_width = 0;
+	int requested_height = 0;
+
+	bool cursor_captured = false;
+	bool cursor_claimed = false;
+	bool mouse_inside = true;
+	bool window_focused = true;
+};
+
+#endif /* OPENTTD_GODOT_NODE_HPP */
