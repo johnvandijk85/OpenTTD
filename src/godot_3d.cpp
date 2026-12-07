@@ -1,0 +1,1008 @@
+/*
+ * This file is part of OpenTTD.
+ * OpenTTD is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 2.
+ * OpenTTD is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with OpenTTD. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
+ */
+
+/** @file godot_3d.cpp World state extraction and 3D picking bridge for Godot 3D renderer. */
+
+#include "stdafx.h"
+#include "godot_3d_bridge.h"
+#include "godot_bridge.h"
+#include "blitter/factory.hpp"
+#include "bridge_map.h"
+#include "cargotype.h"
+#include "clear_map.h"
+#include "company_base.h"
+#include "company_func.h"
+#include "direction_func.h"
+#include "gfx_func.h"
+#include "industry.h"
+#include "industry_map.h"
+#include "landscape.h"
+#include "map_func.h"
+#include "object_map.h"
+#include "palette_func.h"
+#include "rail_map.h"
+#include "road_map.h"
+#include "settings_type.h"
+#include "signs_base.h"
+#include "station_base.h"
+#include "station_map.h"
+#include "tile_map.h"
+#include "tilehighlight_func.h"
+#include "timer/timer_game_tick.h"
+#include "town.h"
+#include "town_map.h"
+#include "tree_map.h"
+#include "tunnel_map.h"
+#include "tunnelbridge_map.h"
+#include "vehicle_base.h"
+#include "train.h"
+#include "roadveh.h"
+#include "ship.h"
+#include "aircraft.h"
+#include "effectvehicle_base.h"
+#include "vehicle_gui.h"
+#include "video/godot_v.h"
+#include "viewport_func.h"
+#include "viewport_type.h"
+#include "water_map.h"
+#include "window_func.h"
+#include "window_gui.h"
+#include "zoom_func.h"
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cmath>
+#include <mutex>
+
+#include "safeguards.h"
+
+namespace {
+
+std::atomic<bool> _godot_3d_enabled{true};
+std::atomic<uint32_t> _godot_3d_map_generation{1};
+std::atomic<bool> _godot_3d_camera_jump_pending{false};
+std::atomic<int32_t> _godot_3d_zoom_steps{0};
+
+struct Godot3DPickState {
+	std::mutex mutex;
+	bool valid = false;
+	int32_t tx = 0;
+	int32_t ty = 0;
+	int32_t world_x = 0;
+	int32_t world_y = 0;
+	int32_t vehicle_id = -1;
+} _pick_state;
+
+struct Godot3DSubViewportTable {
+	std::mutex mutex;
+	std::array<const void *, GODOT_3D_MAX_SUBVIEWPORTS> slots{};
+} _subvp_table;
+
+inline uint64_t Fnv1aMix(uint64_t hash, uint64_t value)
+{
+	hash ^= value;
+	hash *= 1099511628211ULL;
+	return hash;
+}
+
+uint32_t GetOwnerColorRGB(Owner owner)
+{
+	if (owner < MAX_COMPANIES && Company::IsValidID(owner)) {
+		const Company *c = Company::Get(owner);
+		PixelColour pc = GetColourGradient(c->colour, Shade::Normal);
+		Colour col = _cur_palette.palette[pc.p];
+		return (static_cast<uint32_t>(col.r) << 16) | (static_cast<uint32_t>(col.g) << 8) | static_cast<uint32_t>(col.b);
+	}
+	if (owner == OWNER_TOWN) return 0xC4B89Eu;
+	return 0x8C949Eu;
+}
+
+uint8_t MapRailTypeIndex(RailType rt)
+{
+	switch (rt) {
+		case RAILTYPE_ELECTRIC: return 1;
+		case RAILTYPE_MONO: return 2;
+		case RAILTYPE_MAGLEV: return 3;
+		default: return 0;
+	}
+}
+
+uint8_t ExtractClearGroundKind(Tile t)
+{
+	ClearGround cg = GetClearGround(t);
+	if (IsSnowTile(t)) return 4;
+	switch (cg) {
+		case ClearGround::Rough: return 1;
+		case ClearGround::Rocks: return 2;
+		case ClearGround::Fields: return 3;
+		case ClearGround::Desert: return 5;
+		case ClearGround::Grass:
+		default: return 0;
+	}
+}
+
+void PopulateTileData(uint32_t tx, uint32_t ty, Godot3DTileData &out)
+{
+	out = Godot3DTileData{};
+
+	uint32_t sx = Map::SizeX();
+	uint32_t sy = Map::SizeY();
+	if (sx == 0 || sy == 0 || tx >= sx || ty >= sy) {
+		out.tile_class = Godot3DTileClass::Void;
+		return;
+	}
+
+	TileIndex tile = TileXY(tx, ty);
+	out.corner_n = static_cast<uint8_t>(std::min<uint>(TileHeight(tile), 255));
+	out.corner_w = (tx + 1 < sx) ? static_cast<uint8_t>(std::min<uint>(TileHeight(TileXY(tx + 1, ty)), 255)) : out.corner_n;
+	out.corner_e = (ty + 1 < sy) ? static_cast<uint8_t>(std::min<uint>(TileHeight(TileXY(tx, ty + 1)), 255)) : out.corner_n;
+	out.corner_s = (tx + 1 < sx && ty + 1 < sy) ? static_cast<uint8_t>(std::min<uint>(TileHeight(TileXY(tx + 1, ty + 1)), 255)) : out.corner_n;
+
+	out.f_n = out.corner_n;
+	out.f_w = out.corner_w;
+	out.f_e = out.corner_e;
+	out.f_s = out.corner_s;
+	out.foundation_type = 0;
+
+	if (IsTileType(tile, TileType::Void)) {
+		out.tile_class = Godot3DTileClass::Void;
+		return;
+	}
+
+	auto [f_slope, f_base_z] = GetFoundationSlope(tile);
+	if (!IsTileType(tile, TileType::Clear) && !IsTileType(tile, TileType::Trees) && !IsTileType(tile, TileType::Water)) {
+		uint8_t fn = static_cast<uint8_t>(std::clamp(f_base_z + GetSlopeZInCorner(f_slope, Corner::N), 0, 255));
+		uint8_t fw = static_cast<uint8_t>(std::clamp(f_base_z + GetSlopeZInCorner(f_slope, Corner::W), 0, 255));
+		uint8_t fe = static_cast<uint8_t>(std::clamp(f_base_z + GetSlopeZInCorner(f_slope, Corner::E), 0, 255));
+		uint8_t fs = static_cast<uint8_t>(std::clamp(f_base_z + GetSlopeZInCorner(f_slope, Corner::S), 0, 255));
+		if (fn != out.corner_n || fw != out.corner_w || fe != out.corner_e || fs != out.corner_s) {
+			out.foundation_type = (f_slope == SLOPE_FLAT) ? 1 : 2;
+			out.f_n = fn;
+			out.f_w = fw;
+			out.f_e = fe;
+			out.f_s = fs;
+		}
+	}
+
+	TileType tt_tile = GetTileType(tile);
+	if (tt_tile == TileType::Railway || tt_tile == TileType::Road || tt_tile == TileType::Station ||
+	    tt_tile == TileType::TunnelBridge || tt_tile == TileType::Water || tt_tile == TileType::Object) {
+		out.owner_rgb = GetOwnerColorRGB(GetTileOwner(tile));
+	} else if (tt_tile == TileType::House) {
+		out.owner_rgb = GetOwnerColorRGB(OWNER_TOWN);
+	} else {
+		out.owner_rgb = 0x8C949Eu;
+	}
+
+	if (IsBridgeAbove(tile)) {
+		out.bridge_above = true;
+		out.bridge_above_axis = static_cast<uint8_t>(GetBridgeAxis(tile));
+		TileIndex end = GetNorthernBridgeEnd(tile);
+		if (end < Map::Size() && IsBridgeTile(end)) {
+			out.bridge_above_height = static_cast<uint8_t>(std::min<int>(GetBridgeHeight(end), 255));
+			out.bridge_above_type = static_cast<uint8_t>(GetBridgeType(end));
+		}
+	}
+
+	switch (GetTileType(tile)) {
+		case TileType::Clear:
+			out.tile_class = Godot3DTileClass::Clear;
+			out.ground_kind = ExtractClearGroundKind(tile);
+			if (IsClearGround(tile, ClearGround::Fields)) {
+				out.ground_density = static_cast<uint8_t>(GetFieldType(tile) & 0x0F);
+			} else {
+				out.ground_density = static_cast<uint8_t>(GetClearDensity(tile) & 0x03);
+			}
+			break;
+
+		case TileType::Water: {
+			WaterTileType wtt = GetWaterTileType(tile);
+			out.water_class = HasTileWaterClass(tile) ? static_cast<uint8_t>(GetWaterClass(tile)) : 0;
+			if (wtt == WaterTileType::Coast || wtt == WaterTileType::CoastRocks) {
+				out.tile_class = Godot3DTileClass::Coast;
+				out.water_kind = 1;
+				out.ground_kind = (wtt == WaterTileType::CoastRocks) ? 2 : 0;
+			} else if (wtt == WaterTileType::Lock) {
+				out.tile_class = Godot3DTileClass::Water;
+				out.water_kind = 2;
+				out.dir = static_cast<uint8_t>(GetLockDirection(tile));
+				out.lock_part = static_cast<uint8_t>(GetLockPart(tile));
+			} else if (wtt == WaterTileType::Depot) {
+				out.tile_class = Godot3DTileClass::Depot;
+				out.water_kind = 3;
+				out.dir = static_cast<uint8_t>(GetShipDepotDirection(tile));
+			} else {
+				out.tile_class = Godot3DTileClass::Water;
+				out.water_kind = 0;
+			}
+			break;
+		}
+
+		case TileType::Railway: {
+			out.rail_type = MapRailTypeIndex(GetRailType(tile));
+			if (IsRailDepot(tile)) {
+				out.tile_class = Godot3DTileClass::Depot;
+				out.dir = static_cast<uint8_t>(GetRailDepotDirection(tile));
+				out.variant = 0;
+			} else {
+				out.tile_class = Godot3DTileClass::Rail;
+				out.rail_bits = GetTrackBits(tile).base();
+				if (HasSignals(tile)) {
+					uint pres = GetPresentSignals(tile);
+					uint states = GetSignalStates(tile);
+					for (Track tr : GetTrackBits(tile)) {
+						uint8_t mask = SignalOnTrack(tr);
+						if ((pres & mask) != 0) {
+							out.signal_mask |= static_cast<uint8_t>(1U << to_underlying(tr));
+							if (((pres & mask) & (~states)) != 0) {
+								out.signal_red_mask |= static_cast<uint8_t>(1U << to_underlying(tr));
+							}
+						}
+					}
+				}
+			}
+			break;
+		}
+
+		case TileType::Road:
+			if (IsRoadDepot(tile)) {
+				out.tile_class = Godot3DTileClass::Depot;
+				out.dir = static_cast<uint8_t>(GetRoadDepotDirection(tile));
+				out.variant = 1;
+				out.has_road = HasRoadTypeRoad(tile);
+				out.has_tram = HasRoadTypeTram(tile);
+			} else if (IsLevelCrossing(tile)) {
+				out.tile_class = Godot3DTileClass::RoadRailCrossing;
+				Axis road_axis = GetCrossingRoadAxis(tile);
+				out.dir = static_cast<uint8_t>(road_axis);
+				out.road_bits = GetCrossingRoadBits(tile).base();
+				out.rail_bits = static_cast<uint8_t>(1U << to_underlying(GetCrossingRailTrack(tile)));
+				out.rail_type = MapRailTypeIndex(GetRailType(tile));
+				out.has_road = HasRoadTypeRoad(tile);
+				out.has_tram = HasRoadTypeTram(tile);
+				if (out.has_tram) out.tram_bits = out.road_bits;
+				out.variant = IsCrossingBarred(tile) ? 1 : 0;
+			} else {
+				out.tile_class = Godot3DTileClass::Road;
+				out.has_road = HasRoadTypeRoad(tile);
+				out.has_tram = HasRoadTypeTram(tile);
+				out.road_bits = out.has_road ? GetRoadBits(tile, RoadTramType::Road).base() : 0;
+				out.tram_bits = out.has_tram ? GetRoadBits(tile, RoadTramType::Tram).base() : 0;
+			}
+			break;
+
+		case TileType::Station: {
+			out.tile_class = Godot3DTileClass::Station;
+			StationType st_type = GetStationType(tile);
+			out.extra_id = static_cast<uint16_t>(GetStationIndex(tile).base());
+			out.variant = GetStationGfx(tile);
+			switch (st_type) {
+				case StationType::Rail:
+					out.station_kind = Godot3DStationKind::Rail;
+					out.dir = static_cast<uint8_t>(GetRailStationAxis(tile));
+					out.rail_type = MapRailTypeIndex(GetRailType(tile));
+					out.rail_bits = static_cast<uint8_t>(1U << to_underlying(AxisToTrack(GetRailStationAxis(tile))));
+					break;
+				case StationType::RailWaypoint:
+					out.station_kind = Godot3DStationKind::RailWaypoint;
+					out.dir = static_cast<uint8_t>(GetRailStationAxis(tile));
+					out.rail_type = MapRailTypeIndex(GetRailType(tile));
+					out.rail_bits = static_cast<uint8_t>(1U << to_underlying(AxisToTrack(GetRailStationAxis(tile))));
+					break;
+				case StationType::Airport:
+					out.station_kind = Godot3DStationKind::Airport;
+					if (IsHangarTile(tile)) {
+						out.variant = 1;
+					} else {
+						const Station *st = Station::GetIfValid(GetStationIndex(tile));
+						out.variant = (st != nullptr && st->airport.tile == tile) ? 2 : 0;
+					}
+					out.dir = (out.variant == 0) ? (GetStationGfx(tile) & 0x07) : 0;
+					break;
+				case StationType::Truck:
+				case StationType::Bus:
+				case StationType::RoadWaypoint:
+					out.station_kind = (st_type == StationType::Truck) ? Godot3DStationKind::Truck :
+					                   (st_type == StationType::Bus ? Godot3DStationKind::Bus : Godot3DStationKind::RoadWaypoint);
+					out.has_road = HasRoadTypeRoad(tile);
+					out.has_tram = HasRoadTypeTram(tile);
+					out.dir = GetStationGfx(tile) & 0x07;
+					break;
+				case StationType::Dock:
+					out.station_kind = Godot3DStationKind::Dock;
+					out.water_class = static_cast<uint8_t>(GetWaterClass(tile));
+					out.dir = GetStationGfx(tile) & 0x07;
+					break;
+				case StationType::Buoy:
+					out.station_kind = Godot3DStationKind::Buoy;
+					out.water_class = static_cast<uint8_t>(GetWaterClass(tile));
+					break;
+				case StationType::Oilrig:
+				case StationType::End:
+					break;
+			}
+			break;
+		}
+
+		case TileType::TunnelBridge: {
+			TransportType tt = GetTunnelBridgeTransportType(tile);
+			out.dir = static_cast<uint8_t>(GetTunnelBridgeDirection(tile));
+			out.variant = (tt == TransportType::Rail) ? 0 : (tt == TransportType::Road ? 1 : 2);
+			if (tt == TransportType::Rail) out.rail_type = MapRailTypeIndex(GetRailType(tile));
+			if (IsBridge(tile)) {
+				out.tile_class = Godot3DTileClass::BridgeRamp;
+				out.is_bridge_ramp = true;
+				out.bridge_above_type = static_cast<uint8_t>(GetBridgeType(tile));
+			} else {
+				out.tile_class = Godot3DTileClass::Tunnel;
+				out.is_tunnel = true;
+			}
+			if (HasTunnelBridgeSnowOrDesert(tile)) {
+				out.ground_kind = (_settings_game.game_creation.landscape == LandscapeType::Tropic) ? 5 : 4;
+			}
+			break;
+		}
+
+		case TileType::House:
+			out.tile_class = Godot3DTileClass::House;
+			out.extra_id = static_cast<uint16_t>(GetHouseType(tile));
+			out.construction_stage = static_cast<uint8_t>(GetHouseBuildingStage(tile));
+			out.variant = 0;
+			break;
+
+		case TileType::Industry:
+			out.tile_class = Godot3DTileClass::Industry;
+			out.extra_id = static_cast<uint16_t>(GetIndustryType(tile));
+			out.construction_stage = GetIndustryConstructionStage(tile);
+			out.variant = static_cast<uint8_t>(out.extra_id & 0xFF);
+			out.water_class = static_cast<uint8_t>(GetWaterClass(tile));
+			break;
+
+		case TileType::Trees: {
+			out.tile_class = Godot3DTileClass::Trees;
+			out.tree_count = static_cast<uint8_t>(GetTreeCount(tile));
+			out.tree_type = static_cast<uint8_t>(GetTreeType(tile));
+			TreeGround tg = GetTreeGround(tile);
+			uint td = GetTreeDensity(tile);
+			if (tg == TreeGround::SnowOrDesert && td > 0) {
+				out.ground_kind = (_settings_game.game_creation.landscape == LandscapeType::Tropic) ? 5 : 4;
+			} else if (tg == TreeGround::Rough) {
+				out.ground_kind = 1;
+			}
+			break;
+		}
+
+		case TileType::Object:
+			out.tile_class = Godot3DTileClass::Object;
+			out.extra_id = static_cast<uint16_t>(GetObjectType(tile));
+			out.water_class = static_cast<uint8_t>(GetWaterClass(tile));
+			out.variant = GetObjectRandomBits(tile);
+			break;
+
+		case TileType::Void:
+		case TileType::End:
+		case TileType::MaxSize:
+			out.tile_class = Godot3DTileClass::Void;
+			break;
+	}
+}
+
+uint64_t HashTile(uint32_t tx, uint32_t ty)
+{
+	if (tx >= Map::SizeX() || ty >= Map::SizeY()) return 0x9E3779B97F4A7C15ULL;
+	Tile tile = TileXY(tx, ty);
+	uint64_t h = 14695981039346656037ULL;
+	TileType tt = GetTileType(tile);
+	h = Fnv1aMix(h, static_cast<uint64_t>(tt));
+	h = Fnv1aMix(h, tile.height());
+	if (tx + 1 < Map::SizeX()) h = Fnv1aMix(h, TileHeight(TileXY(tx + 1, ty)));
+	if (ty + 1 < Map::SizeY()) h = Fnv1aMix(h, TileHeight(TileXY(tx, ty + 1)));
+	if (tx + 1 < Map::SizeX() && ty + 1 < Map::SizeY()) h = Fnv1aMix(h, TileHeight(TileXY(tx + 1, ty + 1)));
+
+	if (tt != TileType::Void && IsBridgeAbove(tile)) {
+		h = Fnv1aMix(h, 1ULL + static_cast<uint64_t>(GetBridgeAxis(tile)));
+	}
+
+	switch (tt) {
+		case TileType::Clear:
+			h = Fnv1aMix(h, static_cast<uint64_t>(GetClearGround(tile)));
+			h = Fnv1aMix(h, IsSnowTile(tile) ? 1ULL : 0ULL);
+			h = Fnv1aMix(h, IsClearGround(tile, ClearGround::Fields) ? GetFieldType(tile) : GetClearDensity(tile));
+			break;
+		case TileType::Water: {
+			WaterTileType wtt = GetWaterTileType(tile);
+			h = Fnv1aMix(h, static_cast<uint64_t>(wtt));
+			h = Fnv1aMix(h, HasTileWaterClass(tile) ? static_cast<uint64_t>(GetWaterClass(tile)) : 3ULL);
+			if (wtt == WaterTileType::Lock) {
+				h = Fnv1aMix(h, static_cast<uint64_t>(GetLockDirection(tile)) | (static_cast<uint64_t>(GetLockPart(tile)) << 4));
+			} else if (wtt == WaterTileType::Depot) {
+				h = Fnv1aMix(h, static_cast<uint64_t>(GetShipDepotDirection(tile)));
+			}
+			break;
+		}
+		case TileType::Railway:
+			h = Fnv1aMix(h, static_cast<uint64_t>(GetTileOwner(tile).base()));
+			h = Fnv1aMix(h, static_cast<uint64_t>(GetRailType(tile)));
+			if (IsRailDepot(tile)) {
+				h = Fnv1aMix(h, 0x100ULL | static_cast<uint64_t>(GetRailDepotDirection(tile)));
+			} else {
+				h = Fnv1aMix(h, GetTrackBits(tile).base());
+				if (HasSignals(tile)) {
+					h = Fnv1aMix(h, (static_cast<uint64_t>(GetPresentSignals(tile)) << 8) | static_cast<uint64_t>(GetSignalStates(tile)));
+				}
+			}
+			break;
+		case TileType::Road:
+			h = Fnv1aMix(h, static_cast<uint64_t>(GetTileOwner(tile).base()));
+			if (IsRoadDepot(tile)) {
+				h = Fnv1aMix(h, 0x200ULL | static_cast<uint64_t>(GetRoadDepotDirection(tile)));
+			} else if (IsLevelCrossing(tile)) {
+				h = Fnv1aMix(h, 0x300ULL | static_cast<uint64_t>(GetCrossingRoadAxis(tile)));
+				h = Fnv1aMix(h, static_cast<uint64_t>(GetRailType(tile)));
+				h = Fnv1aMix(h, IsCrossingBarred(tile) ? 1ULL : 0ULL);
+			} else {
+				uint64_t rb = HasRoadTypeRoad(tile) ? GetRoadBits(tile, RoadTramType::Road).base() : 0ULL;
+				uint64_t tb = HasRoadTypeTram(tile) ? GetRoadBits(tile, RoadTramType::Tram).base() : 0ULL;
+				h = Fnv1aMix(h, (HasRoadTypeRoad(tile) ? 0x1000ULL : 0ULL) | (HasRoadTypeTram(tile) ? 0x2000ULL : 0ULL) | rb | (tb << 4));
+			}
+			break;
+		case TileType::Station: {
+			StationType st_type = GetStationType(tile);
+			h = Fnv1aMix(h, static_cast<uint64_t>(GetTileOwner(tile).base()));
+			h = Fnv1aMix(h, static_cast<uint64_t>(st_type));
+			h = Fnv1aMix(h, static_cast<uint64_t>(GetStationIndex(tile).base()));
+			if (st_type == StationType::Rail || st_type == StationType::RailWaypoint) {
+				h = Fnv1aMix(h, static_cast<uint64_t>(GetRailStationAxis(tile)));
+				h = Fnv1aMix(h, static_cast<uint64_t>(GetRailType(tile)));
+			} else if (st_type == StationType::Airport) {
+				h = Fnv1aMix(h, IsHangarTile(tile) ? 1ULL : 0ULL);
+			} else {
+				h = Fnv1aMix(h, static_cast<uint64_t>(GetStationGfx(tile) & 0x07));
+			}
+			break;
+		}
+		case TileType::TunnelBridge:
+			h = Fnv1aMix(h, static_cast<uint64_t>(GetTileOwner(tile).base()));
+			h = Fnv1aMix(h, IsBridge(tile) ? 1ULL : 0ULL);
+			h = Fnv1aMix(h, static_cast<uint64_t>(GetTunnelBridgeDirection(tile)));
+			h = Fnv1aMix(h, static_cast<uint64_t>(GetTunnelBridgeTransportType(tile)));
+			if (IsBridge(tile)) h = Fnv1aMix(h, static_cast<uint64_t>(GetBridgeType(tile)));
+			break;
+		case TileType::House:
+			h = Fnv1aMix(h, GetHouseType(tile));
+			h = Fnv1aMix(h, GetHouseBuildingStage(tile));
+			break;
+		case TileType::Industry:
+			h = Fnv1aMix(h, GetIndustryType(tile));
+			h = Fnv1aMix(h, GetIndustryIndex(tile).base());
+			h = Fnv1aMix(h, GetIndustryConstructionStage(tile));
+			h = Fnv1aMix(h, static_cast<uint64_t>(GetWaterClass(tile)));
+			break;
+		case TileType::Trees:
+			h = Fnv1aMix(h, GetTreeCount(tile));
+			h = Fnv1aMix(h, GetTreeType(tile));
+			h = Fnv1aMix(h, static_cast<uint64_t>(GetTreeGround(tile)));
+			h = Fnv1aMix(h, GetTreeDensity(tile));
+			break;
+		case TileType::Object:
+			h = Fnv1aMix(h, static_cast<uint64_t>(GetTileOwner(tile).base()));
+			h = Fnv1aMix(h, static_cast<uint64_t>(GetObjectType(tile)));
+			h = Fnv1aMix(h, static_cast<uint64_t>(GetWaterClass(tile)));
+			break;
+		default:
+			break;
+	}
+	return h;
+}
+
+} // namespace
+
+void Godot3DSetEnabled(bool enabled)
+{
+	bool prev = _godot_3d_enabled.exchange(enabled);
+	if (prev != enabled) {
+		GodotVideoWithStateLock([]() {
+			GodotVideoMarkWholeScreenDirty();
+		});
+	}
+}
+
+bool Godot3DIsEnabled()
+{
+	return _godot_3d_enabled.load();
+}
+
+void Godot3DNotifyCameraJump()
+{
+	_godot_3d_camera_jump_pending.store(true);
+}
+
+void Godot3DNotifyMapChanged()
+{
+	_godot_3d_map_generation.fetch_add(1);
+	_godot_3d_camera_jump_pending.store(true);
+}
+
+void Godot3DNotifyZoom(int32_t delta_steps)
+{
+	_godot_3d_zoom_steps.fetch_add(delta_steps);
+}
+
+bool Godot3DGetWorldMeta(Godot3DWorldMeta &out, bool consume_jump)
+{
+	out = Godot3DWorldMeta{};
+	GodotVideoWithStateLock([&]() {
+		if (Map::Size() == 0 || Map::SizeX() == 0 || Map::SizeY() == 0) {
+			out.has_valid_map = false;
+			return;
+		}
+		out.has_valid_map = true;
+		out.size_x = Map::SizeX();
+		out.size_y = Map::SizeY();
+		out.map_generation = _godot_3d_map_generation.load();
+		out.climate = static_cast<Godot3DClimate>(std::clamp<int>(static_cast<int>(_settings_game.game_creation.landscape), 0, 3));
+		out.snow_line_height = (out.climate == Godot3DClimate::Arctic) ? GetSnowLine() : 255;
+		out.tick_counter = static_cast<uint32_t>(TimerGameTick::counter);
+
+		const Window *mw = GetMainWindow();
+		if (mw != nullptr && mw->viewport != nullptr) {
+			const ViewportData *vp = mw->viewport.get();
+			out.follow_vehicle_id = (vp->follow_vehicle != VehicleID::Invalid()) ? static_cast<int32_t>(vp->follow_vehicle.base()) : -1;
+			Point center = InverseRemapCoords2(vp->scrollpos_x + vp->virtual_width / 2, vp->scrollpos_y + vp->virtual_height / 2, true);
+			out.jump_target_gx = std::clamp(static_cast<float>(center.x) / static_cast<float>(TILE_SIZE), 0.5f, static_cast<float>(out.size_x) - 0.5f);
+			out.jump_target_gz = std::clamp(static_cast<float>(center.y) / static_cast<float>(TILE_SIZE), 0.5f, static_cast<float>(out.size_y) - 0.5f);
+			int z = GetSlopePixelZOutsideMap(center.x, center.y);
+			out.jump_target_gy = (static_cast<float>(z) / static_cast<float>(TILE_HEIGHT)) * 0.5f;
+		} else {
+			out.jump_target_gx = static_cast<float>(out.size_x) * 0.5f;
+			out.jump_target_gz = static_cast<float>(out.size_y) * 0.5f;
+			out.jump_target_gy = 1.0f;
+		}
+
+		if (consume_jump) {
+			out.camera_jump_pending = _godot_3d_camera_jump_pending.exchange(false);
+			out.zoom_steps_pending = _godot_3d_zoom_steps.exchange(0);
+		} else {
+			out.camera_jump_pending = _godot_3d_camera_jump_pending.load();
+			out.zoom_steps_pending = _godot_3d_zoom_steps.load();
+		}
+	});
+	return out.has_valid_map;
+}
+
+uint64_t Godot3DGetChunkHash(int cx, int cy, int chunk_size)
+{
+	uint64_t hash = 14695981039346656037ULL;
+	GodotVideoWithStateLock([&]() {
+		if (Map::Size() == 0 || chunk_size <= 0) return;
+		uint32_t sx = Map::SizeX();
+		uint32_t sy = Map::SizeY();
+		int x0 = cx * chunk_size;
+		int y0 = cy * chunk_size;
+		int x1 = std::min<int>(x0 + chunk_size, static_cast<int>(sx));
+		int y1 = std::min<int>(y0 + chunk_size, static_cast<int>(sy));
+		for (int y = y0; y < y1; y++) {
+			for (int x = x0; x < x1; x++) {
+				hash = Fnv1aMix(hash, HashTile(static_cast<uint32_t>(x), static_cast<uint32_t>(y)));
+			}
+		}
+		hash = Fnv1aMix(hash, static_cast<uint64_t>(_settings_game.game_creation.landscape));
+	});
+	return hash;
+}
+
+void Godot3DFillChunk(int cx, int cy, int chunk_size, std::vector<Godot3DTileData> &out)
+{
+	out.clear();
+	if (chunk_size <= 0) return;
+	GodotVideoWithStateLock([&]() {
+		if (Map::Size() == 0) return;
+		out.resize(static_cast<size_t>(chunk_size) * static_cast<size_t>(chunk_size));
+		int x0 = cx * chunk_size;
+		int y0 = cy * chunk_size;
+		for (int ly = 0; ly < chunk_size; ly++) {
+			for (int lx = 0; lx < chunk_size; lx++) {
+				int tx = x0 + lx;
+				int ty = y0 + ly;
+				PopulateTileData(static_cast<uint32_t>(std::max(0, tx)), static_cast<uint32_t>(std::max(0, ty)),
+				                 out[static_cast<size_t>(ly) * static_cast<size_t>(chunk_size) + static_cast<size_t>(lx)]);
+			}
+		}
+	});
+}
+
+void Godot3DCollectVehicles(std::vector<Godot3DVehicleData> &out)
+{
+	out.clear();
+	GodotVideoWithStateLock([&]() {
+		if (Map::Size() == 0) return;
+		for (const Vehicle *v : Vehicle::Iterate()) {
+			if (v->vehstatus.Test(VehState::Hidden)) continue;
+			if (v->type == VehicleType::Disaster) continue;
+
+			Godot3DVehicleData vd;
+			vd.id = static_cast<int32_t>(v->index.base());
+			vd.gx = static_cast<float>(v->x_pos) / static_cast<float>(TILE_SIZE);
+			vd.gz = static_cast<float>(v->y_pos) / static_cast<float>(TILE_SIZE);
+			vd.gy = (static_cast<float>(v->z_pos) / static_cast<float>(TILE_HEIGHT)) * 0.5f;
+			vd.dir = static_cast<uint8_t>(v->direction);
+			vd.is_crashed = v->vehstatus.Test(VehState::Crashed);
+			vd.is_stopped = v->vehstatus.Test(VehState::Stopped);
+			vd.colour_rgb = GetOwnerColorRGB(v->owner);
+
+			if (v->type == VehicleType::Train) {
+				const Train *t = Train::From(v);
+				vd.kind = Godot3DVehicleKind::Train;
+				vd.subtype = t->IsFrontEngine() ? 1 : 0;
+				vd.speed_norm = std::clamp(static_cast<float>(v->cur_speed) / 160.0f, 0.0f, 1.5f);
+				if (t->IsFrontEngine()) {
+					vd.variant = 3; // Locomotive
+					vd.secondary_rgb = t->railtypes.Test(RAILTYPE_ELECTRIC) ? 0xD8A828u :
+					                   (t->railtypes.Test(RAILTYPE_MONO) || t->railtypes.Test(RAILTYPE_MAGLEV)) ? 0xE8EEF4u : 0x383C42u;
+				} else {
+					bool is_freight = IsValidCargoType(v->cargo_type) && CargoSpec::Get(v->cargo_type)->is_freight;
+					if (!is_freight) {
+						vd.variant = 0; // Passenger / Mail coach
+						vd.secondary_rgb = 0xE6DFD0u;
+					} else if (v->cargo_cap > 0 && IsValidCargoType(v->cargo_type)) {
+						vd.variant = 1; // Bulk / hopper / freight
+						vd.secondary_rgb = 0x584634u;
+					} else {
+						vd.variant = 2; // Box / flatcar
+						vd.secondary_rgb = 0x6E5640u;
+					}
+				}
+				out.push_back(vd);
+			} else if (v->type == VehicleType::Road) {
+				const RoadVehicle *rv = RoadVehicle::From(v);
+				vd.kind = Godot3DVehicleKind::Road;
+				if (rv->IsBus()) {
+					vd.subtype = 1;
+					vd.variant = 0;
+					vd.secondary_rgb = 0xEAE4D6u;
+				} else if (rv->roadtype != INVALID_ROADTYPE && RoadTypeIsTram(rv->roadtype)) {
+					vd.subtype = 2;
+					vd.variant = 0;
+					vd.secondary_rgb = 0xE2DCCEu;
+				} else {
+					vd.subtype = 0;
+					vd.variant = (v->cargo_cap > 0) ? 1 : 0;
+					vd.secondary_rgb = 0x9C8464u;
+				}
+				vd.speed_norm = std::clamp(static_cast<float>(v->cur_speed) / 100.0f, 0.0f, 1.5f);
+				out.push_back(vd);
+			} else if (v->type == VehicleType::Ship) {
+				vd.kind = Godot3DVehicleKind::Ship;
+				bool is_pax = IsValidCargoType(v->cargo_type) && !CargoSpec::Get(v->cargo_type)->is_freight;
+				vd.variant = is_pax ? 0 : 1;
+				vd.secondary_rgb = is_pax ? 0xF2F2F0u : 0x9A422Cu;
+				vd.speed_norm = std::clamp(static_cast<float>(v->cur_speed) / 60.0f, 0.0f, 1.5f);
+				out.push_back(vd);
+			} else if (v->type == VehicleType::Aircraft) {
+				const Aircraft *a = Aircraft::From(v);
+				if (a->IsNormalAircraft()) {
+					vd.kind = Godot3DVehicleKind::Aircraft;
+					vd.subtype = (a->subtype == AIR_HELICOPTER) ? 1 : 0;
+					vd.speed_norm = std::clamp(static_cast<float>(v->cur_speed) / 400.0f, 0.0f, 1.5f);
+					out.push_back(vd);
+				} else if (a->subtype == AIR_ROTOR) {
+					vd.kind = Godot3DVehicleKind::Rotor;
+					vd.id = -1;
+					out.push_back(vd);
+				}
+			} else if (v->type == VehicleType::Effect) {
+				vd.kind = Godot3DVehicleKind::Effect;
+				vd.subtype = v->subtype;
+				vd.id = -1;
+				vd.colour_rgb = 0xD8DCE0u;
+				out.push_back(vd);
+			}
+		}
+	});
+}
+
+void Godot3DGetSelection(Godot3DSelectionData &out)
+{
+	out = Godot3DSelectionData{};
+	GodotVideoWithStateLock([&]() {
+		if (Map::Size() == 0) return;
+		if (_thd.drawstyle == HT_NONE && !_thd.make_square_red) return;
+
+		out.active = true;
+		out.pos_tx = _thd.pos.x / TILE_SIZE;
+		out.pos_ty = _thd.pos.y / TILE_SIZE;
+		out.size_tx = std::max<int32_t>(1, static_cast<int32_t>(_thd.size.x / TILE_SIZE));
+		out.size_ty = std::max<int32_t>(1, static_cast<int32_t>(_thd.size.y / TILE_SIZE));
+		out.outer_tx = _thd.outersize.x / TILE_SIZE;
+		out.outer_ty = _thd.outersize.y / TILE_SIZE;
+		out.is_diagonal = _thd.diagonal;
+		out.is_red = _thd.make_square_red;
+		if (_thd.make_square_red) {
+			out.red_tx = TileX(_thd.redsq);
+			out.red_ty = TileY(_thd.redsq);
+		}
+		HighLightStyle base = _thd.drawstyle & HT_DRAG_MASK;
+		if (base == HT_RECT) out.style = 1;
+		else if (base == HT_POINT) out.style = 2;
+		else if (base == HT_LINE) out.style = 3;
+		else if (base == HT_RAIL) out.style = 4;
+		else out.style = 1;
+	});
+}
+
+void Godot3DCollectLabels(std::vector<Godot3DLabelData> &out, int max_labels)
+{
+	out.clear();
+	if (max_labels <= 0) return;
+	GodotVideoWithStateLock([&]() {
+		if (Map::Size() == 0) return;
+		for (const Town *t : Town::Iterate()) {
+			if (static_cast<int>(out.size()) >= max_labels) break;
+			if (!IsValidTile(t->xy)) continue;
+			Godot3DLabelData l;
+			l.kind = Godot3DLabelData::Kind::Town;
+			l.gx = static_cast<float>(TileX(t->xy)) + 0.5f;
+			l.gz = static_cast<float>(TileY(t->xy)) + 0.5f;
+			l.gy = static_cast<float>(TileHeight(t->xy)) * 0.5f + 2.0f;
+			l.colour_rgb = 0xFFFFFFu;
+			l.text = t->GetCachedName();
+			out.push_back(std::move(l));
+		}
+		for (const Station *st : Station::Iterate()) {
+			if (static_cast<int>(out.size()) >= max_labels) break;
+			if (!IsValidTile(st->xy)) continue;
+			Godot3DLabelData l;
+			l.kind = Godot3DLabelData::Kind::Station;
+			l.gx = static_cast<float>(TileX(st->xy)) + 0.5f;
+			l.gz = static_cast<float>(TileY(st->xy)) + 0.5f;
+			l.gy = static_cast<float>(TileHeight(st->xy)) * 0.5f + 1.5f;
+			l.colour_rgb = GetOwnerColorRGB(st->owner);
+			l.text = st->GetCachedName();
+			out.push_back(std::move(l));
+		}
+		for (const Sign *si : Sign::Iterate()) {
+			if (static_cast<int>(out.size()) >= max_labels) break;
+			Godot3DLabelData l;
+			l.kind = Godot3DLabelData::Kind::Sign;
+			l.gx = static_cast<float>(si->x) / static_cast<float>(TILE_SIZE);
+			l.gz = static_cast<float>(si->y) / static_cast<float>(TILE_SIZE);
+			l.gy = (static_cast<float>(si->z) / static_cast<float>(TILE_HEIGHT)) * 0.5f + 1.2f;
+			l.colour_rgb = GetOwnerColorRGB(si->owner);
+			l.text = si->name;
+			out.push_back(std::move(l));
+		}
+	});
+}
+
+void Godot3DSetPick(bool valid, int32_t tx, int32_t ty, int32_t world_x, int32_t world_y, int32_t vehicle_id)
+{
+	std::lock_guard<std::mutex> lock(_pick_state.mutex);
+	_pick_state.valid = valid;
+	_pick_state.tx = tx;
+	_pick_state.ty = ty;
+	_pick_state.world_x = world_x;
+	_pick_state.world_y = world_y;
+	_pick_state.vehicle_id = vehicle_id;
+}
+
+bool Godot3DGetPick(int32_t &tx, int32_t &ty, int32_t &world_x, int32_t &world_y, int32_t &vehicle_id)
+{
+	std::lock_guard<std::mutex> lock(_pick_state.mutex);
+	if (!_pick_state.valid) return false;
+	tx = _pick_state.tx;
+	ty = _pick_state.ty;
+	world_x = _pick_state.world_x;
+	world_y = _pick_state.world_y;
+	vehicle_id = _pick_state.vehicle_id;
+	return true;
+}
+
+bool Godot3DIsPointOverUI(int screen_x, int screen_y)
+{
+	bool over_ui = false;
+	GodotVideoWithStateLock([&]() {
+		const Window *w = FindWindowFromPt(screen_x, screen_y);
+		if (w != nullptr && w->window_class != WindowClass::MainWindow) {
+			over_ui = true;
+		}
+	});
+	return over_ui;
+}
+
+void Godot3DSyncViewportFocus(float gx, float gz, float distance)
+{
+	GodotVideoWithStateLock([&]() {
+		Window *mw = GetMainWindow();
+		if (mw == nullptr || mw->viewport == nullptr || Map::Size() == 0) return;
+		int wx = std::clamp(static_cast<int>(std::lround(gx * static_cast<float>(TILE_SIZE))), 0, static_cast<int>(Map::SizeX() * TILE_SIZE - 1));
+		int wy = std::clamp(static_cast<int>(std::lround(gz * static_cast<float>(TILE_SIZE))), 0, static_cast<int>(Map::SizeY() * TILE_SIZE - 1));
+		int wz = GetSlopePixelZOutsideMap(wx, wy);
+		Point pt = RemapCoords(wx, wy, wz);
+		mw->viewport->scrollpos_x = pt.x - mw->viewport->virtual_width / 2;
+		mw->viewport->scrollpos_y = pt.y - mw->viewport->virtual_height / 2;
+		mw->viewport->dest_scrollpos_x = mw->viewport->scrollpos_x;
+		mw->viewport->dest_scrollpos_y = mw->viewport->scrollpos_y;
+
+		ZoomLevel desired_zoom = ZoomLevel::Normal;
+		if (distance <= 10.0f) desired_zoom = ZoomLevel::In4x;
+		else if (distance <= 18.0f) desired_zoom = ZoomLevel::In2x;
+		else if (distance <= 36.0f) desired_zoom = ZoomLevel::Normal;
+		else if (distance <= 64.0f) desired_zoom = ZoomLevel::Out2x;
+		else if (distance <= 100.0f) desired_zoom = ZoomLevel::Out4x;
+		else desired_zoom = ZoomLevel::Out8x;
+
+		desired_zoom = Clamp(desired_zoom, _settings_client.gui.zoom_min, _settings_client.gui.zoom_max);
+		if (mw->viewport->zoom != desired_zoom) {
+			mw->viewport->zoom = desired_zoom;
+			mw->viewport->virtual_width = ScaleByZoom(mw->viewport->width, desired_zoom);
+			mw->viewport->virtual_height = ScaleByZoom(mw->viewport->height, desired_zoom);
+			mw->viewport->virtual_left = mw->viewport->scrollpos_x;
+			mw->viewport->virtual_top = mw->viewport->scrollpos_y;
+			mw->InvalidateData();
+		}
+	});
+}
+
+void Godot3DClearMainWindowRect(int left, int top, int right, int bottom)
+{
+	if (_screen.dst_ptr == nullptr) return;
+	int l = std::max(0, left);
+	int t = std::max(0, top);
+	int r = std::min(_screen.width, right);
+	int b = std::min(_screen.height, bottom);
+	if (l >= r || t >= b) return;
+
+	int count = r - l;
+	if (BlitterFactory::GetCurrentBlitter()->GetScreenDepth() == 32) {
+		uint32_t *base = reinterpret_cast<uint32_t *>(_screen.dst_ptr);
+		for (int y = t; y < b; y++) {
+			std::fill_n(base + static_cast<size_t>(y) * _screen.pitch + l, count, 0U);
+		}
+		if (auto *vd = dynamic_cast<VideoDriver_Godot *>(VideoDriver::GetInstance()); vd != nullptr) {
+			uint8_t *anim = vd->GetAnimBuffer();
+			int apitch = vd->GetAnimPitch();
+			if (anim != nullptr && apitch > 0) {
+				for (int y = t; y < b; y++) {
+					std::fill_n(anim + static_cast<size_t>(y) * apitch + l, count, static_cast<uint8_t>(0));
+				}
+			}
+		}
+	} else {
+		uint8_t *base = static_cast<uint8_t *>(_screen.dst_ptr);
+		for (int y = t; y < b; y++) {
+			std::fill_n(base + static_cast<size_t>(y) * _screen.pitch + l, count, static_cast<uint8_t>(0));
+		}
+	}
+}
+
+uint8_t Godot3DRegisterSubViewport(const void *win_ptr)
+{
+	if (win_ptr == nullptr) return 0;
+	std::lock_guard<std::mutex> lock(_subvp_table.mutex);
+	for (size_t i = 0; i < _subvp_table.slots.size(); i++) {
+		if (_subvp_table.slots[i] == win_ptr) {
+			return static_cast<uint8_t>(i + 1);
+		}
+	}
+	for (size_t i = 0; i < _subvp_table.slots.size(); i++) {
+		if (_subvp_table.slots[i] == nullptr) {
+			_subvp_table.slots[i] = win_ptr;
+			return static_cast<uint8_t>(i + 1);
+		}
+	}
+	return 0;
+}
+
+void Godot3DClearSubViewportRect(uint8_t slot, int left, int top, int right, int bottom)
+{
+	if (_screen.dst_ptr == nullptr || slot == 0 || slot > GODOT_3D_MAX_SUBVIEWPORTS) return;
+	int l = std::max(0, left);
+	int t = std::max(0, top);
+	int r = std::min(_screen.width, right);
+	int b = std::min(_screen.height, bottom);
+	if (l >= r || t >= b) return;
+
+	int count = r - l;
+	if (BlitterFactory::GetCurrentBlitter()->GetScreenDepth() == 32) {
+		uint32_t tag_pixel = Colour(0, 0, 0, slot).data;
+		uint32_t *base = reinterpret_cast<uint32_t *>(_screen.dst_ptr);
+		for (int y = t; y < b; y++) {
+			std::fill_n(base + static_cast<size_t>(y) * _screen.pitch + l, count, tag_pixel);
+		}
+		if (auto *vd = dynamic_cast<VideoDriver_Godot *>(VideoDriver::GetInstance()); vd != nullptr) {
+			uint8_t *anim = vd->GetAnimBuffer();
+			int apitch = vd->GetAnimPitch();
+			if (anim != nullptr && apitch > 0) {
+				for (int y = t; y < b; y++) {
+					std::fill_n(anim + static_cast<size_t>(y) * apitch + l, count, static_cast<uint8_t>(0));
+				}
+			}
+		}
+	}
+}
+
+void Godot3DCollectSubViewports(std::vector<Godot3DSubViewportData> &out)
+{
+	out.clear();
+	GodotVideoWithStateLock([&]() {
+		if (Map::Size() == 0) return;
+
+		/* Reclaim stale window pointers. */
+		{
+			std::lock_guard<std::mutex> lock(_subvp_table.mutex);
+			for (size_t i = 0; i < _subvp_table.slots.size(); i++) {
+				const void *ptr = _subvp_table.slots[i];
+				if (ptr == nullptr) continue;
+				bool alive = false;
+				for (const Window *w : Window::IterateFromBack()) {
+					if (w == ptr && w->viewport != nullptr) {
+						alive = true;
+						break;
+					}
+				}
+				if (!alive) _subvp_table.slots[i] = nullptr;
+			}
+		}
+
+		for (const Window *w : Window::IterateFromBack()) {
+			if (w == nullptr || w->window_class == WindowClass::MainWindow) continue;
+			if (w->viewport == nullptr) continue;
+			const ViewportData *vp = w->viewport.get();
+			if (vp->width <= 0 || vp->height <= 0) continue;
+
+			uint8_t slot = Godot3DRegisterSubViewport(w);
+			if (slot == 0) continue;
+
+			Godot3DSubViewportData sv{};
+			sv.slot = slot;
+			sv.left = vp->left;
+			sv.top = vp->top;
+			sv.width = vp->width;
+			sv.height = vp->height;
+			sv.is_vehicle_view = (w->window_class == WindowClass::VehicleView);
+			sv.shaded_grey = (w->window_class == WindowClass::News);
+
+			if (vp->follow_vehicle != VehicleID::Invalid()) {
+				const Vehicle *v = Vehicle::GetIfValid(vp->follow_vehicle);
+				if (v != nullptr) {
+					sv.follow_vehicle_id = static_cast<int32_t>(v->index.base());
+					sv.target_gx = static_cast<float>(v->x_pos) / static_cast<float>(TILE_SIZE);
+					sv.target_gz = static_cast<float>(v->y_pos) / static_cast<float>(TILE_SIZE);
+					sv.target_gy = (static_cast<float>(v->z_pos) / static_cast<float>(TILE_HEIGHT)) * 0.5f;
+				}
+			}
+			if (sv.follow_vehicle_id < 0) {
+				Point center = InverseRemapCoords2(vp->scrollpos_x + vp->virtual_width / 2, vp->scrollpos_y + vp->virtual_height / 2, true);
+				sv.target_gx = std::clamp(static_cast<float>(center.x) / static_cast<float>(TILE_SIZE), 0.5f, static_cast<float>(Map::SizeX()) - 0.5f);
+				sv.target_gz = std::clamp(static_cast<float>(center.y) / static_cast<float>(TILE_SIZE), 0.5f, static_cast<float>(Map::SizeY()) - 0.5f);
+				int z = GetSlopePixelZOutsideMap(center.x, center.y);
+				sv.target_gy = (static_cast<float>(z) / static_cast<float>(TILE_HEIGHT)) * 0.5f;
+			}
+
+			int z_lvl = static_cast<int>(vp->zoom);
+			float base_dist = sv.is_vehicle_view ? 7.5f : 15.0f;
+			sv.zoom_distance = base_dist * std::pow(1.45f, static_cast<float>(std::clamp(z_lvl, 0, 5)));
+			out.push_back(sv);
+		}
+	});
+}
+
+bool Godot3DOpenFirstVehicleWindow()
+{
+	bool opened = false;
+	GodotVideoWithStateLock([&]() {
+		for (const Vehicle *v : Vehicle::Iterate()) {
+			if (!v->IsPrimaryVehicle()) continue;
+			if (v->vehstatus.Test(VehState::Hidden)) continue;
+			ShowVehicleViewWindow(v);
+			opened = true;
+			break;
+		}
+	});
+	return opened;
+}

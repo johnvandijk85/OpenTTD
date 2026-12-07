@@ -91,6 +91,9 @@
 #include "network/network_func.h"
 #include "framerate_type.h"
 #include "viewport_cmd.h"
+#ifdef WITH_GODOT
+#include "godot_3d_bridge.h"
+#endif
 
 #include <forward_list>
 #include <stack>
@@ -434,6 +437,27 @@ Point TranslateXYToTileCoord(const Viewport &vp, int x, int y, bool clamp_to_map
 		Point pt = { -1, -1 };
 		return pt;
 	}
+
+#ifdef WITH_GODOT
+	if (Godot3DIsEnabled()) {
+		const Window *mw = GetMainWindow();
+		if (mw != nullptr && mw->viewport.get() == &vp) {
+			int32_t tx = 0;
+			int32_t ty = 0;
+			int32_t wx = 0;
+			int32_t wy = 0;
+			int32_t vid = -1;
+			if (!Godot3DGetPick(tx, ty, wx, wy, vid)) {
+				return { -1, -1 };
+			}
+			if (clamp_to_map && Map::Size() > 0) {
+				wx = Clamp(wx, 0, static_cast<int32_t>(Map::MaxX() * TILE_SIZE + TILE_SIZE - 1));
+				wy = Clamp(wy, 0, static_cast<int32_t>(Map::MaxY() * TILE_SIZE + TILE_SIZE - 1));
+			}
+			return { wx, wy };
+		}
+	}
+#endif
 
 	return InverseRemapCoords2(
 			ScaleByZoom(x - vp.left, vp.zoom) + vp.virtual_left,
@@ -1912,6 +1936,28 @@ void Window::DrawViewport() const
 	dpi->left += this->left;
 	dpi->top += this->top;
 
+#ifdef WITH_GODOT
+	if (Godot3DIsEnabled()) {
+		const Viewport *vp = this->viewport.get();
+		int cl = std::max(dpi->left, vp->left);
+		int ct = std::max(dpi->top, vp->top);
+		int cr = std::min(dpi->left + dpi->width, vp->left + vp->width);
+		int cb = std::min(dpi->top + dpi->height, vp->top + vp->height);
+		if (this->window_class == WindowClass::MainWindow) {
+			if (cl < cr && ct < cb) Godot3DClearMainWindowRect(cl, ct, cr, cb);
+			dpi->left -= this->left;
+			dpi->top -= this->top;
+			return;
+		}
+		if (uint8_t slot = Godot3DRegisterSubViewport(this); slot > 0) {
+			if (cl < cr && ct < cb) Godot3DClearSubViewportRect(slot, cl, ct, cr, cb);
+			dpi->left -= this->left;
+			dpi->top -= this->top;
+			return;
+		}
+	}
+#endif
+
 	ViewportDraw(*this->viewport, dpi->left, dpi->top, dpi->left + dpi->width, dpi->top + dpi->height);
 
 	dpi->left -= this->left;
@@ -2497,7 +2543,31 @@ static void PlaceObject()
 
 bool HandleViewportClicked(const Viewport &vp, int x, int y)
 {
-	const Vehicle *v = CheckClickOnVehicle(vp, x, y);
+	const Vehicle *v = nullptr;
+	bool skip_2d_sign_check = false;
+#ifdef WITH_GODOT
+	bool use_3d_pick = false;
+	if (Godot3DIsEnabled()) {
+		const Window *mw = GetMainWindow();
+		if (mw != nullptr && mw->viewport.get() == &vp) {
+			use_3d_pick = true;
+			skip_2d_sign_check = true;
+			int32_t tx = 0;
+			int32_t ty = 0;
+			int32_t wx = 0;
+			int32_t wy = 0;
+			int32_t vid = -1;
+			if (Godot3DGetPick(tx, ty, wx, wy, vid) && vid >= 0) {
+				v = Vehicle::GetIfValid(static_cast<VehicleID>(vid));
+			}
+		}
+	}
+	if (!use_3d_pick) {
+		v = CheckClickOnVehicle(vp, x, y);
+	}
+#else
+	v = CheckClickOnVehicle(vp, x, y);
+#endif
 
 	if (_thd.place_mode & HT_VEHICLE) {
 		if (v != nullptr && VehicleClicked(v)) return true;
@@ -2509,7 +2579,7 @@ bool HandleViewportClicked(const Viewport &vp, int x, int y)
 		return true;
 	}
 
-	if (CheckClickOnViewportSign(vp, x, y)) return true;
+	if (!skip_2d_sign_check && CheckClickOnViewportSign(vp, x, y)) return true;
 	bool result = CheckClickOnLandscape(vp, x, y);
 
 	if (v != nullptr) {

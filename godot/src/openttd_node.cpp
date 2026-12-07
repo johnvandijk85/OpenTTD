@@ -1,4 +1,5 @@
 #include "openttd_node.hpp"
+#include "openttd_world_3d.hpp"
 
 #include <godot_cpp/classes/dir_access.hpp>
 #include <godot_cpp/classes/display_server.hpp>
@@ -19,8 +20,10 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/callable.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
+#include <godot_cpp/variant/vector4.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 
@@ -123,6 +126,15 @@ void OpenTTDGame::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("execute_console_command", "command"), &OpenTTDGame::execute_console_command);
 	ClassDB::bind_method(D_METHOD("is_running"), &OpenTTDGame::is_running);
 
+	ClassDB::bind_method(D_METHOD("set_render_3d_mode", "enabled"), &OpenTTDGame::set_render_3d_mode);
+	ClassDB::bind_method(D_METHOD("is_render_3d_mode"), &OpenTTDGame::is_render_3d_mode);
+	ClassDB::bind_method(D_METHOD("toggle_render_3d_mode"), &OpenTTDGame::toggle_render_3d_mode);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "render_3d_mode"), "set_render_3d_mode", "is_render_3d_mode");
+
+	ClassDB::bind_method(D_METHOD("set_world_3d_node", "node"), &OpenTTDGame::set_world_3d_node);
+	ClassDB::bind_method(D_METHOD("set_hud_control", "hud"), &OpenTTDGame::set_hud_control);
+	ClassDB::bind_method(D_METHOD("open_first_vehicle_window"), &OpenTTDGame::open_first_vehicle_window);
+
 	ClassDB::bind_method(D_METHOD("set_data_dir", "dir"), &OpenTTDGame::set_data_dir);
 	ClassDB::bind_method(D_METHOD("get_data_dir"), &OpenTTDGame::get_data_dir);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "data_dir"), "set_data_dir", "get_data_dir");
@@ -151,6 +163,7 @@ void OpenTTDGame::_bind_methods() {
 	ADD_SIGNAL(MethodInfo("bootstrap_started"));
 	ADD_SIGNAL(MethodInfo("game_exited"));
 	ADD_SIGNAL(MethodInfo("fatal_error", PropertyInfo(Variant::STRING, "message")));
+	ADD_SIGNAL(MethodInfo("render_mode_changed", PropertyInfo(Variant::BOOL, "is_3d")));
 }
 
 OpenTTDGame::OpenTTDGame() = default;
@@ -218,10 +231,12 @@ void OpenTTDGame::setup_display_and_audio() {
 	if (shader.is_valid()) {
 		this->shader_material.instantiate();
 		this->shader_material->set_shader(shader);
+		this->shader_material->set_shader_parameter("ui_overlay_mode", this->render_3d_mode);
 		this->screen_rect->set_material(this->shader_material);
 	} else {
 		UtilityFunctions::push_error("OpenTTDGame: Failed to load res://shaders/openttd_framebuffer.gdshader");
 	}
+	Godot3DSetEnabled(this->render_3d_mode);
 	this->add_child(this->screen_rect);
 
 	this->audio_player = memnew(AudioStreamPlayer);
@@ -291,7 +306,8 @@ void OpenTTDGame::setup_callbacks() {
 		this->cursor_claimed = claimed;
 		this->update_mouse_mode();
 	};
-	cb.on_edit_box_focus_changed = [](bool focused) {
+	cb.on_edit_box_focus_changed = [this](bool focused) {
+		this->edit_box_focused = focused;
 		DisplayServer *ds = DisplayServer::get_singleton();
 		if (ds != nullptr) {
 			ds->window_set_ime_active(focused, DisplayServer::MAIN_WINDOW_ID);
@@ -343,8 +359,19 @@ void OpenTTDGame::start_game() {
 	storage.emplace_back("godot");
 	storage.emplace_back("-s");
 	storage.emplace_back(godot::String("godot:hz=" + String::num_int64(this->sample_rate)).utf8().get_data());
-	storage.emplace_back("-m");
-	storage.emplace_back("cocoa");
+	bool has_music_arg = false;
+	for (int64_t i = 0; i < this->extra_args.size(); ++i) {
+		if (this->extra_args[i] == "-m") {
+			has_music_arg = true;
+			break;
+		}
+	}
+	if (!has_music_arg) {
+		DisplayServer *ds = DisplayServer::get_singleton();
+		bool is_headless = (ds != nullptr && ds->get_name() == "headless");
+		storage.emplace_back("-m");
+		storage.emplace_back(is_headless ? "null" : "cocoa");
+	}
 	storage.emplace_back("-r");
 	storage.emplace_back(std::to_string(w) + "x" + std::to_string(h));
 
@@ -402,7 +429,7 @@ void OpenTTDGame::execute_console_command(const String &command) {
 	this->host.ExecuteConsoleCommand(utf8.get_data());
 }
 
-void OpenTTDGame::_process(double) {
+void OpenTTDGame::_process(double delta) {
 	if (Engine::get_singleton()->is_editor_hint()) return;
 	if (!this->is_running()) return;
 
@@ -428,6 +455,27 @@ void OpenTTDGame::_process(double) {
 		this->update_mouse_mode(true);
 		this->emit_signal("game_exited");
 		return;
+	}
+
+	if (this->render_3d_mode && this->world_3d != nullptr && this->last_phase == OpenTTDHostPhase::Running) {
+		if (!this->edit_box_focused && this->window_focused) {
+			Input *inp = Input::get_singleton();
+			if (inp != nullptr) {
+				float dt = static_cast<float>(delta);
+				if (inp->is_key_pressed(KEY_Q)) this->world_3d->orbit_camera(-75.0f * dt, 0.0f);
+				if (inp->is_key_pressed(KEY_E)) this->world_3d->orbit_camera( 75.0f * dt, 0.0f);
+				if (inp->is_key_pressed(KEY_R)) this->world_3d->orbit_camera(0.0f,  45.0f * dt);
+				if (inp->is_key_pressed(KEY_F)) this->world_3d->orbit_camera(0.0f, -45.0f * dt);
+
+				float pan_speed = 26.0f * dt;
+				if (inp->is_key_pressed(KEY_LEFT))  this->world_3d->pan_camera_relative(-pan_speed, 0.0f);
+				if (inp->is_key_pressed(KEY_RIGHT)) this->world_3d->pan_camera_relative( pan_speed, 0.0f);
+				if (inp->is_key_pressed(KEY_UP))    this->world_3d->pan_camera_relative(0.0f,  pan_speed);
+				if (inp->is_key_pressed(KEY_DOWN))  this->world_3d->pan_camera_relative(0.0f, -pan_speed);
+			}
+		}
+		this->world_3d->sync_from_openttd(delta);
+		this->sync_subviewport_uniforms();
 	}
 
 	this->update_framebuffer_textures();
@@ -556,10 +604,71 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 		return;
 	}
 
+	auto to_subvp_pos = [this](const Vector2 &vp_pos) -> Vector2 {
+		Vector2 local_pos = this->get_global_transform_with_canvas().affine_inverse().xform(vp_pos);
+		Vector2 ctrl_size = this->get_size();
+		if (this->world_3d != nullptr && ctrl_size.x > 0.0f && ctrl_size.y > 0.0f) {
+			if (Viewport *wvp = this->world_3d->get_viewport(); wvp != nullptr) {
+				Vector2 wsize = wvp->get_visible_rect().size;
+				if (wsize.x > 0.0f && wsize.y > 0.0f) {
+					return Vector2(local_pos.x / ctrl_size.x * wsize.x, local_pos.y / ctrl_size.y * wsize.y);
+				}
+			}
+		}
+		return local_pos;
+	};
+
+	auto is_over_hud = [this](const Vector2 &vp_pos) -> bool {
+		if (this->hud_control != nullptr && this->hud_control->is_visible_in_tree()) {
+			return this->hud_control->get_global_rect().has_point(vp_pos);
+		}
+		return false;
+	};
+
 	if (Ref<InputEventMouseMotion> mm = event; mm.is_valid()) {
+		Vector2 mpos = mm->get_position();
+		Vector2i fb_pos = this->map_viewport_pos_to_fb(mpos);
+		bool over_hud = is_over_hud(mpos);
+
+		if (this->render_3d_mode && this->world_3d != nullptr && this->last_phase == OpenTTDHostPhase::Running) {
+			if (this->mmb_dragging) {
+				Vector2 d = mpos - this->mmb_last_pos;
+				this->mmb_last_pos = mpos;
+				this->world_3d->orbit_camera(-d.x * 0.35f, d.y * 0.30f);
+				return;
+			}
+			if (this->alt_orbit_dragging) {
+				Vector2 d = mpos - this->alt_last_pos;
+				this->alt_last_pos = mpos;
+				this->world_3d->orbit_camera(-d.x * 0.35f, d.y * 0.30f);
+				return;
+			}
+			if (this->rmb_down) {
+				if (!this->rmb_dragging && (mpos - this->rmb_press_pos).length() > 4.0f) {
+					this->rmb_dragging = true;
+					this->rmb_last_pos = mpos;
+				}
+				if (this->rmb_dragging) {
+					Vector2 d = mpos - this->rmb_last_pos;
+					this->rmb_last_pos = mpos;
+					this->world_3d->pan_camera_screen(d.x, d.y);
+					return;
+				}
+			}
+
+			if (over_hud) {
+				this->update_mouse_mode(true);
+				return;
+			}
+			this->update_mouse_mode(false);
+
+			if (!Godot3DIsPointOverUI(fb_pos.x, fb_pos.y)) {
+				this->world_3d->raycast_screen(to_subvp_pos(mpos));
+			}
+		}
+
 		GodotInputEvent ev;
 		ev.type = GodotInputEvent::Type::MouseMove;
-		Vector2i fb_pos = this->map_viewport_pos_to_fb(mm->get_position());
 		Vector2 scale = this->get_fb_scale();
 		Vector2 rel = mm->get_relative();
 		ev.has_pos = true;
@@ -572,12 +681,82 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 	}
 
 	if (Ref<InputEventMouseButton> mb = event; mb.is_valid()) {
+		Vector2 mpos = mb->get_position();
+		if (is_over_hud(mpos)) {
+			return;
+		}
+
 		if (mb->is_pressed() && !this->has_focus()) {
 			this->grab_focus();
 		}
 
 		MouseButton btn = mb->get_button_index();
+		Vector2i fb_pos = this->map_viewport_pos_to_fb(mpos);
+		bool use_3d = this->render_3d_mode && this->world_3d != nullptr && this->last_phase == OpenTTDHostPhase::Running;
+		bool over_ui = use_3d ? Godot3DIsPointOverUI(fb_pos.x, fb_pos.y) : true;
+
+		if (use_3d) {
+			if (btn == MOUSE_BUTTON_MIDDLE) {
+				if (mb->is_pressed() && !over_ui) {
+					this->mmb_dragging = true;
+					this->mmb_last_pos = mpos;
+					return;
+				} else if (!mb->is_pressed() && this->mmb_dragging) {
+					this->mmb_dragging = false;
+					return;
+				}
+			}
+			if (btn == MOUSE_BUTTON_LEFT && mb->is_alt_pressed() && mb->is_pressed() && !over_ui) {
+				this->alt_orbit_dragging = true;
+				this->alt_last_pos = mpos;
+				return;
+			}
+			if (btn == MOUSE_BUTTON_LEFT && !mb->is_pressed() && this->alt_orbit_dragging) {
+				this->alt_orbit_dragging = false;
+				return;
+			}
+			if (btn == MOUSE_BUTTON_RIGHT && !over_ui) {
+				if (mb->is_pressed()) {
+					this->rmb_down = true;
+					this->rmb_dragging = false;
+					this->rmb_press_pos = mpos;
+					this->rmb_last_pos = mpos;
+					return;
+				}
+				bool was_drag = this->rmb_dragging;
+				this->rmb_down = false;
+				this->rmb_dragging = false;
+				if (was_drag) {
+					return;
+				}
+				this->world_3d->raycast_screen(to_subvp_pos(mpos));
+				for (bool p : {true, false}) {
+					GodotInputEvent ev;
+					ev.type = GodotInputEvent::Type::MouseButton;
+					ev.button = GodotMouseButton::Right;
+					ev.pressed = p;
+					ev.has_pos = true;
+					ev.x = fb_pos.x;
+					ev.y = fb_pos.y;
+					ev.shift = mb->is_shift_pressed();
+					ev.ctrl = mb->is_ctrl_pressed();
+					ev.alt = mb->is_alt_pressed();
+					ev.meta = mb->is_meta_pressed();
+					GodotVideoPushInputEvent(std::move(ev));
+				}
+				return;
+			}
+		}
+
 		if (btn == MOUSE_BUTTON_WHEEL_UP || btn == MOUSE_BUTTON_WHEEL_DOWN) {
+			if (use_3d && !over_ui) {
+				if (mb->is_pressed()) {
+					float factor = std::clamp(mb->get_factor(), 0.35f, 3.0f);
+					float zoom_mul = (btn == MOUSE_BUTTON_WHEEL_UP) ? std::pow(0.84f, factor) : std::pow(1.19f, factor);
+					this->world_3d->zoom_camera(zoom_mul);
+				}
+				return;
+			}
 			if (mb->is_pressed()) {
 				GodotInputEvent ev;
 				ev.type = GodotInputEvent::Type::MouseWheel;
@@ -585,6 +764,10 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 				GodotVideoPushInputEvent(std::move(ev));
 			}
 			return;
+		}
+
+		if (use_3d && !over_ui) {
+			this->world_3d->raycast_screen(to_subvp_pos(mpos));
 		}
 
 		GodotMouseButton mapped;
@@ -597,7 +780,6 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 			default: return;
 		}
 
-		Vector2i fb_pos = this->map_viewport_pos_to_fb(mb->get_position());
 		GodotInputEvent ev;
 		ev.type = GodotInputEvent::Type::MouseButton;
 		ev.button = mapped;
@@ -614,6 +796,22 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 	}
 
 	if (Ref<InputEventPanGesture> pg = event; pg.is_valid()) {
+		Viewport *vp = this->get_viewport();
+		Vector2 mpos = (vp != nullptr) ? vp->get_mouse_position() : this->get_local_mouse_position();
+		Vector2i fb_pos = this->map_viewport_pos_to_fb(mpos);
+		if (this->render_3d_mode && this->world_3d != nullptr && this->last_phase == OpenTTDHostPhase::Running &&
+		    !is_over_hud(mpos) && !Godot3DIsPointOverUI(fb_pos.x, fb_pos.y)) {
+			Vector2 d = pg->get_delta();
+			if (pg->is_ctrl_pressed() || pg->is_meta_pressed()) {
+				float zoom_mul = std::clamp(1.0f + d.y * 0.12f, 0.72f, 1.38f);
+				this->world_3d->zoom_camera(zoom_mul);
+			} else if (pg->is_alt_pressed() || pg->is_shift_pressed()) {
+				this->world_3d->orbit_camera(d.x * 2.5f, -d.y * 2.0f);
+			} else {
+				this->world_3d->pan_camera_screen(-d.x * 16.0f, -d.y * 16.0f);
+			}
+			return;
+		}
 		GodotInputEvent ev;
 		ev.type = GodotInputEvent::Type::PanGesture;
 		Vector2 d = pg->get_delta();
@@ -624,6 +822,18 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 	}
 
 	if (Ref<InputEventMagnifyGesture> mg = event; mg.is_valid()) {
+		Viewport *vp = this->get_viewport();
+		Vector2 mpos = (vp != nullptr) ? vp->get_mouse_position() : this->get_local_mouse_position();
+		Vector2i fb_pos = this->map_viewport_pos_to_fb(mpos);
+		if (this->render_3d_mode && this->world_3d != nullptr && this->last_phase == OpenTTDHostPhase::Running &&
+		    !is_over_hud(mpos) && !Godot3DIsPointOverUI(fb_pos.x, fb_pos.y)) {
+			float f = mg->get_factor();
+			if (f > 0.01f) {
+				float z = std::clamp(1.0f - (f - 1.0f) * 3.0f, 0.70f, 1.42f);
+				this->world_3d->zoom_camera(z);
+			}
+			return;
+		}
 		GodotInputEvent ev;
 		ev.type = GodotInputEvent::Type::MagnifyGesture;
 		ev.magnify_factor = mg->get_factor();
@@ -632,6 +842,33 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 	}
 
 	if (Ref<InputEventKey> ke = event; ke.is_valid()) {
+		if (ke->is_pressed() && !ke->is_echo() && ke->get_keycode() == KEY_F9) {
+			this->toggle_render_3d_mode();
+			if (Viewport *vp = this->get_viewport(); vp != nullptr) {
+				vp->set_input_as_handled();
+			}
+			return;
+		}
+		if (this->render_3d_mode && !this->edit_box_focused && !ke->is_ctrl_pressed() && !ke->is_alt_pressed() && !ke->is_meta_pressed()) {
+			Key kc = ke->get_keycode();
+			if (kc == KEY_Q || kc == KEY_E || kc == KEY_R || kc == KEY_F ||
+			    kc == KEY_LEFT || kc == KEY_RIGHT || kc == KEY_UP || kc == KEY_DOWN) {
+				return;
+			}
+			if (kc == KEY_EQUAL || kc == KEY_PLUS || kc == KEY_KP_ADD) {
+				if (ke->is_pressed() && this->world_3d != nullptr) {
+					this->world_3d->zoom_camera(0.78f);
+				}
+				return;
+			}
+			if (kc == KEY_MINUS || kc == KEY_KP_SUBTRACT) {
+				if (ke->is_pressed() && this->world_3d != nullptr) {
+					this->world_3d->zoom_camera(1.28f);
+				}
+				return;
+			}
+		}
+
 		GodotInputEvent ev;
 		ev.type = GodotInputEvent::Type::KeyEvent;
 		ev.pressed = ke->is_pressed();
@@ -742,4 +979,73 @@ bool OpenTTDGame::get_auto_start() const { return this->auto_start; }
 
 bool OpenTTDGame::is_running() const {
 	return this->last_phase == OpenTTDHostPhase::Bootstrap || this->last_phase == OpenTTDHostPhase::Running;
+}
+
+void OpenTTDGame::set_render_3d_mode(bool enabled) {
+	if (this->render_3d_mode == enabled) return;
+	this->render_3d_mode = enabled;
+	Godot3DSetEnabled(enabled);
+	if (this->shader_material.is_valid()) {
+		this->shader_material->set_shader_parameter("ui_overlay_mode", enabled);
+	}
+	if (this->world_3d != nullptr) {
+		this->world_3d->set_visible(enabled);
+	}
+	this->emit_signal("render_mode_changed", enabled);
+}
+
+bool OpenTTDGame::is_render_3d_mode() const {
+	return this->render_3d_mode;
+}
+
+void OpenTTDGame::toggle_render_3d_mode() {
+	this->set_render_3d_mode(!this->render_3d_mode);
+}
+
+void OpenTTDGame::set_world_3d_node(Node *node) {
+	this->world_3d = Object::cast_to<OpenTTDWorld3D>(node);
+	if (this->world_3d != nullptr) {
+		this->world_3d->set_visible(this->render_3d_mode);
+	}
+}
+
+void OpenTTDGame::set_hud_control(Control *hud) {
+	this->hud_control = hud;
+}
+
+bool OpenTTDGame::open_first_vehicle_window() {
+	return Godot3DOpenFirstVehicleWindow();
+}
+
+void OpenTTDGame::sync_subviewport_uniforms() {
+	if (this->shader_material.is_null() || this->world_3d == nullptr) return;
+	float fw = (this->fb_width > 0) ? static_cast<float>(this->fb_width) : 1280.0f;
+	float fh = (this->fb_height > 0) ? static_cast<float>(this->fb_height) : 800.0f;
+
+	std::array<bool, GODOT_3D_MAX_SUBVIEWPORTS> seen{};
+	const auto &active = this->world_3d->get_active_subviewports();
+	for (const Godot3DSubViewportData &sv : active) {
+		if (sv.slot < 1 || sv.slot > GODOT_3D_MAX_SUBVIEWPORTS) continue;
+		seen[sv.slot - 1] = true;
+		String idx_str = String::num_int64(sv.slot);
+		Ref<Texture2D> tex = this->world_3d->get_subviewport_texture(sv.slot);
+		if (tex.is_valid()) {
+			this->shader_material->set_shader_parameter(String("subvp_tex_") + idx_str, tex);
+		}
+		Vector4 rect(
+			static_cast<float>(sv.left) / fw,
+			static_cast<float>(sv.top) / fh,
+			static_cast<float>(sv.width) / fw,
+			static_cast<float>(sv.height) / fh
+		);
+		this->shader_material->set_shader_parameter(String("subvp_rect_") + idx_str, rect);
+		this->shader_material->set_shader_parameter(String("subvp_tint_") + idx_str, sv.shaded_grey ? 1.0f : 0.0f);
+	}
+	for (int i = 0; i < GODOT_3D_MAX_SUBVIEWPORTS; i++) {
+		if (!seen[i]) {
+			String idx_str = String::num_int64(i + 1);
+			this->shader_material->set_shader_parameter(String("subvp_rect_") + idx_str, Vector4(0, 0, 0, 0));
+			this->shader_material->set_shader_parameter(String("subvp_tint_") + idx_str, 0.0f);
+		}
+	}
 }

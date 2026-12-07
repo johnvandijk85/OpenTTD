@@ -48,6 +48,9 @@
 #include "elrail_func.h"
 #include "landscape.h"
 #include "rev.h"
+#ifdef WITH_GODOT
+#include "godot_3d_bridge.h"
+#endif
 #include "highscore.h"
 #include "crashlog.h"
 #include "engine_func.h"
@@ -355,6 +358,9 @@ static void LoadIntroGame(bool load_newgrfs = true)
 	CheckForMissingGlyphs();
 
 	MusicLoop(); // ensure music is correct
+#ifdef WITH_GODOT
+	Godot3DNotifyMapChanged();
+#endif
 }
 
 void MakeNewgameSettingsLive()
@@ -1093,6 +1099,9 @@ static void MakeNewGameDone()
 	CheckEngines();
 	CheckIndustries();
 	MarkWholeScreenDirty();
+#ifdef WITH_GODOT
+	Godot3DNotifyMapChanged();
+#endif
 }
 
 static void MakeNewGame(bool from_heightmap, bool reset_settings)
@@ -1112,6 +1121,9 @@ static void MakeNewGame(bool from_heightmap, bool reset_settings)
 static void MakeNewEditorWorldDone()
 {
 	SetLocalCompany(OWNER_NONE);
+#ifdef WITH_GODOT
+	Godot3DNotifyMapChanged();
+#endif
 }
 
 static void MakeNewEditorWorld()
@@ -1147,7 +1159,12 @@ bool SafeLoad(const std::string &filename, SaveLoadOperation fop, DetailedFileTy
 	_game_mode = newgm;
 
 	SaveLoadResult result = (lf == nullptr) ? SaveOrLoad(filename, fop, dft, subdir) : LoadWithFilter(std::move(lf));
-	if (result == SaveLoadResult::Ok) return true;
+	if (result == SaveLoadResult::Ok) {
+#ifdef WITH_GODOT
+		Godot3DNotifyMapChanged();
+#endif
+		return true;
+	}
 
 	if (_network_dedicated && ogm == GameMode::Menu) {
 		/*

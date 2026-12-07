@@ -30,6 +30,11 @@ add_subdirectory(video)
 add_subdirectory(widgets)
 
 add_files(
+    godot_3d.cpp
+    CONDITION OPTION_GODOT
+)
+
+add_files(
     viewport_sprite_sorter_sse4.cpp
     CONDITION SSE_FOUND
 )
@@ -216,6 +221,7 @@ add_files(
     goal_gui.cpp
     goal_gui.h
     goal_type.h
+    godot_3d_bridge.h
     godot_bridge.h
     godot_host.h
     graph_gui.cpp

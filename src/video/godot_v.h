@@ -53,6 +53,10 @@ public:
 	void QueueInputEvent(GodotInputEvent event);
 	void NotifyHostSize(int w, int h);
 	bool ConsumeFrame(GodotFrameSnapshot &out);
+	void WithGameStateLock(std::function<void()> fn);
+	uint8_t *GetAnimBuffer() const { return this->anim_buffer; }
+	int GetAnimPitch() const { return this->anim_pitch; }
+	int GetBlitterMode() const { return this->current_blitter_mode; }
 
 protected:
 	Dimension GetScreenSize() const override;

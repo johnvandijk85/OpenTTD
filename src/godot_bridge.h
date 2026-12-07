@@ -170,6 +170,8 @@ void GodotVideoSetCallbacks(GodotVideoCallbacks callbacks);
 void GodotVideoPushInputEvent(GodotInputEvent event);
 bool GodotVideoConsumeFrame(GodotFrameSnapshot &out);
 void GodotVideoNotifySize(int width, int height);
+void GodotVideoWithStateLock(std::function<void()> fn);
+void GodotVideoMarkWholeScreenDirty();
 
 size_t GodotSoundPullAudioFrames(float *interleaved_lr, size_t max_frames);
 int GodotSoundGetSampleRate();

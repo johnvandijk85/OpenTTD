@@ -42,6 +42,9 @@
 
 #include "table/sprites.h"
 #include "table/strings.h"
+#ifdef WITH_GODOT
+#include "godot_3d_bridge.h"
+#endif
 
 #include "safeguards.h"
 
@@ -95,6 +98,12 @@ bool DoZoomInOutWindow(ZoomStateChange how, Window *w)
 			break;
 
 		case ZOOM_IN: {
+#ifdef WITH_GODOT
+			if (Godot3DIsEnabled() && w->window_class == WindowClass::MainWindow) {
+				Godot3DNotifyZoom(-1);
+				return true;
+			}
+#endif
 			ViewportData &vp = *w->viewport;
 			if (vp.zoom <= _settings_client.gui.zoom_min) return false;
 			--vp.zoom;
@@ -109,6 +118,12 @@ bool DoZoomInOutWindow(ZoomStateChange how, Window *w)
 		}
 
 		case ZOOM_OUT: {
+#ifdef WITH_GODOT
+			if (Godot3DIsEnabled() && w->window_class == WindowClass::MainWindow) {
+				Godot3DNotifyZoom(1);
+				return true;
+			}
+#endif
 			ViewportData &vp = *w->viewport;
 			if (vp.zoom >= _settings_client.gui.zoom_max) return false;
 			++vp.zoom;

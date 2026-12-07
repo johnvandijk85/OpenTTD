@@ -1,0 +1,176 @@
+#ifndef OPENTTD_WORLD_3D_HPP
+#define OPENTTD_WORLD_3D_HPP
+
+#include "../../src/godot_3d_bridge.h"
+
+#include <godot_cpp/classes/camera3d.hpp>
+#include <godot_cpp/classes/control.hpp>
+#include <godot_cpp/classes/directional_light3d.hpp>
+#include <godot_cpp/classes/environment.hpp>
+#include <godot_cpp/classes/label.hpp>
+#include <godot_cpp/classes/mesh_instance3d.hpp>
+#include <godot_cpp/classes/multi_mesh.hpp>
+#include <godot_cpp/classes/multi_mesh_instance3d.hpp>
+#include <godot_cpp/classes/node3d.hpp>
+#include <godot_cpp/classes/procedural_sky_material.hpp>
+#include <godot_cpp/classes/shader_material.hpp>
+#include <godot_cpp/classes/standard_material3d.hpp>
+#include <godot_cpp/classes/sub_viewport.hpp>
+#include <godot_cpp/classes/texture2d.hpp>
+#include <godot_cpp/classes/viewport_texture.hpp>
+#include <godot_cpp/classes/world_environment.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/vector2.hpp>
+#include <godot_cpp/variant/vector3.hpp>
+
+#include <array>
+#include <cstdint>
+#include <unordered_map>
+#include <vector>
+
+class OpenTTDWorld3D : public godot::Node3D {
+	GDCLASS(OpenTTDWorld3D, godot::Node3D)
+
+public:
+	static constexpr int CHUNK_SIZE = 16;
+	static constexpr float HEIGHT_SCALE = 0.5f;
+
+	OpenTTDWorld3D() = default;
+	~OpenTTDWorld3D() override = default;
+
+	void _ready() override;
+
+	void sync_from_openttd(double delta);
+
+	void orbit_camera(float delta_yaw_deg, float delta_pitch_deg);
+	void rotate_camera_step(float step_deg);
+	void pan_camera_screen(float delta_x_px, float delta_y_px);
+	void pan_camera_relative(float right_tiles, float forward_tiles);
+	void zoom_camera(float factor);
+	void set_camera_preset(const godot::String &preset);
+	void set_camera_angles(float yaw_deg, float pitch_deg, float distance);
+	void jump_to_tile(int tx, int ty);
+
+	godot::Dictionary get_camera_angles() const;
+	godot::Dictionary raycast_screen(const godot::Vector2 &screen_pos);
+	godot::Dictionary get_stats() const;
+	bool is_world_ready() const { return this->meta.has_valid_map; }
+
+	const std::vector<Godot3DSubViewportData> &get_active_subviewports() const { return this->active_subviewports; }
+	godot::Ref<godot::Texture2D> get_subviewport_texture(int slot) const;
+	int get_active_subviewport_count() const { return static_cast<int>(this->active_subviewports.size()); }
+
+protected:
+	static void _bind_methods();
+
+private:
+	struct ChunkEntry {
+		int cx = 0;
+		int cy = 0;
+		uint64_t hash = 0;
+		uint32_t last_seen_frame = 0;
+		godot::Node3D *root = nullptr;
+		godot::MeshInstance3D *terrain_mesh = nullptr;
+		godot::MeshInstance3D *water_mesh = nullptr;
+		godot::MeshInstance3D *building_mesh = nullptr;
+		std::vector<Godot3DTileData> tiles;
+	};
+
+	struct VehicleSmoothed {
+		godot::Vector3 pos;
+		float yaw_rad = 0.0f;
+		float pitch_rad = 0.0f;
+		uint32_t last_frame = 0;
+	};
+
+	struct SubViewportSlot {
+		godot::SubViewport *vp = nullptr;
+		godot::Camera3D *cam = nullptr;
+		godot::Vector3 smooth_target;
+		bool has_smooth = false;
+	};
+
+	static uint64_t MakeChunkKey(int cx, int cy);
+	void SetupEnvironmentAndLights();
+	void SetupMaterials();
+	void SetupVehicleMultiMeshes();
+	void SetupSubViewports();
+	void SetupSelectionHighlight();
+	void UpdateClimateVisuals(Godot3DClimate climate);
+
+	void ClearAllChunks();
+	void UpdateChunksAroundCamera();
+	void RebuildChunk(ChunkEntry &chunk);
+
+	void UpdateVehicles(double delta);
+	void UpdateSubViewports(double delta);
+	void UpdateSelectionHighlight();
+	void UpdateFloatingLabels();
+	void UpdateCameraTransform(double delta);
+
+	bool RayIntersectVehicle(const godot::Vector3 &origin, const godot::Vector3 &dir, int32_t &out_id, godot::Vector3 &out_hit, float &best_t) const;
+	bool RayIntersectTerrain(const godot::Vector3 &origin, const godot::Vector3 &dir, godot::Vector3 &out_hit) const;
+	float SampleHeightAt(float gx, float gz) const;
+
+	godot::WorldEnvironment *world_env = nullptr;
+	godot::Ref<godot::Environment> env_res;
+	godot::Ref<godot::ProceduralSkyMaterial> sky_mat;
+	godot::DirectionalLight3D *sun_light = nullptr;
+	godot::DirectionalLight3D *fill_light = nullptr;
+	godot::Camera3D *camera = nullptr;
+	godot::Node3D *chunks_root = nullptr;
+	godot::Control *labels_layer = nullptr;
+
+	godot::Ref<godot::ShaderMaterial> terrain_mat;
+	godot::Ref<godot::ShaderMaterial> water_mat;
+	godot::Ref<godot::ShaderMaterial> building_mat;
+	godot::Ref<godot::ShaderMaterial> vehicle_mat;
+	godot::Ref<godot::StandardMaterial3D> selection_mat;
+	godot::Ref<godot::StandardMaterial3D> selection_red_mat;
+
+	godot::MultiMeshInstance3D *mm_train_loco = nullptr;
+	godot::MultiMeshInstance3D *mm_train_wagon = nullptr;
+	godot::MultiMeshInstance3D *mm_train_freight = nullptr;
+	godot::MultiMeshInstance3D *mm_road_truck = nullptr;
+	godot::MultiMeshInstance3D *mm_road_bus = nullptr;
+	godot::MultiMeshInstance3D *mm_road_tram = nullptr;
+	godot::MultiMeshInstance3D *mm_ship = nullptr;
+	godot::MultiMeshInstance3D *mm_plane = nullptr;
+	godot::MultiMeshInstance3D *mm_heli = nullptr;
+	godot::MultiMeshInstance3D *mm_rotor = nullptr;
+	godot::MultiMeshInstance3D *mm_effect = nullptr;
+
+	std::array<SubViewportSlot, GODOT_3D_MAX_SUBVIEWPORTS> subvp_slots{};
+	std::vector<Godot3DSubViewportData> active_subviewports;
+
+	godot::MeshInstance3D *selection_mesh = nullptr;
+	std::vector<godot::Label *> label_pool;
+
+	std::unordered_map<uint64_t, ChunkEntry> chunks;
+	std::unordered_map<int32_t, VehicleSmoothed> vehicle_smooth;
+	std::vector<Godot3DVehicleData> latest_vehicles;
+	std::vector<Godot3DLabelData> latest_labels;
+	Godot3DSelectionData last_selection{};
+	bool selection_dirty = true;
+
+	Godot3DWorldMeta meta{};
+	Godot3DClimate last_climate = static_cast<Godot3DClimate>(255);
+	uint32_t last_map_generation = 0;
+	uint32_t frame_seq = 0;
+	int chunks_rebuilt_total = 0;
+	double rotor_phase = 0.0;
+	double viewport_sync_accum = 0.0;
+	double label_refresh_accum = 0.0;
+
+	/* Camera target & spherical orbit state */
+	godot::Vector3 cam_target = godot::Vector3(32.0f, 1.0f, 32.0f);
+	godot::Vector3 cam_target_goal = godot::Vector3(32.0f, 1.0f, 32.0f);
+	float cam_yaw_deg = 45.0f;
+	float cam_yaw_goal_deg = 45.0f;
+	float cam_pitch_deg = 38.0f;
+	float cam_pitch_goal_deg = 38.0f;
+	float cam_distance = 32.0f;
+	float cam_distance_goal = 32.0f;
+};
+
+#endif /* OPENTTD_WORLD_3D_HPP */

@@ -46,6 +46,8 @@ add_library(openttd_godot SHARED
     src/register_types.h
     src/openttd_node.cpp
     src/openttd_node.hpp
+    src/openttd_world_3d.cpp
+    src/openttd_world_3d.hpp
 )
 
 add_dependencies(openttd_godot

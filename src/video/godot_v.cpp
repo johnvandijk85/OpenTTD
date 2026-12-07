@@ -82,6 +82,20 @@ void GodotVideoNotifySize(int width, int height)
 	}
 }
 
+void GodotVideoWithStateLock(std::function<void()> fn)
+{
+	if (auto *vd = dynamic_cast<VideoDriver_Godot *>(VideoDriver::GetInstance()); vd != nullptr) {
+		vd->WithGameStateLock(std::move(fn));
+	} else if (fn) {
+		fn();
+	}
+}
+
+void GodotVideoMarkWholeScreenDirty()
+{
+	MarkWholeScreenDirty();
+}
+
 VideoDriver_Godot::VideoDriver_Godot() : VideoDriver(true, true)
 {
 }
@@ -691,4 +705,16 @@ bool VideoDriver_Godot::ConsumeFrame(GodotFrameSnapshot &out)
 	this->palette_dirty = false;
 
 	return out.size_or_format_changed || out.color_dirty || out.anim_dirty || out.palette_dirty;
+}
+
+void VideoDriver_Godot::WithGameStateLock(std::function<void()> fn)
+{
+	if (!fn) return;
+	if (!this->started) {
+		fn();
+		return;
+	}
+	std::lock_guard<std::mutex> lock_wait(this->game_thread_wait_mutex);
+	std::lock_guard<std::mutex> lock_state(this->game_state_mutex);
+	fn();
 }

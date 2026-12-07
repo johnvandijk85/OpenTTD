@@ -31,6 +31,9 @@
 #include "timer/timer_window.h"
 #include "smallmap_gui.h"
 #include "core/enum_type.hpp"
+#ifdef WITH_GODOT
+#include "godot_3d_bridge.h"
+#endif
 
 #include "widgets/smallmap_widget.h"
 
@@ -2167,6 +2170,9 @@ void ShowSmallMap()
 bool ScrollMainWindowTo(int x, int y, int z, bool instant)
 {
 	bool res = ScrollWindowTo(x, y, z, GetMainWindow(), instant);
+#ifdef WITH_GODOT
+	Godot3DNotifyCameraJump();
+#endif
 
 	/* If a user scrolls to a tile (via what way what so ever) and already is on
 	 * that tile (e.g.: pressed twice), move the smallmap to that location,

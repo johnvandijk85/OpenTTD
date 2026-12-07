@@ -15,8 +15,11 @@
 #include <godot_cpp/variant/packed_vector2_array.hpp>
 #include <godot_cpp/variant/string.hpp>
 
+#include "godot_3d_bridge.h"
 #include "godot_bridge.h"
 #include "godot_host.h"
+
+class OpenTTDWorld3D;
 
 #include <vector>
 
@@ -58,7 +61,16 @@ public:
 
 	bool is_running() const;
 
+	void set_render_3d_mode(bool enabled);
+	bool is_render_3d_mode() const;
+	void toggle_render_3d_mode();
+
+	void set_world_3d_node(godot::Node *node);
+	void set_hud_control(godot::Control *hud);
+	bool open_first_vehicle_window();
+
 private:
+	void sync_subviewport_uniforms();
 	void setup_display_and_audio();
 	void setup_callbacks();
 	void update_framebuffer_textures();
@@ -111,6 +123,22 @@ private:
 	bool cursor_claimed = false;
 	bool mouse_inside = true;
 	bool window_focused = true;
+	bool edit_box_focused = false;
+
+	bool render_3d_mode = true;
+	OpenTTDWorld3D *world_3d = nullptr;
+	godot::Control *hud_control = nullptr;
+
+	bool rmb_down = false;
+	bool rmb_dragging = false;
+	godot::Vector2 rmb_press_pos;
+	godot::Vector2 rmb_last_pos;
+
+	bool mmb_dragging = false;
+	godot::Vector2 mmb_last_pos;
+
+	bool alt_orbit_dragging = false;
+	godot::Vector2 alt_last_pos;
 };
 
 #endif /* OPENTTD_GODOT_NODE_HPP */

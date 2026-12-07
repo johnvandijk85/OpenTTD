@@ -1,6 +1,19 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/camera_hud.gd" id="2_hud"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hud"]
+bg_color = Color(0.08, 0.1, 0.14, 0.78)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.45, 0.56, 0.72, 0.65)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -11,6 +24,24 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_main")
 
+[node name="WorldViewportContainer" type="SubViewportContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+stretch = true
+
+[node name="WorldViewport" type="SubViewport" parent="WorldViewportContainer"]
+handle_input_locally = false
+msaa_3d = 2
+size = Vector2i(1280, 800)
+render_target_update_mode = 4
+
+[node name="OpenTTDWorld3D" type="OpenTTDWorld3D" parent="WorldViewportContainer/WorldViewport"]
+
 [node name="OpenTTDGame" type="OpenTTDGame" parent="."]
 layout_mode = 1
 anchors_preset = 15
@@ -18,3 +49,86 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+
+[node name="CameraHUD" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -396.0
+offset_top = -78.0
+offset_right = -12.0
+offset_bottom = -28.0
+grow_horizontal = 0
+grow_vertical = 0
+tooltip_text = "MMB or Alt+Drag: Orbit · RMB Drag: Pan · Wheel / +/-: Zoom · Q/E/R/F · F9: 2D/3D"
+theme_override_styles/panel = SubResource("StyleBoxFlat_hud")
+script = ExtResource("2_hud")
+
+[node name="Margin" type="MarginContainer" parent="CameraHUD"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 4
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 4
+
+[node name="VBox" type="VBoxContainer" parent="CameraHUD/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="TopRow" type="HBoxContainer" parent="CameraHUD/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ModeBtn" type="Button" parent="CameraHUD/Margin/VBox/TopRow"]
+layout_mode = 2
+text = "3D"
+tooltip_text = "Toggle 3D / Classic 2D (F9)"
+
+[node name="RotLeftBtn" type="Button" parent="CameraHUD/Margin/VBox/TopRow"]
+layout_mode = 2
+text = "⟲"
+tooltip_text = "Rotate Camera Left 45° (Q)"
+
+[node name="RotRightBtn" type="Button" parent="CameraHUD/Margin/VBox/TopRow"]
+layout_mode = 2
+text = "⟳"
+tooltip_text = "Rotate Camera Right 45° (E)"
+
+[node name="ZoomOutBtn" type="Button" parent="CameraHUD/Margin/VBox/TopRow"]
+layout_mode = 2
+text = "−"
+tooltip_text = "Zoom Out (-)"
+
+[node name="ZoomInBtn" type="Button" parent="CameraHUD/Margin/VBox/TopRow"]
+layout_mode = 2
+text = "+"
+tooltip_text = "Zoom In (+)"
+
+[node name="LowBtn" type="Button" parent="CameraHUD/Margin/VBox/TopRow"]
+layout_mode = 2
+text = "Low"
+tooltip_text = "Low-angle vista (Pitch 20°)"
+
+[node name="IsoBtn" type="Button" parent="CameraHUD/Margin/VBox/TopRow"]
+layout_mode = 2
+text = "Iso"
+tooltip_text = "Classic Isometric Angle (38°)"
+
+[node name="TopBtn" type="Button" parent="CameraHUD/Margin/VBox/TopRow"]
+layout_mode = 2
+text = "Top"
+tooltip_text = "Top-Down Planning View (82°)"
+
+[node name="ResetBtn" type="Button" parent="CameraHUD/Margin/VBox/TopRow"]
+layout_mode = 2
+text = "Reset"
+tooltip_text = "Reset Camera Angle"
+
+[node name="AngleLabel" type="Label" parent="CameraHUD/Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "Yaw 45° · Pitch 38° · Zoom 32"
+horizontal_alignment = 1

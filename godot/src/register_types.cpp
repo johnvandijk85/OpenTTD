@@ -1,5 +1,6 @@
 #include "register_types.h"
 #include "openttd_node.hpp"
+#include "openttd_world_3d.hpp"
 
 #include <gdextension_interface.h>
 #include <godot_cpp/core/defs.hpp>
@@ -12,6 +13,7 @@ void initialize_openttd_module(ModuleInitializationLevel p_level) {
 		return;
 	}
 	GDREGISTER_CLASS(OpenTTDGame);
+	GDREGISTER_CLASS(OpenTTDWorld3D);
 }
 
 void uninitialize_openttd_module(ModuleInitializationLevel p_level) {

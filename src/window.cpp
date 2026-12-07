@@ -40,6 +40,9 @@
 #include "script/api/script_event_types.hpp"
 #include "timer/timer.h"
 #include "timer/timer_window.h"
+#ifdef WITH_GODOT
+#include "godot_3d_bridge.h"
+#endif
 
 #include "widgets/osk_widget.h"
 
@@ -970,6 +973,12 @@ static void DrawOverlappedWindow(Window *w, int left, int top, int right, int bo
 	}
 
 	/* Setup blitter, and dispatch a repaint event to window *wz */
+#ifdef WITH_GODOT
+	if (w->window_class == WindowClass::MainWindow && Godot3DIsEnabled()) {
+		Godot3DClearMainWindowRect(left, top, right, bottom);
+		return;
+	}
+#endif
 	DrawPixelInfo *dp = _cur_dpi;
 	dp->width = right - left;
 	dp->height = bottom - top;

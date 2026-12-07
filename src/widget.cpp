@@ -24,6 +24,9 @@
 #include "table/sprites.h"
 #include "table/strings.h"
 #include "table/string_colours.h"
+#ifdef WITH_GODOT
+#include "godot_3d_bridge.h"
+#endif
 
 #include "safeguards.h"
 
@@ -2427,7 +2430,13 @@ void NWidgetViewport::Draw(const Window *w)
 
 	/* Optionally shade the viewport. */
 	if (this->disp_flags.Any({NWidgetDisplayFlag::ShadeGrey, NWidgetDisplayFlag::ShadeDimmed})) {
+#ifdef WITH_GODOT
+		if (!Godot3DIsEnabled()) {
+			GfxFillRect(this->GetCurrentRect(), this->disp_flags.Test(NWidgetDisplayFlag::ShadeDimmed) ? PALETTE_TO_TRANSPARENT : PALETTE_NEWSPAPER, FillRectMode::Recolour);
+		}
+#else
 		GfxFillRect(this->GetCurrentRect(), this->disp_flags.Test(NWidgetDisplayFlag::ShadeDimmed) ? PALETTE_TO_TRANSPARENT : PALETTE_NEWSPAPER, FillRectMode::Recolour);
+#endif
 	}
 
 	DrawOutline(w, this);
