@@ -1,9 +1,9 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, specular_schlick_ggx;
 
-uniform vec3 shallow_colour : source_color = vec3(0.08, 0.34, 0.52);
-uniform vec3 deep_colour : source_color = vec3(0.03, 0.14, 0.29);
-uniform float wave_strength : hint_range(0.0, 0.25) = 0.09;
+uniform vec3 shallow_colour : source_color = vec3(0.04, 0.24, 0.36);
+uniform vec3 deep_colour : source_color = vec3(0.015, 0.075, 0.17);
+uniform float wave_strength : hint_range(0.0, 0.30) = 0.09;
 
 varying vec3 v_world_pos;
 
@@ -13,26 +13,51 @@ vec3 srgb_to_linear(vec3 c) {
 
 void vertex() {
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float w = sin(v_world_pos.x * 2.6 + TIME * 1.9) * cos(v_world_pos.z * 2.2 - TIME * 1.5);
-	VERTEX.y += w * 0.014;
+	float w = sin(v_world_pos.x * 2.1 + v_world_pos.z * 0.8 + TIME * 1.8) * 0.5
+	        + cos(v_world_pos.x * -1.3 + v_world_pos.z * 2.4 - TIME * 1.4) * 0.5;
+	VERTEX.y += w * 0.010;
 }
 
 void fragment() {
 	float t = TIME;
-	float w1 = sin(v_world_pos.x * 4.2 + t * 2.1) * cos(v_world_pos.z * 3.7 - t * 1.7);
-	float w2 = sin(v_world_pos.x * 9.5 - t * 3.2 + v_world_pos.z * 7.1);
-	float dx = cos(v_world_pos.x * 4.2 + t * 2.1) * 0.38 + cos(v_world_pos.x * 9.5 - t * 3.2 + v_world_pos.z * 7.1) * 0.26;
-	float dz = -sin(v_world_pos.z * 3.7 - t * 1.7) * 0.38 + cos(v_world_pos.x * 9.5 - t * 3.2 + v_world_pos.z * 7.1) * 0.22;
+	vec2 p = v_world_pos.xz;
 
-	NORMAL = normalize(vec3(-dx * wave_strength, 1.0, -dz * wave_strength));
+	// 5 non-axis-aligned angled wave swells (avoids checkerboard patterns)
+	vec2 d1 = vec2(0.956, 0.292);
+	vec2 d2 = vec2(-0.454, 0.891);
+	vec2 d3 = vec2(0.788, -0.616);
+	vec2 d4 = vec2(-0.883, -0.469);
+	vec2 d5 = vec2(0.242, 0.970);
 
-	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.2);
-	vec3 tint = mix(shallow_colour, deep_colour, clamp(0.45 + 0.25 * w1 + 0.15 * w2, 0.0, 1.0));
-	vec3 base_water = mix(srgb_to_linear(COLOR.rgb), tint, 0.62);
-	vec3 sky_bounce = vec3(0.24, 0.44, 0.68);
-	ALBEDO = mix(base_water, sky_bounce, fresnel * 0.48);
-	ROUGHNESS = 0.09;
-	METALLIC = 0.12;
-	SPECULAR = 0.85;
-	ALPHA = 0.90;
+	float p1 = dot(p, d1) * 5.2 + t * 1.9;
+	float p2 = dot(p, d2) * 8.7 - t * 2.3;
+	float p3 = dot(p, d3) * 14.3 + t * 2.9;
+	float p4 = dot(p, d4) * 23.0 - t * 3.6;
+	float p5 = dot(p, d5) * 34.0 + t * 4.2;
+
+	float h = sin(p1) * 0.34 + sin(p2) * 0.26 + sin(p3) * 0.20 + sin(p4) * 0.12 + sin(p5) * 0.08;
+	vec2 grad = d1 * cos(p1) * 0.34
+	          + d2 * cos(p2) * 0.32
+	          + d3 * cos(p3) * 0.28
+	          + d4 * cos(p4) * 0.20
+	          + d5 * cos(p5) * 0.14;
+
+	// Transform wave world normal into VIEW SPACE for Godot 4
+	vec3 w_norm = normalize(vec3(-grad.x * wave_strength, 1.0, -grad.y * wave_strength));
+	NORMAL = normalize((VIEW_MATRIX * vec4(w_norm, 0.0)).xyz);
+
+	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.6);
+	float crest = smoothstep(0.62, 0.96, 0.5 + 0.45 * h);
+
+	vec3 tint = mix(shallow_colour, deep_colour, clamp(0.48 + 0.32 * h, 0.0, 1.0));
+	vec3 base_water = mix(srgb_to_linear(COLOR.rgb) * 0.55, tint, 0.72);
+	vec3 sky_bounce = vec3(0.18, 0.34, 0.56);
+	vec3 col = mix(base_water, sky_bounce, fresnel * 0.46);
+	col = mix(col, vec3(0.55, 0.70, 0.82), crest * 0.10);
+
+	ALBEDO = clamp(col, 0.0, 1.0);
+	ROUGHNESS = 0.06;
+	METALLIC = 0.14;
+	SPECULAR = 0.92;
+	ALPHA = 0.92;
 }

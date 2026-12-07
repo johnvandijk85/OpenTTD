@@ -68,6 +68,7 @@ public:
 	void set_world_3d_node(godot::Node *node);
 	void set_hud_control(godot::Control *hud);
 	bool open_first_vehicle_window();
+	bool start_new_game(int climate, int seed = 12345);
 
 private:
 	void sync_subviewport_uniforms();

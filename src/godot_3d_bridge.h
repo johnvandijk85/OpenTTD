@@ -185,6 +185,15 @@ struct Godot3DLabelData {
 	std::string text;
 };
 
+struct Godot3DIndustryInfo {
+	uint16_t type = 0;
+	int32_t tx = 0;
+	int32_t ty = 0;
+	int32_t width = 1;
+	int32_t height = 1;
+	std::string name;
+};
+
 void Godot3DSetEnabled(bool enabled);
 bool Godot3DIsEnabled();
 
@@ -194,6 +203,8 @@ void Godot3DFillChunk(int cx, int cy, int chunk_size, std::vector<Godot3DTileDat
 void Godot3DCollectVehicles(std::vector<Godot3DVehicleData> &out);
 void Godot3DGetSelection(Godot3DSelectionData &out);
 void Godot3DCollectLabels(std::vector<Godot3DLabelData> &out, int max_labels = 128);
+void Godot3DCollectIndustries(std::vector<Godot3DIndustryInfo> &out);
+bool Godot3DStartNewGame(int climate, uint32_t seed);
 
 void Godot3DSetPick(bool valid, int32_t tx, int32_t ty, int32_t world_x, int32_t world_y, int32_t vehicle_id);
 bool Godot3DGetPick(int32_t &tx, int32_t &ty, int32_t &world_x, int32_t &world_y, int32_t &vehicle_id);

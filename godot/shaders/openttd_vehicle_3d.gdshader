@@ -2,48 +2,103 @@ shader_type spatial;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
 varying vec3 v_livery;
+varying vec3 v_world_normal;
+varying vec2 v_uv;
+varying float v_mat_id;
 
 vec3 srgb_to_linear(vec3 c) {
 	return pow(max(c, vec3(0.0)), vec3(2.2));
 }
 
+float hash21(vec2 p) {
+	p = fract(p * vec2(127.1, 311.7));
+	p += dot(p, p + 34.5);
+	return fract(p.x * p.y);
+}
+
+float value_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+	           mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
 void vertex() {
 	v_livery = INSTANCE_CUSTOM.rgb;
+	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	v_uv = UV;
+	v_mat_id = UV2.x;
 }
 
 void fragment() {
-	// COLOR.rgb = true part material color in sRGB (wheels, chassis, glass, trim, cargo)
+	// COLOR.rgb = true part material color in sRGB
 	// COLOR.a   = company livery mask (0.0 = untouched realistic material, 1.0 = company livery)
-	// v_livery  = company livery sRGB tint passed from INSTANCE_CUSTOM in vertex()
 	vec3 mat_lin = srgb_to_linear(COLOR.rgb);
 	vec3 liv_lin = srgb_to_linear(v_livery);
+	vec3 albedo = mix(mat_lin, mat_lin * liv_lin, COLOR.a);
 
-	float livery_mask = COLOR.a;
-	vec3 albedo = mix(mat_lin, mat_lin * liv_lin, livery_mask);
+	int mat_id = int(round(v_mat_id));
+	vec3 w_n = normalize(v_world_normal);
+	vec2 bump = vec2(0.0);
+	float rough = 0.72;
+	float metal = 0.14;
+	float spec = 0.45;
+	vec3 emit = vec3(0.0);
 
-	ALBEDO = albedo;
-
-	// Emissive warm headlights / red taillights when brightness is high & non-livery
-	bool is_headlight = (livery_mask < 0.05 && COLOR.r > 0.94 && COLOR.g > 0.80 && COLOR.b < 0.55);
-	bool is_glass = (livery_mask < 0.05 && COLOR.b > COLOR.r * 1.25 && COLOR.b < 0.50);
-
-	if (is_headlight) {
-		EMISSION = albedo * 1.4;
-		ROUGHNESS = 0.15;
-		METALLIC = 0.1;
-	} else if (is_glass) {
-		ROUGHNESS = 0.10;
-		METALLIC = 0.35;
-		SPECULAR = 0.95;
-	} else if (livery_mask > 0.5) {
-		// Glossy painted coachwork
-		ROUGHNESS = 0.28;
-		METALLIC = 0.24;
-		SPECULAR = 0.65;
-	} else {
-		// Tires, bogies, timber, cargo
-		ROUGHNESS = 0.78;
-		METALLIC = 0.12;
-		SPECULAR = 0.40;
+	if (mat_id == 0) {
+		// Glossy Painted Coachwork + subtle panel seam lines
+		vec2 puv = fract(v_uv * 10.0);
+		float seam = min(min(puv.x, 1.0 - puv.x), min(puv.y, 1.0 - puv.y));
+		float line = smoothstep(0.0, 0.05, seam);
+		albedo *= mix(0.78, 1.0, line);
+		rough = 0.22;
+		metal = 0.26;
+		spec = 0.78;
+	} else if (mat_id == 1) {
+		// Brushed Steel / Chrome / Wheels / Railings / Engine Nacelles
+		float brushed = value_noise(v_uv * 60.0) - 0.5;
+		albedo *= 1.0 + brushed * 0.08;
+		metal = 0.82;
+		rough = 0.26;
+		spec = 0.90;
+	} else if (mat_id == 2) {
+		// Deep Tinted Reflective Vehicle Windows & Cockpits
+		rough = 0.06;
+		metal = 0.38;
+		spec = 0.96;
+	} else if (mat_id == 3) {
+		// Matte Rubber Tires / Dark Iron Underframe / Coal Heaps
+		float grit = value_noise(v_uv * 48.0) - 0.5;
+		albedo *= 1.0 + grit * 0.16;
+		bump = vec2(grit * 0.10, grit * 0.10);
+		rough = 0.88;
+		metal = 0.06;
+		spec = 0.22;
+	} else if (mat_id == 4) {
+		// Corrugated Shipping Containers / Wood Timber / Canvas
+		float rib = sin(v_uv.x * 75.0);
+		albedo *= 0.90 + 0.12 * rib;
+		bump = vec2(cos(v_uv.x * 75.0) * 0.14, 0.0);
+		rough = 0.54;
+		metal = 0.22;
+		spec = 0.55;
+	} else if (mat_id == 5) {
+		// Emissive Headlights / Red Taillights / Navigation Beacons
+		emit = albedo * 2.0;
+		rough = 0.12;
+		metal = 0.10;
 	}
+
+	vec3 up_ref = abs(w_n.y) > 0.85 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+	vec3 t_x = normalize(cross(up_ref, w_n));
+	vec3 t_y = normalize(cross(w_n, t_x));
+	vec3 w_pert = normalize(w_n + t_x * bump.x + t_y * bump.y);
+	NORMAL = normalize((VIEW_MATRIX * vec4(w_pert, 0.0)).xyz);
+
+	ALBEDO = clamp(albedo, 0.0, 1.0);
+	ROUGHNESS = clamp(rough, 0.05, 1.0);
+	METALLIC = metal;
+	SPECULAR = spec;
+	EMISSION = emit;
 }

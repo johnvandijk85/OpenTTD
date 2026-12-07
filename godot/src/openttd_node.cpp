@@ -134,6 +134,7 @@ void OpenTTDGame::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_world_3d_node", "node"), &OpenTTDGame::set_world_3d_node);
 	ClassDB::bind_method(D_METHOD("set_hud_control", "hud"), &OpenTTDGame::set_hud_control);
 	ClassDB::bind_method(D_METHOD("open_first_vehicle_window"), &OpenTTDGame::open_first_vehicle_window);
+	ClassDB::bind_method(D_METHOD("start_new_game", "climate", "seed"), &OpenTTDGame::start_new_game, DEFVAL(12345));
 
 	ClassDB::bind_method(D_METHOD("set_data_dir", "dir"), &OpenTTDGame::set_data_dir);
 	ClassDB::bind_method(D_METHOD("get_data_dir"), &OpenTTDGame::get_data_dir);
@@ -1015,6 +1016,10 @@ void OpenTTDGame::set_hud_control(Control *hud) {
 
 bool OpenTTDGame::open_first_vehicle_window() {
 	return Godot3DOpenFirstVehicleWindow();
+}
+
+bool OpenTTDGame::start_new_game(int climate, int seed) {
+	return Godot3DStartNewGame(climate, static_cast<uint32_t>(seed));
 }
 
 void OpenTTDGame::sync_subviewport_uniforms() {

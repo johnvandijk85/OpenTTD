@@ -17,6 +17,7 @@
 #include "company_base.h"
 #include "company_func.h"
 #include "direction_func.h"
+#include "genworld.h"
 #include "gfx_func.h"
 #include "industry.h"
 #include "industry_map.h"
@@ -123,6 +124,30 @@ uint8_t ExtractClearGroundKind(Tile t)
 		case ClearGround::Desert: return 5;
 		case ClearGround::Grass:
 		default: return 0;
+	}
+}
+
+uint8_t CanonicalizeIndustryGfx(IndustryGfx gfx)
+{
+	switch (gfx) {
+		case GFX_COAL_MINE_TOWER_ANIMATED: return static_cast<uint8_t>(GFX_COAL_MINE_TOWER_NOT_ANIMATED);
+		case 17: return 16; // Forest chopping -> static forest
+		case GFX_OILWELL_ANIMATED_1:
+		case GFX_OILWELL_ANIMATED_2:
+		case GFX_OILWELL_ANIMATED_3: return static_cast<uint8_t>(GFX_OILWELL_NOT_ANIMATED);
+		case GFX_COPPER_MINE_TOWER_ANIMATED: return static_cast<uint8_t>(GFX_COPPER_MINE_TOWER_NOT_ANIMATED);
+		case GFX_GOLD_MINE_TOWER_ANIMATED: return static_cast<uint8_t>(GFX_GOLD_MINE_TOWER_NOT_ANIMATED);
+		case 130: return 129; // Cotton candy chopping
+		case 136: return 135; // Battery reaping
+		case GFX_PLASTIC_FOUNTAIN_ANIMATED_2:
+		case GFX_PLASTIC_FOUNTAIN_ANIMATED_3:
+		case GFX_PLASTIC_FOUNTAIN_ANIMATED_4:
+		case GFX_PLASTIC_FOUNTAIN_ANIMATED_5:
+		case GFX_PLASTIC_FOUNTAIN_ANIMATED_6:
+		case GFX_PLASTIC_FOUNTAIN_ANIMATED_7:
+		case GFX_PLASTIC_FOUNTAIN_ANIMATED_8: return static_cast<uint8_t>(GFX_PLASTIC_FOUNTAIN_ANIMATED_1);
+		default:
+			return static_cast<uint8_t>(std::min<IndustryGfx>(gfx, 255));
 	}
 }
 
@@ -359,8 +384,15 @@ void PopulateTileData(uint32_t tx, uint32_t ty, Godot3DTileData &out)
 			out.tile_class = Godot3DTileClass::Industry;
 			out.extra_id = static_cast<uint16_t>(GetIndustryType(tile));
 			out.construction_stage = GetIndustryConstructionStage(tile);
-			out.variant = static_cast<uint8_t>(out.extra_id & 0xFF);
+			out.variant = CanonicalizeIndustryGfx(GetIndustryGfx(tile));
 			out.water_class = static_cast<uint8_t>(GetWaterClass(tile));
+			if (_settings_game.game_creation.landscape == LandscapeType::Arctic && GetTileZ(tile) >= GetSnowLine()) {
+				out.ground_kind = 4;
+			} else if (_settings_game.game_creation.landscape == LandscapeType::Tropic && GetTropicZone(tile) == TropicZone::Desert) {
+				out.ground_kind = 5;
+			} else {
+				out.ground_kind = 0;
+			}
 			break;
 
 		case TileType::Trees: {
@@ -480,6 +512,7 @@ uint64_t HashTile(uint32_t tx, uint32_t ty)
 		case TileType::Industry:
 			h = Fnv1aMix(h, GetIndustryType(tile));
 			h = Fnv1aMix(h, GetIndustryIndex(tile).base());
+			h = Fnv1aMix(h, CanonicalizeIndustryGfx(GetIndustryGfx(tile)));
 			h = Fnv1aMix(h, GetIndustryConstructionStage(tile));
 			h = Fnv1aMix(h, static_cast<uint64_t>(GetWaterClass(tile)));
 			break;
@@ -1005,4 +1038,36 @@ bool Godot3DOpenFirstVehicleWindow()
 		}
 	});
 	return opened;
+}
+
+void Godot3DCollectIndustries(std::vector<Godot3DIndustryInfo> &out)
+{
+	out.clear();
+	GodotVideoWithStateLock([&]() {
+		if (Map::Size() == 0) return;
+		for (const Industry *ind : Industry::Iterate()) {
+			if (!IsValidTile(ind->location.tile)) continue;
+			Godot3DIndustryInfo info;
+			info.type = static_cast<uint16_t>(ind->type);
+			info.tx = static_cast<int32_t>(TileX(ind->location.tile));
+			info.ty = static_cast<int32_t>(TileY(ind->location.tile));
+			info.width = static_cast<int32_t>(std::max<uint16_t>(ind->location.w, 1));
+			info.height = static_cast<int32_t>(std::max<uint16_t>(ind->location.h, 1));
+			info.name = ind->GetCachedName();
+			out.push_back(std::move(info));
+		}
+	});
+}
+
+bool Godot3DStartNewGame(int climate, uint32_t seed)
+{
+	GodotVideoWithStateLock([&]() {
+		int c = std::clamp(climate, 0, 3);
+		_settings_newgame.game_creation.landscape = static_cast<LandscapeType>(c);
+		_settings_newgame.game_creation.map_x = 8; // 256
+		_settings_newgame.game_creation.map_y = 8; // 256
+		_settings_newgame.difficulty.industry_density = IndustryDensity::Normal;
+		StartNewGameWithoutGUI(seed);
+	});
+	return true;
 }
