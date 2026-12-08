@@ -23,8 +23,18 @@ func _process(_delta: float) -> bool:
 			quit(1)
 			return true
 		main_node = packed.instantiate()
-		root.add_child(main_node)
 		openttd = main_node.get_node("OpenTTDGame")
+		var save_path := OS.get_environment("OPENTTD_3D_SAVEGAME")
+		if save_path == "":
+			var title_dat := ProjectSettings.globalize_path("res://data/baseset/opntitle.dat")
+			save_path = "/tmp/openttd_verify_save.sav"
+			if FileAccess.file_exists(title_dat) and not FileAccess.file_exists(save_path):
+				DirAccess.copy_absolute(title_dat, save_path)
+		if FileAccess.file_exists(save_path):
+			openttd.extra_args = PackedStringArray(["-g", save_path, "-m", "null"])
+		else:
+			openttd.extra_args = PackedStringArray(["-m", "null"])
+		root.add_child(main_node)
 		world_3d = main_node.get_node("WorldViewportContainer/WorldViewport/OpenTTDWorld3D")
 		subvp = main_node.get_node("WorldViewportContainer/WorldViewport")
 		return false

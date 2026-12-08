@@ -55,6 +55,7 @@ public:
 	godot::Dictionary raycast_screen(const godot::Vector2 &screen_pos);
 	godot::Dictionary get_stats() const;
 	godot::Array get_industries() const;
+	godot::Array get_transport_samples() const;
 	bool is_world_ready() const { return this->meta.has_valid_map; }
 
 	const std::vector<Godot3DSubViewportData> &get_active_subviewports() const { return this->active_subviewports; }

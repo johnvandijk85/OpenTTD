@@ -103,6 +103,10 @@ struct Godot3DTileData {
 	uint8_t bridge_above_axis = 0;
 	uint8_t bridge_above_height = 0;
 	uint8_t bridge_above_type = 0;
+	uint8_t bridge_above_transport = 0; ///< 0=rail, 1=road, 2=water/aqueduct
+	uint8_t bridge_above_rail_type = 0; ///< 0=normal, 1=electrified, 2=monorail, 3=maglev
+	bool bridge_above_has_road = false;
+	bool bridge_above_has_tram = false;
 
 	uint8_t tree_count = 0;
 	uint8_t tree_type = 0;
@@ -194,16 +198,24 @@ struct Godot3DIndustryInfo {
 	std::string name;
 };
 
+struct Godot3DTransportSample {
+	std::string kind;
+	int32_t tx = 0;
+	int32_t ty = 0;
+};
+
 void Godot3DSetEnabled(bool enabled);
 bool Godot3DIsEnabled();
 
 bool Godot3DGetWorldMeta(Godot3DWorldMeta &out, bool consume_jump = true);
 uint64_t Godot3DGetChunkHash(int cx, int cy, int chunk_size);
 void Godot3DFillChunk(int cx, int cy, int chunk_size, std::vector<Godot3DTileData> &out);
+void Godot3DFillChunkPadded(int cx, int cy, int chunk_size, int pad, std::vector<Godot3DTileData> &out);
 void Godot3DCollectVehicles(std::vector<Godot3DVehicleData> &out);
 void Godot3DGetSelection(Godot3DSelectionData &out);
 void Godot3DCollectLabels(std::vector<Godot3DLabelData> &out, int max_labels = 128);
 void Godot3DCollectIndustries(std::vector<Godot3DIndustryInfo> &out);
+void Godot3DCollectTransportSamples(std::vector<Godot3DTransportSample> &out);
 bool Godot3DStartNewGame(int climate, uint32_t seed);
 
 void Godot3DSetPick(bool valid, int32_t tx, int32_t ty, int32_t world_x, int32_t world_y, int32_t vehicle_id);

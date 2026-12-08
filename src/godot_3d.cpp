@@ -211,6 +211,14 @@ void PopulateTileData(uint32_t tx, uint32_t ty, Godot3DTileData &out)
 		if (end < Map::Size() && IsBridgeTile(end)) {
 			out.bridge_above_height = static_cast<uint8_t>(std::min<int>(GetBridgeHeight(end), 255));
 			out.bridge_above_type = static_cast<uint8_t>(GetBridgeType(end));
+			TransportType btt = GetTunnelBridgeTransportType(end);
+			out.bridge_above_transport = (btt == TransportType::Rail) ? 0 : (btt == TransportType::Road ? 1 : 2);
+			if (btt == TransportType::Rail) {
+				out.bridge_above_rail_type = MapRailTypeIndex(GetRailType(end));
+			} else if (btt == TransportType::Road) {
+				out.bridge_above_has_road = HasRoadTypeRoad(end);
+				out.bridge_above_has_tram = HasRoadTypeTram(end);
+			}
 		}
 	}
 
@@ -336,7 +344,21 @@ void PopulateTileData(uint32_t tx, uint32_t ty, Godot3DTileData &out)
 					                   (st_type == StationType::Bus ? Godot3DStationKind::Bus : Godot3DStationKind::RoadWaypoint);
 					out.has_road = HasRoadTypeRoad(tile);
 					out.has_tram = HasRoadTypeTram(tile);
-					out.dir = GetStationGfx(tile) & 0x07;
+					if (IsDriveThroughStopTile(tile)) {
+						Axis ax = GetDriveThroughStopAxis(tile);
+						RoadBits rb = AxisToRoadBits(ax);
+						out.variant = 1;
+						out.dir = static_cast<uint8_t>(ax);
+						out.road_bits = out.has_road ? rb.base() : 0;
+						out.tram_bits = out.has_tram ? rb.base() : 0;
+					} else {
+						DiagDirection dd = GetBayRoadStopDir(tile);
+						RoadBits rb = DiagDirToRoadBits(dd);
+						out.variant = 0;
+						out.dir = static_cast<uint8_t>(dd);
+						out.road_bits = out.has_road ? rb.base() : 0;
+						out.tram_bits = out.has_tram ? rb.base() : 0;
+					}
 					break;
 				case StationType::Dock:
 					out.station_kind = Godot3DStationKind::Dock;
@@ -358,11 +380,17 @@ void PopulateTileData(uint32_t tx, uint32_t ty, Godot3DTileData &out)
 			TransportType tt = GetTunnelBridgeTransportType(tile);
 			out.dir = static_cast<uint8_t>(GetTunnelBridgeDirection(tile));
 			out.variant = (tt == TransportType::Rail) ? 0 : (tt == TransportType::Road ? 1 : 2);
-			if (tt == TransportType::Rail) out.rail_type = MapRailTypeIndex(GetRailType(tile));
+			if (tt == TransportType::Rail) {
+				out.rail_type = MapRailTypeIndex(GetRailType(tile));
+			} else if (tt == TransportType::Road) {
+				out.has_road = HasRoadTypeRoad(tile);
+				out.has_tram = HasRoadTypeTram(tile);
+			}
 			if (IsBridge(tile)) {
 				out.tile_class = Godot3DTileClass::BridgeRamp;
 				out.is_bridge_ramp = true;
 				out.bridge_above_type = static_cast<uint8_t>(GetBridgeType(tile));
+				out.bridge_above_height = static_cast<uint8_t>(std::min<int>(GetBridgeHeight(tile), 255));
 			} else {
 				out.tile_class = Godot3DTileClass::Tunnel;
 				out.is_tunnel = true;
@@ -438,6 +466,18 @@ uint64_t HashTile(uint32_t tx, uint32_t ty)
 
 	if (tt != TileType::Void && IsBridgeAbove(tile)) {
 		h = Fnv1aMix(h, 1ULL + static_cast<uint64_t>(GetBridgeAxis(tile)));
+		TileIndex end = GetNorthernBridgeEnd(tile);
+		if (end < Map::Size() && IsBridgeTile(end)) {
+			h = Fnv1aMix(h, static_cast<uint64_t>(GetBridgeHeight(end)));
+			h = Fnv1aMix(h, static_cast<uint64_t>(GetBridgeType(end)));
+			TransportType btt = GetTunnelBridgeTransportType(end);
+			h = Fnv1aMix(h, static_cast<uint64_t>(btt));
+			if (btt == TransportType::Rail) {
+				h = Fnv1aMix(h, static_cast<uint64_t>(GetRailType(end)));
+			} else if (btt == TransportType::Road) {
+				h = Fnv1aMix(h, (HasRoadTypeRoad(end) ? 1ULL : 0ULL) | (HasRoadTypeTram(end) ? 2ULL : 0ULL));
+			}
+		}
 	}
 
 	switch (tt) {
@@ -498,13 +538,23 @@ uint64_t HashTile(uint32_t tx, uint32_t ty)
 			}
 			break;
 		}
-		case TileType::TunnelBridge:
+		case TileType::TunnelBridge: {
+			TransportType tt = GetTunnelBridgeTransportType(tile);
 			h = Fnv1aMix(h, static_cast<uint64_t>(GetTileOwner(tile).base()));
 			h = Fnv1aMix(h, IsBridge(tile) ? 1ULL : 0ULL);
 			h = Fnv1aMix(h, static_cast<uint64_t>(GetTunnelBridgeDirection(tile)));
-			h = Fnv1aMix(h, static_cast<uint64_t>(GetTunnelBridgeTransportType(tile)));
-			if (IsBridge(tile)) h = Fnv1aMix(h, static_cast<uint64_t>(GetBridgeType(tile)));
+			h = Fnv1aMix(h, static_cast<uint64_t>(tt));
+			if (tt == TransportType::Rail) {
+				h = Fnv1aMix(h, static_cast<uint64_t>(GetRailType(tile)));
+			} else if (tt == TransportType::Road) {
+				h = Fnv1aMix(h, (HasRoadTypeRoad(tile) ? 1ULL : 0ULL) | (HasRoadTypeTram(tile) ? 2ULL : 0ULL));
+			}
+			if (IsBridge(tile)) {
+				h = Fnv1aMix(h, static_cast<uint64_t>(GetBridgeType(tile)));
+				h = Fnv1aMix(h, static_cast<uint64_t>(GetBridgeHeight(tile)));
+			}
 			break;
+		}
 		case TileType::House:
 			h = Fnv1aMix(h, GetHouseType(tile));
 			h = Fnv1aMix(h, GetHouseBuildingStage(tile));
@@ -624,6 +674,19 @@ uint64_t Godot3DGetChunkHash(int cx, int cy, int chunk_size)
 				hash = Fnv1aMix(hash, HashTile(static_cast<uint32_t>(x), static_cast<uint32_t>(y)));
 			}
 		}
+		// Hash 1-tile perimeter halo so chunk-border rail/road tangent updates rebuild neighboring chunks
+		if (x0 > 0) {
+			for (int y = y0; y < y1; y++) hash = Fnv1aMix(hash, HashTile(static_cast<uint32_t>(x0 - 1), static_cast<uint32_t>(y)));
+		}
+		if (x1 < static_cast<int>(sx)) {
+			for (int y = y0; y < y1; y++) hash = Fnv1aMix(hash, HashTile(static_cast<uint32_t>(x1), static_cast<uint32_t>(y)));
+		}
+		if (y0 > 0) {
+			for (int x = x0; x < x1; x++) hash = Fnv1aMix(hash, HashTile(static_cast<uint32_t>(x), static_cast<uint32_t>(y0 - 1)));
+		}
+		if (y1 < static_cast<int>(sy)) {
+			for (int x = x0; x < x1; x++) hash = Fnv1aMix(hash, HashTile(static_cast<uint32_t>(x), static_cast<uint32_t>(y1)));
+		}
 		hash = Fnv1aMix(hash, static_cast<uint64_t>(_settings_game.game_creation.landscape));
 	});
 	return hash;
@@ -644,6 +707,34 @@ void Godot3DFillChunk(int cx, int cy, int chunk_size, std::vector<Godot3DTileDat
 				int ty = y0 + ly;
 				PopulateTileData(static_cast<uint32_t>(std::max(0, tx)), static_cast<uint32_t>(std::max(0, ty)),
 				                 out[static_cast<size_t>(ly) * static_cast<size_t>(chunk_size) + static_cast<size_t>(lx)]);
+			}
+		}
+	});
+}
+
+void Godot3DFillChunkPadded(int cx, int cy, int chunk_size, int pad, std::vector<Godot3DTileData> &out)
+{
+	out.clear();
+	if (chunk_size <= 0 || pad < 0) return;
+	GodotVideoWithStateLock([&]() {
+		if (Map::Size() == 0) return;
+		int stride = chunk_size + 2 * pad;
+		out.resize(static_cast<size_t>(stride) * static_cast<size_t>(stride));
+		int x0 = cx * chunk_size - pad;
+		int y0 = cy * chunk_size - pad;
+		int sx = static_cast<int>(Map::SizeX());
+		int sy = static_cast<int>(Map::SizeY());
+		for (int py = 0; py < stride; py++) {
+			int ty = y0 + py;
+			for (int px = 0; px < stride; px++) {
+				int tx = x0 + px;
+				Godot3DTileData &cell = out[static_cast<size_t>(py) * static_cast<size_t>(stride) + static_cast<size_t>(px)];
+				if (tx < 0 || ty < 0 || tx >= sx || ty >= sy) {
+					cell = Godot3DTileData{};
+					cell.tile_class = Godot3DTileClass::Void;
+				} else {
+					PopulateTileData(static_cast<uint32_t>(tx), static_cast<uint32_t>(ty), cell);
+				}
 			}
 		}
 	});
@@ -1055,6 +1146,104 @@ void Godot3DCollectIndustries(std::vector<Godot3DIndustryInfo> &out)
 			info.height = static_cast<int32_t>(std::max<uint16_t>(ind->location.h, 1));
 			info.name = ind->GetCachedName();
 			out.push_back(std::move(info));
+		}
+	});
+}
+
+void Godot3DCollectTransportSamples(std::vector<Godot3DTransportSample> &out)
+{
+	out.clear();
+	GodotVideoWithStateLock([&]() {
+		if (Map::Size() == 0) return;
+		uint32_t sx = Map::SizeX();
+		uint32_t sy = Map::SizeY();
+
+		auto count_kind = [&](const char *k) -> int {
+			int c = 0;
+			for (const auto &s : out) {
+				if (s.kind == k) c++;
+			}
+			return c;
+		};
+		auto add_sample = [&](const char *k, int32_t tx, int32_t ty, int limit = 2) {
+			if (count_kind(k) >= limit) return;
+			for (const auto &s : out) {
+				if (s.kind == k && std::abs(s.tx - tx) + std::abs(s.ty - ty) < 6) return;
+			}
+			out.push_back(Godot3DTransportSample{k, tx, ty});
+		};
+
+		for (uint32_t ty = 1; ty + 1 < sy; ty++) {
+			for (uint32_t tx = 1; tx + 1 < sx; tx++) {
+				Tile tile = TileXY(tx, ty);
+				TileType tt = GetTileType(tile);
+				if (tt == TileType::Railway) {
+					if (IsRailDepot(tile)) {
+						add_sample("rail_depot", static_cast<int32_t>(tx), static_cast<int32_t>(ty), 2);
+					} else {
+						TrackBits tb = GetTrackBits(tile);
+						uint8_t bits = tb.base();
+						int bit_cnt = 0;
+						for (int i = 0; i < 6; i++) {
+							if ((bits & (1U << i)) != 0) bit_cnt++;
+						}
+						if (bit_cnt >= 2) {
+							add_sample("rail_junction", static_cast<int32_t>(tx), static_cast<int32_t>(ty), 3);
+						}
+						if ((bits & 0x3C) != 0) { // Upper/Lower/Left/Right
+							bool has_ortho_nbr = false;
+							static constexpr int8_t dx[4] = {-1, 0, 1, 0};
+							static constexpr int8_t dy[4] = {0, 1, 0, -1};
+							for (int d = 0; d < 4; d++) {
+								Tile nt = TileXY(static_cast<uint32_t>(static_cast<int32_t>(tx) + dx[d]),
+								                 static_cast<uint32_t>(static_cast<int32_t>(ty) + dy[d]));
+								if (IsTileType(nt, TileType::Railway) && !IsRailDepot(nt)) {
+									if ((GetTrackBits(nt).base() & 0x03) != 0) has_ortho_nbr = true;
+								}
+							}
+							if (has_ortho_nbr) {
+								add_sample("rail_corner", static_cast<int32_t>(tx), static_cast<int32_t>(ty), 3);
+							} else {
+								add_sample("rail_diag_run", static_cast<int32_t>(tx), static_cast<int32_t>(ty), 3);
+							}
+						}
+					}
+				} else if (tt == TileType::Road) {
+					if (IsRoadDepot(tile)) {
+						add_sample("road_depot", static_cast<int32_t>(tx), static_cast<int32_t>(ty), 2);
+					} else if (IsLevelCrossing(tile)) {
+						add_sample("level_crossing", static_cast<int32_t>(tx), static_cast<int32_t>(ty), 2);
+					} else if (IsNormalRoad(tile)) {
+						uint8_t rb = (HasRoadTypeRoad(tile) ? GetRoadBits(tile, RoadTramType::Road).base() : 0) |
+						             (HasRoadTypeTram(tile) ? GetRoadBits(tile, RoadTramType::Tram).base() : 0);
+						int cnt = 0;
+						for (int i = 0; i < 4; i++) {
+							if ((rb & (1U << i)) != 0) cnt++;
+						}
+						if (cnt == 4) {
+							add_sample("road_cross", static_cast<int32_t>(tx), static_cast<int32_t>(ty), 2);
+						} else if (cnt == 3) {
+							add_sample("road_tjunction", static_cast<int32_t>(tx), static_cast<int32_t>(ty), 2);
+						} else if (cnt == 2 && rb != ROAD_X.base() && rb != ROAD_Y.base()) {
+							add_sample("road_corner", static_cast<int32_t>(tx), static_cast<int32_t>(ty), 3);
+						}
+					}
+				} else if (tt == TileType::Station) {
+					StationType st = GetStationType(tile);
+					if (st == StationType::Truck || st == StationType::Bus || st == StationType::RoadWaypoint) {
+						add_sample("road_stop", static_cast<int32_t>(tx), static_cast<int32_t>(ty), 2);
+					}
+				} else if (tt == TileType::TunnelBridge) {
+					TransportType btt = GetTunnelBridgeTransportType(tile);
+					if (IsBridge(tile)) {
+						if (btt == TransportType::Rail) add_sample("rail_bridge", static_cast<int32_t>(tx), static_cast<int32_t>(ty), 3);
+						else if (btt == TransportType::Road) add_sample("road_bridge", static_cast<int32_t>(tx), static_cast<int32_t>(ty), 3);
+					} else {
+						if (btt == TransportType::Rail) add_sample("rail_tunnel", static_cast<int32_t>(tx), static_cast<int32_t>(ty), 2);
+						else if (btt == TransportType::Road) add_sample("road_tunnel", static_cast<int32_t>(tx), static_cast<int32_t>(ty), 2);
+					}
+				}
+			}
 		}
 	});
 }
