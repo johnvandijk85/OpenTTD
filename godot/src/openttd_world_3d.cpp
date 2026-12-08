@@ -1648,7 +1648,10 @@ void AddDetailedTrees(MeshData &buildings, const Godot3DTileData &td, Godot3DCli
 	}
 }
 
-void AddDetailedStation(MeshData &buildings, MeshData &terrain, const Godot3DTileData &td, const Vector3 &tile_center, int tx, int ty)
+#include "openttd_airport_3d.inl"
+
+template <typename NeighborFn>
+void AddDetailedStation(MeshData &buildings, MeshData &terrain, const Godot3DTileData &td, const Vector3 &tile_center, int tx, int ty, const NeighborFn &get_neighbor)
 {
 	Color own_col = RgbToColor(td.owner_rgb);
 	uint32_t rnd = HashTileCoord(tx, ty);
@@ -1720,29 +1723,7 @@ void AddDetailedStation(MeshData &buildings, MeshData &terrain, const Godot3DTil
 			break;
 		}
 		case Godot3DStationKind::Airport:
-			terrain.add_box(tile_center + Vector3(0, 0.02f, 0), Vector3(1.005f, 0.04f, 1.005f), Color(0.17f, 0.18f, 0.21f), 6.0f);
-			if (td.variant == 1) { // Hangar: corrugated steel arched hall + wide dark hangar door + livery stripe
-				buildings.add_box(tile_center + Vector3(0, 0.29f, 0), Vector3(0.84f, 0.52f, 0.82f), Color(0.72f, 0.75f, 0.80f), 2.0f, 0.8f);
-				buildings.add_box(tile_center + Vector3(0, 0.22f, 0.415f), Vector3(0.64f, 0.38f, 0.03f), Color(0.14f, 0.15f, 0.18f), 5.0f, 0.8f);
-				buildings.add_box(tile_center + Vector3(0, 0.50f, 0), Vector3(0.86f, 0.06f, 0.84f), own_col, 0.0f);
-				buildings.add_pitched_roof(tile_center + Vector3(0, 0.55f, 0), 0.86f, 0.84f, 0.20f, true, Color(0.58f, 0.62f, 0.68f), 2.0f, 0.8f, &own_col, 0.0f);
-			} else if (td.variant == 2) { // Single control tower + terminal concourse wing
-				buildings.add_box(tile_center + Vector3(-0.22f, 0.18f, 0.18f), Vector3(0.48f, 0.30f, 0.46f), Color(0.84f, 0.85f, 0.88f), 1.0f, 0.2f);
-				buildings.add_box(tile_center + Vector3(0.18f, 0.52f, -0.14f), Vector3(0.24f, 0.98f, 0.24f), Color(0.80f, 0.81f, 0.84f), 5.0f, 0.1f);
-				buildings.add_box(tile_center + Vector3(0.18f, 1.08f, -0.14f), Vector3(0.38f, 0.18f, 0.38f), Color(0.22f, 0.52f, 0.72f), 6.0f, 0.2f);
-				buildings.add_box(tile_center + Vector3(0.18f, 1.20f, -0.14f), Vector3(0.42f, 0.05f, 0.42f), own_col, 5.0f, 0.8f);
-				buildings.add_prism_cone(tile_center + Vector3(0.18f, 1.225f, -0.14f), 0.09f, 0.03f, 0.10f, 8, Color(0.95f, 0.95f, 0.96f), 5.0f, 0.1f);
-				buildings.add_box(tile_center + Vector3(0.18f, 1.34f, -0.14f), Vector3(0.035f, 0.04f, 0.035f), Color(1.0f, 0.20f, 0.14f), 6.0f, 0.9f);
-			} else { // Runway / Taxiway / Apron markings
-				if ((rnd % 3) == 0) {
-					terrain.add_box(tile_center + Vector3(0, 0.045f, 0), Vector3(0.56f, 0.01f, 0.11f), Color(0.94f, 0.94f, 0.96f), 9.0f, 0.0f);
-				} else if ((rnd % 4) == 1) {
-					terrain.add_box(tile_center + Vector3(0, 0.045f, 0), Vector3(0.84f, 0.01f, 0.05f), Color(0.94f, 0.80f, 0.22f), 9.0f, 0.0f);
-				}
-				if ((rnd % 6) == 0) { // Blue taxiway / white edge beacon
-					buildings.add_box(tile_center + Vector3(0.42f, 0.06f, 0.42f), Vector3(0.04f, 0.04f, 0.04f), Color(0.28f, 0.75f, 1.0f), 6.0f, 0.9f);
-				}
-			}
+			AddDetailedAirportTile(buildings, terrain, td, tile_center, tx, ty, get_neighbor);
 			break;
 		case Godot3DStationKind::Dock: {
 			// Wooden pier decking + harbor warehouse + crane + cargo containers
@@ -2390,8 +2371,15 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 				else if (td.ground_kind == 5) { t_mat = 4.0f; t_det = 0.0f; }
 
 				if (td.tile_class == Godot3DTileClass::Station || td.tile_class == Godot3DTileClass::Depot) {
-					surf_col = Color(0.45f, 0.46f, 0.48f);
-					t_mat = 5.0f; t_det = 0.0f;
+					if (td.tile_class == Godot3DTileClass::Station && td.station_kind == Godot3DStationKind::Airport && IsAirportGrassTile(td.variant)) {
+						surf_col = g_col;
+						if (td.ground_kind == 4) { t_mat = 3.0f; t_det = 0.0f; }
+						else if (td.ground_kind == 5) { t_mat = 4.0f; t_det = 0.0f; }
+						else { t_mat = 0.0f; t_det = 0.0f; }
+					} else {
+						surf_col = Color(0.45f, 0.46f, 0.48f);
+						t_mat = 5.0f; t_det = 0.0f;
+					}
 				} else if (td.tile_class == Godot3DTileClass::House) {
 					uint32_t hk = (td.extra_id + (rnd & 0xFF)) % 6;
 					if (hk <= 1) {
@@ -2749,7 +2737,10 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 
 			// Stations
 			if (td.tile_class == Godot3DTileClass::Station) {
-				AddDetailedStation(buildings, terrain, td, tile_center, tx, ty);
+				auto st_nbr = [&](int dx, int dy) -> const Godot3DTileData & {
+					return get_padded(lx + dx, ly + dy);
+				};
+				AddDetailedStation(buildings, terrain, td, tile_center, tx, ty, st_nbr);
 			}
 
 			// Town Houses

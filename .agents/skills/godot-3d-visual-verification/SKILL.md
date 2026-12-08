@@ -52,12 +52,14 @@ root.add_child(main_node)
    HOME=/tmp/godot_home_test /Applications/Godot.app/Contents/MacOS/Godot --headless --path godot --script res://tests/verify_3d.gd
    HOME=/tmp/godot_home_test /Applications/Godot.app/Contents/MacOS/Godot --headless --path godot --script res://tests/verify_industries.gd
    HOME=/tmp/godot_home_test /Applications/Godot.app/Contents/MacOS/Godot --headless --path godot --script res://tests/verify_tracks_roads.gd
+   HOME=/tmp/godot_home_test /Applications/Godot.app/Contents/MacOS/Godot --headless --path godot --script res://tests/verify_airports.gd
    ```
 4. **Capture real Metal GPU screenshots** (`BypassSandbox: true`, checking output PNGs via `read_file`):
    ```bash
    OPENTTD_3D_SCREENSHOT_DIR=/tmp/openttd_3d_shots /Applications/Godot.app/Contents/MacOS/Godot --path godot --script res://tests/verify_3d.gd
    OPENTTD_3D_TRACK_SHOTS=/tmp/openttd_track_shots /Applications/Godot.app/Contents/MacOS/Godot --path godot --script res://tests/verify_tracks_roads.gd
    OPENTTD_3D_INDUSTRY_SHOTS=/tmp/openttd_industry_shots /Applications/Godot.app/Contents/MacOS/Godot --path godot --script res://tests/verify_industries.gd
+   OPENTTD_3D_AIRPORT_SHOTS=/tmp/openttd_airport_shots /Applications/Godot.app/Contents/MacOS/Godot --path godot --script res://tests/verify_airports.gd
    ```
    > Note: Calling `subvp.get_texture().get_image().save_png(...)` captures the pure 3D `WorldViewport`; if inspecting the full composite UI (to confirm no menu covers the screen), also capture `get_viewport().get_texture().get_image()` when desired.
 

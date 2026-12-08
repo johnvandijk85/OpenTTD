@@ -329,13 +329,8 @@ void PopulateTileData(uint32_t tx, uint32_t ty, Godot3DTileData &out)
 					break;
 				case StationType::Airport:
 					out.station_kind = Godot3DStationKind::Airport;
-					if (IsHangarTile(tile)) {
-						out.variant = 1;
-					} else {
-						const Station *st = Station::GetIfValid(GetStationIndex(tile));
-						out.variant = (st != nullptr && st->airport.tile == tile) ? 2 : 0;
-					}
-					out.dir = (out.variant == 0) ? (GetStationGfx(tile) & 0x07) : 0;
+					out.variant = static_cast<uint8_t>(std::min<uint>(GetAirportGfx(tile), 255));
+					out.dir = IsHangarTile(tile) ? 1 : 0;
 					break;
 				case StationType::Truck:
 				case StationType::Bus:
@@ -532,7 +527,7 @@ uint64_t HashTile(uint32_t tx, uint32_t ty)
 				h = Fnv1aMix(h, static_cast<uint64_t>(GetRailStationAxis(tile)));
 				h = Fnv1aMix(h, static_cast<uint64_t>(GetRailType(tile)));
 			} else if (st_type == StationType::Airport) {
-				h = Fnv1aMix(h, IsHangarTile(tile) ? 1ULL : 0ULL);
+				h = Fnv1aMix(h, static_cast<uint64_t>(GetAirportGfx(tile)));
 			} else {
 				h = Fnv1aMix(h, static_cast<uint64_t>(GetStationGfx(tile) & 0x07));
 			}
@@ -1172,6 +1167,18 @@ void Godot3DCollectTransportSamples(std::vector<Godot3DTransportSample> &out)
 			}
 			out.push_back(Godot3DTransportSample{k, tx, ty});
 		};
+
+		for (const Station *st : Station::Iterate()) {
+			if (!st->facilities.Test(StationFacility::Airport)) continue;
+			if (!IsValidTile(st->airport.tile) || st->airport.w == 0 || st->airport.h == 0) continue;
+			int32_t cx = static_cast<int32_t>(TileX(st->airport.tile) + st->airport.w / 2);
+			int32_t cy = static_cast<int32_t>(TileY(st->airport.tile) + st->airport.h / 2);
+			if (st->airport.w == 1 && st->airport.h == 1) {
+				add_sample("heliport", cx, cy, 2);
+			} else {
+				add_sample("airport", cx, cy, 4);
+			}
+		}
 
 		for (uint32_t ty = 1; ty + 1 < sy; ty++) {
 			for (uint32_t tx = 1; tx + 1 < sx; tx++) {
