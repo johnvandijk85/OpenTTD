@@ -37,6 +37,10 @@
 #include "table/sprites.h"
 #include "table/strings.h"
 
+#ifdef WITH_GODOT
+#include "godot_3d_bridge.h"
+#endif
+
 #include "safeguards.h"
 
 LoadCheckData _load_check_data;    ///< Data loaded from save during SL_LOAD_CHECK.
@@ -1061,6 +1065,234 @@ public:
 	{
 		if (str.has_value()) this->HandleNewDirectoryRequest(*str);
 	}
+
+#ifdef WITH_GODOT
+public:
+	void FillGodotSnapshot(Godot3DSaveLoadState &out)
+	{
+		if (_savegame_sort_dirty) {
+			_savegame_sort_dirty = false;
+			SortSaveGameList(this->fios_items);
+			this->BuildDisplayList();
+		}
+
+		out.open = true;
+		out.is_save = (this->fop == SaveLoadOperation::Save);
+		out.file_type = static_cast<int32_t>(this->abstract_filetype);
+		out.caption = GetString(this->GetWidget<NWidgetCore>(WID_SL_CAPTION)->GetString());
+		out.current_path = FiosGetCurrentPath();
+		auto free_space = FiosGetDiskFreeSpace(out.current_path);
+		if (free_space.has_value()) {
+			out.free_space_text = GetString(STR_SAVELOAD_BYTES_FREE, free_space.value());
+		} else {
+			out.free_space_text = GetString(STR_ERROR_UNABLE_TO_READ_DRIVE);
+		}
+		out.filename = this->filename_editbox.text.GetText();
+		out.filter_text = this->filter_editbox.text.GetText();
+		out.sort_mode = (_savegame_sorter == SavegameSorter::Date) ? 1 : 0;
+		out.sort_ascending = _savegame_sorter_ascending;
+		out.can_delete = this->fop == SaveLoadOperation::Save && this->selected != nullptr && this->selected->type.detailed == DetailedFileType::GameFile;
+		out.can_download_content = (this->fop == SaveLoadOperation::Load) &&
+		                           (this->abstract_filetype == AbstractFileType::Scenario || this->abstract_filetype == AbstractFileType::Heightmap);
+
+		if (this->fop == SaveLoadOperation::Load && this->selected != nullptr) {
+			if (this->abstract_filetype == AbstractFileType::Heightmap || this->abstract_filetype == AbstractFileType::TownData) {
+				out.can_load = !_load_check_data.HasErrors();
+			} else {
+				bool disabled = _load_check_data.HasErrors();
+				if (!_settings_client.gui.UserIsAllowedToChangeNewGRFs()) {
+					disabled |= _load_check_data.HasNewGrfs() && _load_check_data.grf_compatibility == GRFListCompatibility::NotFound;
+				}
+				out.can_load = !disabled;
+			}
+		} else {
+			out.can_load = false;
+		}
+
+		out.selected_index = -1;
+		out.items.reserve(this->display_list.size());
+		for (size_t i = 0; i < this->display_list.size(); ++i) {
+			const FiosItem *it = this->display_list[i];
+			Godot3DSaveLoadItem gi;
+			gi.title = it->title.GetDecodedString();
+			gi.name = it->name;
+			switch (it->type.detailed) {
+				case DetailedFileType::FiosParent: gi.kind = 0; break;
+				case DetailedFileType::FiosDirectory: gi.kind = 1; break;
+				case DetailedFileType::FiosDrive: gi.kind = 2; break;
+				default: gi.kind = 3; break;
+			}
+			gi.mtime = static_cast<uint64_t>(std::max<int64_t>(0, it->mtime));
+			gi.is_selected = (it == this->selected);
+			if (gi.is_selected) out.selected_index = static_cast<int32_t>(i);
+			out.items.push_back(std::move(gi));
+		}
+
+		if (this->selected != nullptr) {
+			out.has_details = true;
+			out.checkable = _load_check_data.checkable;
+			if (!_load_check_data.checkable) {
+				out.error_text = GetString(STR_SAVELOAD_DETAIL_NOT_AVAILABLE);
+			} else if (_load_check_data.error != INVALID_STRING_ID) {
+				out.has_error = true;
+				out.error_text = GetString(_load_check_data.error, _load_check_data.error_msg);
+			} else {
+				out.map_size_text = GetString(STR_NETWORK_SERVER_LIST_MAP_SIZE, _load_check_data.map_size_x, _load_check_data.map_size_y);
+				if (to_underlying(_load_check_data.landscape) < NUM_LANDSCAPE) {
+					out.climate_text = GetString(STR_NETWORK_SERVER_LIST_LANDSCAPE, STR_CLIMATE_TEMPERATE_LANDSCAPE + to_underlying(_load_check_data.landscape));
+				}
+				if (_load_check_data.starting_year != 0) {
+					out.start_date_text = GetString(STR_NETWORK_SERVER_LIST_START_DATE, TimerGameCalendar::ConvertYMDToDate(_load_check_data.starting_year, 0, 1));
+				}
+				if (this->abstract_filetype != AbstractFileType::Scenario) {
+					out.current_date_text = GetString(STR_NETWORK_SERVER_LIST_CURRENT_DATE, _load_check_data.current_date);
+				}
+				if (this->fop == SaveLoadOperation::Load && (this->abstract_filetype == AbstractFileType::Savegame || this->abstract_filetype == AbstractFileType::Scenario)) {
+					out.grf_status_text = GetString(STR_SAVELOAD_DETAIL_GRFSTATUS,
+						_load_check_data.grfconfig.empty() ? STR_NEWGRF_LIST_NONE : STR_NEWGRF_LIST_ALL_FOUND + to_underlying(_load_check_data.grf_compatibility));
+				}
+				if (this->abstract_filetype != AbstractFileType::Scenario) {
+					for (auto &pair : _load_check_data.companies) {
+						const CompanyProperties &c = *pair.second;
+						if (c.name.empty()) {
+							AutoRestoreBackup landscape_backup(_settings_game.game_creation.landscape, _load_check_data.landscape);
+							out.companies.push_back(GetString(STR_SAVELOAD_DETAIL_COMPANY_INDEX, pair.first + 1, c.name_1, c.name_2));
+						} else {
+							out.companies.push_back(GetString(STR_SAVELOAD_DETAIL_COMPANY_INDEX, pair.first + 1, STR_JUST_RAW_STRING, c.name));
+						}
+					}
+				}
+			}
+		}
+	}
+
+	bool GodotClickItem(int32_t index, bool activate)
+	{
+		if (index < 0 || static_cast<size_t>(index) >= this->display_list.size()) return false;
+		const FiosItem *file = this->display_list[static_cast<size_t>(index)];
+		if (FiosBrowseTo(file)) {
+			this->InvalidateData(SLIWD_RESCAN_FILES);
+			return true;
+		}
+		if (this->selected != file) {
+			this->selected = file;
+			_load_check_data.Clear();
+			if (file->type.detailed == DetailedFileType::GameFile) {
+				SaveOrLoad(file->name, SaveLoadOperation::Check, DetailedFileType::GameFile, Subdirectory::None, false);
+			}
+			this->InvalidateData(SLIWD_SELECTION_CHANGES);
+		}
+		if (this->fop == SaveLoadOperation::Save) {
+			this->filename_editbox.text.Assign(file->title.GetDecodedString());
+		}
+		if (activate && this->fop == SaveLoadOperation::Load && !_load_check_data.HasErrors()) {
+			return this->GodotLoadSelected();
+		}
+		return true;
+	}
+
+	bool GodotGoHome()
+	{
+		FiosBrowseTo(&o_dir);
+		this->InvalidateData(SLIWD_RESCAN_FILES);
+		return true;
+	}
+
+	bool GodotSetSort(int32_t mode)
+	{
+		SavegameSorter target = (mode == 1) ? SavegameSorter::Date : SavegameSorter::Name;
+		_savegame_sorter_ascending = _savegame_sorter != target || !_savegame_sorter_ascending;
+		_savegame_sorter = target;
+		_savegame_sort_dirty = false;
+		SortSaveGameList(this->fios_items);
+		this->BuildDisplayList();
+		return true;
+	}
+
+	bool GodotSetFilter(const std::string &filter)
+	{
+		this->filter_editbox.text.Assign(filter);
+		this->string_filter.SetFilterTerm(filter);
+		this->InvalidateData(SLIWD_FILTER_CHANGES);
+		return true;
+	}
+
+	bool GodotLoadSelected()
+	{
+		if (this->selected == nullptr || _load_check_data.HasErrors()) return false;
+		_file_to_saveload.Set(*this->selected);
+		if (this->abstract_filetype == AbstractFileType::Heightmap) {
+			this->Close();
+			ShowHeightmapLoad();
+			return true;
+		}
+		if (this->abstract_filetype == AbstractFileType::TownData) {
+			this->Close();
+			LoadTownData();
+			return true;
+		}
+		if (!_load_check_data.HasNewGrfs() || _load_check_data.grf_compatibility != GRFListCompatibility::NotFound || _settings_client.gui.UserIsAllowedToChangeNewGRFs()) {
+			_switch_mode = (_game_mode == GameMode::Editor) ? SwitchMode::LoadScenario : SwitchMode::LoadGame;
+			ClearErrorMessages();
+			this->Close();
+			return true;
+		}
+		return false;
+	}
+
+	int32_t GodotSave(const std::string &filename, bool force_overwrite)
+	{
+		if (this->fop != SaveLoadOperation::Save) return 0;
+		const std::string trimmed{StrTrimView(filename, " ")};
+		if (trimmed.empty()) return 0;
+		this->filename_editbox.text.Assign(trimmed);
+		if (this->abstract_filetype == AbstractFileType::Savegame || this->abstract_filetype == AbstractFileType::Scenario) {
+			_file_to_saveload.name = FiosMakeSavegameName(trimmed);
+			if (!force_overwrite && FioCheckFileExists(_file_to_saveload.name, Subdirectory::Save)) {
+				return 2;
+			}
+			_switch_mode = SwitchMode::SaveGame;
+		} else {
+			_file_to_saveload.name = FiosMakeHeightmapName(trimmed);
+			if (!force_overwrite && FioCheckFileExists(_file_to_saveload.name, Subdirectory::Save)) {
+				return 2;
+			}
+			_switch_mode = SwitchMode::SaveHeightmap;
+		}
+		if (_game_mode == GameMode::Editor) StartupEngines();
+		return 1;
+	}
+
+	bool GodotDeleteSelected()
+	{
+		if (this->selected == nullptr || this->selected->type.detailed != DetailedFileType::GameFile) return false;
+		if (!FioRemove(this->selected->name)) {
+			ShowErrorMessage(GetEncodedString(STR_ERROR_UNABLE_TO_DELETE_FILE), {}, WarningLevel::Error);
+			return false;
+		}
+		this->InvalidateData(SLIWD_RESCAN_FILES);
+		if (this->abstract_filetype == AbstractFileType::Savegame) this->GenerateFileName();
+		return true;
+	}
+
+	bool GodotDownloadContent()
+	{
+		if (this->fop != SaveLoadOperation::Load) return false;
+		if (!_network_available) {
+			ShowErrorMessage(GetEncodedString(STR_NETWORK_ERROR_NOTAVAILABLE), {}, WarningLevel::Error);
+			return true;
+		}
+		if (this->abstract_filetype == AbstractFileType::Scenario) {
+			ShowNetworkContentListWindow(nullptr, ContentType::Scenario);
+			return true;
+		}
+		if (this->abstract_filetype == AbstractFileType::Heightmap) {
+			ShowNetworkContentListWindow(nullptr, ContentType::Heightmap);
+			return true;
+		}
+		return false;
+	}
+#endif
 };
 
 /** Load game/scenario */
@@ -1122,3 +1354,71 @@ void ShowSaveLoadDialog(AbstractFileType abstract_filetype, SaveLoadOperation fo
 		}
 	}
 }
+
+#ifdef WITH_GODOT
+static SaveLoadWindow *FindSaveLoadWindow()
+{
+	return dynamic_cast<SaveLoadWindow *>(FindWindowById(WindowClass::SaveLoad, 0));
+}
+
+void GetSaveLoadSnapshot(Godot3DSaveLoadState &out)
+{
+	out = Godot3DSaveLoadState{};
+	if (SaveLoadWindow *w = FindSaveLoadWindow(); w != nullptr) {
+		w->FillGodotSnapshot(out);
+	}
+}
+
+bool GodotSaveLoadClickItemInternal(int32_t index, bool activate)
+{
+	if (SaveLoadWindow *w = FindSaveLoadWindow(); w != nullptr) return w->GodotClickItem(index, activate);
+	return false;
+}
+
+bool GodotSaveLoadGoHomeInternal()
+{
+	if (SaveLoadWindow *w = FindSaveLoadWindow(); w != nullptr) return w->GodotGoHome();
+	return false;
+}
+
+bool GodotSaveLoadSetSortInternal(int32_t mode)
+{
+	if (SaveLoadWindow *w = FindSaveLoadWindow(); w != nullptr) return w->GodotSetSort(mode);
+	return false;
+}
+
+bool GodotSaveLoadSetFilterInternal(const std::string &filter)
+{
+	if (SaveLoadWindow *w = FindSaveLoadWindow(); w != nullptr) return w->GodotSetFilter(filter);
+	return false;
+}
+
+bool GodotSaveLoadLoadSelectedInternal()
+{
+	if (SaveLoadWindow *w = FindSaveLoadWindow(); w != nullptr) return w->GodotLoadSelected();
+	return false;
+}
+
+int32_t GodotSaveLoadSaveInternal(const std::string &filename, bool force_overwrite)
+{
+	if (SaveLoadWindow *w = FindSaveLoadWindow(); w != nullptr) return w->GodotSave(filename, force_overwrite);
+	return 0;
+}
+
+bool GodotSaveLoadDeleteSelectedInternal()
+{
+	if (SaveLoadWindow *w = FindSaveLoadWindow(); w != nullptr) return w->GodotDeleteSelected();
+	return false;
+}
+
+bool GodotSaveLoadDownloadContentInternal()
+{
+	if (SaveLoadWindow *w = FindSaveLoadWindow(); w != nullptr) return w->GodotDownloadContent();
+	return false;
+}
+
+void GodotSaveLoadCloseInternal()
+{
+	CloseWindowById(WindowClass::SaveLoad, 0);
+}
+#endif

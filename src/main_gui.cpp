@@ -266,7 +266,11 @@ struct MainWindow : Window
 	void OnPaint() override
 	{
 		this->DrawWidgets();
+#ifdef WITH_GODOT
+		if (_game_mode == GameMode::Menu && !Godot3DIsModernMenuEnabled()) {
+#else
 		if (_game_mode == GameMode::Menu) {
+#endif
 			static const std::initializer_list<SpriteID> title_sprites = {SPR_OTTD_O, SPR_OTTD_P, SPR_OTTD_E, SPR_OTTD_N, SPR_OTTD_T, SPR_OTTD_T, SPR_OTTD_D};
 			uint letter_spacing = ScaleGUITrad(10);
 			int name_width = static_cast<int>(std::size(title_sprites) - 1) * letter_spacing;

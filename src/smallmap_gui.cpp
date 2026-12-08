@@ -1462,6 +1462,14 @@ protected:
 
 public:
 	friend class NWidgetSmallmapDisplay;
+#ifdef WITH_GODOT
+	static int GetMapHeightLimitForGodot() { return map_height_limit; }
+	static void SetMapHeightLimitForGodot(int v) { map_height_limit = v; }
+	static SmallMapType GetMapTypeForGodot() { return map_type; }
+	static void SetMapTypeForGodot(SmallMapType mt) { map_type = mt; }
+	static bool GetShowTownsForGodot() { return show_towns; }
+	static void ToggleShowTownsForGodot() { show_towns = !show_towns; }
+#endif
 
 	SmallMapWindow(WindowDesc &desc, int window_number) : Window(desc)
 	{
@@ -2196,3 +2204,310 @@ Point GetSmallMapStationMiddle(const Window *w, const Station *st)
 {
 	return static_cast<const SmallMapWindow *>(w)->GetStationMiddle(st);
 }
+
+#ifdef WITH_GODOT
+static uint32_t PaletteIndexToRGB(uint8_t idx)
+{
+	Colour col = _cur_palette.palette[idx];
+	return (static_cast<uint32_t>(col.r) << 16) | (static_cast<uint32_t>(col.g) << 8) | static_cast<uint32_t>(col.b);
+}
+
+static SmallMapType MapModeToSmallMapType(int32_t mode)
+{
+	switch (mode) {
+		case 0: return SmallMapType::Contour;
+		case 1: return SmallMapType::Vehicles;
+		case 2: return SmallMapType::Industries;
+		case 3: return SmallMapType::Routes;
+		case 4: return SmallMapType::Vegetation;
+		case 5: return SmallMapType::Owners;
+		default: return SmallMapType::Contour;
+	}
+}
+
+static int32_t SmallMapTypeToMapMode(SmallMapType mt)
+{
+	switch (mt) {
+		case SmallMapType::Contour: return 0;
+		case SmallMapType::Vehicles: return 1;
+		case SmallMapType::Industries: return 2;
+		case SmallMapType::Routes: return 3;
+		case SmallMapType::Vegetation: return 4;
+		case SmallMapType::Owners: return 5;
+		default: return 0;
+	}
+}
+
+static void EnsureSmallMapSchemesAndLegends()
+{
+	if (SmallMapWindow::GetMapHeightLimitForGodot() != _settings_game.construction.map_height_limit) {
+		for (auto &heightmap_scheme : _heightmap_schemes) {
+			size_t heights = _settings_game.construction.map_height_limit + 1;
+			heightmap_scheme.height_colours.fill(heightmap_scheme.height_colours_base.back());
+			for (size_t z = 0; z < heights; z++) {
+				size_t access_index = (heightmap_scheme.height_colours_base.size() * z) / heights;
+				heightmap_scheme.height_colours[z] = heightmap_scheme.height_colours_base[access_index];
+			}
+		}
+		SmallMapWindow::SetMapHeightLimitForGodot(_settings_game.construction.map_height_limit);
+		BuildLandLegend();
+	}
+	BuildOwnerLegend();
+}
+
+void GetWorldMapSnapshot(Godot3DWorldMapState &out)
+{
+	out = Godot3DWorldMapState{};
+	Window *w = FindWindowById(WindowClass::SmallMap, 0);
+	if (w == nullptr || Map::Size() == 0) return;
+
+	EnsureSmallMapSchemesAndLegends();
+
+	out.open = true;
+	out.map_size_x = static_cast<int32_t>(Map::SizeX());
+	out.map_size_y = static_cast<int32_t>(Map::SizeY());
+	out.mode = SmallMapTypeToMapMode(SmallMapWindow::GetMapTypeForGodot());
+	out.show_towns = SmallMapWindow::GetShowTownsForGodot();
+
+	const SmallMapColourScheme *cs = &_heightmap_schemes[_settings_client.gui.smallmap_land_colour];
+	auto push_leg = [&](const std::string &lbl, PixelColour pc) {
+		Godot3DWorldMapLegendItem li;
+		li.label = lbl;
+		li.colour_rgb = PaletteIndexToRGB(pc.p);
+		out.legend.push_back(std::move(li));
+	};
+
+	switch (out.mode) {
+		case 0: // Contours
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_WATER), PC_WATER);
+			push_leg("Lowland", PixelColour{static_cast<uint8_t>((cs->height_colours_base.front() >> 8) & 0xFF)});
+			push_leg("Midland", PixelColour{static_cast<uint8_t>((cs->height_colours_base[cs->height_colours_base.size() / 2] >> 8) & 0xFF)});
+			push_leg("Highland", PixelColour{static_cast<uint8_t>((cs->height_colours_base.back() >> 8) & 0xFF)});
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_ROADS), PC_BLACK);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_RAILROADS), PC_GREY);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_STATIONS_AIRPORTS_DOCKS), PC_LIGHT_BLUE);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_BUILDINGS_INDUSTRIES), PC_DARK_RED);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_VEHICLES), PC_WHITE);
+			break;
+
+		case 1: // Vehicles
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_TRAINS), PC_RED);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_ROAD_VEHICLES), PC_YELLOW);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_SHIPS), PC_LIGHT_BLUE);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_AIRCRAFT), PC_WHITE);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_TRANSPORT_ROUTES), PC_BLACK);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_BUILDINGS_INDUSTRIES), PC_DARK_RED);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_WATER), PC_WATER);
+			break;
+
+		case 2: { // Industries
+			std::array<bool, NUM_INDUSTRYTYPES> seen{};
+			for (const Industry *ind : Industry::Iterate()) {
+				if (ind->type < NUM_INDUSTRYTYPES) seen[ind->type] = true;
+			}
+			for (IndustryType it : _sorted_industry_types) {
+				if (!seen[it]) continue;
+				const IndustrySpec *spec = GetIndustrySpec(it);
+				if (spec != nullptr && spec->enabled) {
+					push_leg(GetString(spec->name), spec->map_colour);
+				}
+			}
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_TRANSPORT_ROUTES), PC_BLACK);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_WATER), PC_WATER);
+			break;
+		}
+
+		case 3: // Routes
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_ROADS), PC_BLACK);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_RAILROADS), PC_GREY);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_RAILROAD_STATION), PC_VERY_DARK_BROWN);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_TRUCK_LOADING_BAY), PC_ORANGE);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_BUS_STATION), PC_YELLOW);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_AIRPORT_HELIPORT), PC_RED);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_DOCK), PC_LIGHT_BLUE);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_BUILDINGS_INDUSTRIES), PC_DARK_RED);
+			break;
+
+		case 4: // Vegetation
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_GRASS_LAND), PC_GRASS_LAND);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_TREES), PC_TREES);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_FOREST), PC_GREEN);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_FIELDS), PC_FIELDS);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_ROUGH_LAND), PC_ROUGH_LAND);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_ROCKS), PC_GREY);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_DESERT), PC_ORANGE);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_SNOW), PC_LIGHT_BLUE);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_WATER), PC_WATER);
+			break;
+
+		case 5: // Owners
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_WATER), PC_WATER);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_TOWNS), PC_DARK_RED);
+			push_leg(GetString(STR_SMALLMAP_LEGENDA_INDUSTRIES), PC_DARK_GREY);
+			for (const Company *c : Company::Iterate()) {
+				Godot3DWorldMapLegendItem li;
+				li.label = GetString(STR_COMPANY_NAME, c->index);
+				PixelColour pc = GetColourGradient(c->colour, Shade::Normal);
+				li.colour_rgb = PaletteIndexToRGB(pc.p);
+				out.legend.push_back(std::move(li));
+			}
+			break;
+	}
+
+	if (out.show_towns) {
+		std::vector<Godot3DWorldMapTown> list;
+		list.reserve(Town::GetNumItems());
+		float sx_f = static_cast<float>(Map::SizeX());
+		float sy_f = static_cast<float>(Map::SizeY());
+		for (const Town *t : Town::Iterate()) {
+			if (!IsValidTile(t->xy)) continue;
+			Godot3DWorldMapTown tm;
+			tm.name = t->GetCachedName();
+			tm.u = (static_cast<float>(TileX(t->xy)) + 0.5f) / sx_f;
+			tm.v = (static_cast<float>(TileY(t->xy)) + 0.5f) / sy_f;
+			tm.population = t->cache.population;
+			list.push_back(std::move(tm));
+		}
+		std::sort(list.begin(), list.end(), [](const Godot3DWorldMapTown &a, const Godot3DWorldMapTown &b) {
+			return a.population > b.population;
+		});
+		if (list.size() > 64) list.resize(64);
+		out.towns = std::move(list);
+	}
+}
+
+bool RenderWorldMapRGBAInternal(int32_t mode, int32_t width, int32_t height, std::vector<uint8_t> &rgba)
+{
+	if (Map::Size() == 0 || width <= 0 || height <= 0) return false;
+	EnsureSmallMapSchemesAndLegends();
+
+	uint32_t sx = Map::SizeX();
+	uint32_t sy = Map::SizeY();
+	rgba.resize(static_cast<size_t>(width) * static_cast<size_t>(height) * 4);
+
+	SmallMapType mtype = MapModeToSmallMapType(mode);
+
+	for (int32_t py = 0; py < height; ++py) {
+		uint32_t ty0 = std::clamp<uint32_t>(static_cast<uint32_t>(py * static_cast<int32_t>(sy) / height), 0, sy - 1);
+		uint32_t ty1 = std::clamp<uint32_t>(static_cast<uint32_t>((py + 1) * static_cast<int32_t>(sy) / height), ty0 + 1, sy);
+		for (int32_t px = 0; px < width; ++px) {
+			uint32_t tx0 = std::clamp<uint32_t>(static_cast<uint32_t>(px * static_cast<int32_t>(sx) / width), 0, sx - 1);
+			uint32_t tx1 = std::clamp<uint32_t>(static_cast<uint32_t>((px + 1) * static_cast<int32_t>(sx) / width), tx0 + 1, sx);
+
+			TileIndex best_tile = TileXY(tx0, ty0);
+			TileType best_tt = TileType::Void;
+			int best_imp = -1;
+			bool force_industry_col = false;
+			PixelColour industry_pc{};
+
+			for (uint32_t ty = ty0; ty < ty1; ++ty) {
+				for (uint32_t tx = tx0; tx < tx1; ++tx) {
+					TileIndex ti = TileXY(tx, ty);
+					TileType ttype = GetTileType(ti);
+					if (ttype == TileType::TunnelBridge) {
+						TransportType tt = GetTunnelBridgeTransportType(ti);
+						ttype = (tt == TransportType::Rail) ? TileType::Railway : (tt == TransportType::Road ? TileType::Road : TileType::Water);
+					} else if (ttype == TileType::Industry && mtype == SmallMapType::Industries) {
+						IndustryType it = Industry::GetByTile(ti)->type;
+						const IndustrySpec *spec = GetIndustrySpec(it);
+						if (spec != nullptr && spec->enabled) {
+							force_industry_col = true;
+							industry_pc = spec->map_colour;
+							best_tile = ti;
+							best_tt = ttype;
+							break;
+						}
+					}
+					int imp = _tiletype_importance[ttype];
+					if (imp > best_imp) {
+						best_imp = imp;
+						best_tile = ti;
+						best_tt = ttype;
+					}
+				}
+				if (force_industry_col) break;
+			}
+
+			Colour c{0, 0, 0};
+			uint32_t btx = TileX(best_tile);
+			uint32_t bty = TileY(best_tile);
+			if (_settings_game.construction.freeform_edges && (btx == 0 || bty == 0)) {
+				c = Colour(18, 26, 38);
+			} else if (force_industry_col) {
+				c = _cur_palette.palette[industry_pc.p];
+			} else {
+				uint32_t packed = 0;
+				switch (mtype) {
+					case SmallMapType::Contour: packed = GetSmallMapContoursPixels(best_tile, best_tt); break;
+					case SmallMapType::Vehicles: packed = GetSmallMapVehiclesPixels(best_tile, best_tt); break;
+					case SmallMapType::Industries: packed = GetSmallMapIndustriesPixels(best_tile, best_tt); break;
+					case SmallMapType::Routes: packed = GetSmallMapRoutesPixels(best_tile, best_tt); break;
+					case SmallMapType::Vegetation: packed = GetSmallMapVegetationPixels(best_tile, best_tt); break;
+					case SmallMapType::Owners: packed = GetSmallMapOwnerPixels(best_tile, best_tt, IncludeHeightmap::IfEnabled); break;
+					default: packed = GetSmallMapContoursPixels(best_tile, best_tt); break;
+				}
+				uint8_t idx = static_cast<uint8_t>((packed >> 8) & 0xFF);
+				c = _cur_palette.palette[idx];
+			}
+
+			int shade = 0;
+			if (best_tt != TileType::Water && best_tt != TileType::Void && btx > 0 && bty > 0) {
+				int h = static_cast<int>(TileHeight(best_tile));
+				int hl = static_cast<int>(TileHeight(TileXY(btx - 1, bty)));
+				int hu = static_cast<int>(TileHeight(TileXY(btx, bty - 1)));
+				shade = std::clamp((h - hl) * 8 + (h - hu) * 8, -22, 22);
+			}
+
+			size_t out_off = (static_cast<size_t>(py) * static_cast<size_t>(width) + static_cast<size_t>(px)) * 4;
+			rgba[out_off + 0] = static_cast<uint8_t>(std::clamp(static_cast<int>(c.r) + shade, 0, 255));
+			rgba[out_off + 1] = static_cast<uint8_t>(std::clamp(static_cast<int>(c.g) + shade, 0, 255));
+			rgba[out_off + 2] = static_cast<uint8_t>(std::clamp(static_cast<int>(c.b) + shade, 0, 255));
+			rgba[out_off + 3] = 255;
+		}
+	}
+
+	if (mtype == SmallMapType::Contour || mtype == SmallMapType::Vehicles) {
+		for (const Vehicle *v : Vehicle::Iterate()) {
+			if (v->type == VehicleType::Effect) continue;
+			if (v->vehstatus.Any({VehState::Hidden, VehState::Unclickable})) continue;
+			int32_t vx = (v->x_pos * width) / static_cast<int32_t>(sx * TILE_SIZE);
+			int32_t vy = (v->y_pos * height) / static_cast<int32_t>(sy * TILE_SIZE);
+			if (vx < 1 || vx >= width - 1 || vy < 1 || vy >= height - 1) continue;
+			PixelColour pc = (mtype == SmallMapType::Vehicles) ? _vehicle_type_colours[v->type] : PC_WHITE;
+			Colour vc = _cur_palette.palette[pc.p];
+			for (int dy = -1; dy <= 1; ++dy) {
+				for (int dx = -1; dx <= 1; ++dx) {
+					size_t off = (static_cast<size_t>(vy + dy) * static_cast<size_t>(width) + static_cast<size_t>(vx + dx)) * 4;
+					if (dx == 0 || dy == 0) {
+						rgba[off + 0] = vc.r;
+						rgba[off + 1] = vc.g;
+						rgba[off + 2] = vc.b;
+					} else {
+						rgba[off + 0] = 16;
+						rgba[off + 1] = 20;
+						rgba[off + 2] = 28;
+					}
+					rgba[off + 3] = 255;
+				}
+			}
+		}
+	}
+
+	return true;
+}
+
+void GodotWorldMapSetModeInternal(int32_t mode)
+{
+	SmallMapWindow::SetMapTypeForGodot(MapModeToSmallMapType(mode));
+}
+
+void GodotWorldMapToggleTownsInternal()
+{
+	SmallMapWindow::ToggleShowTownsForGodot();
+}
+
+void GodotWorldMapCloseInternal()
+{
+	CloseWindowById(WindowClass::SmallMap, 0);
+}
+#endif

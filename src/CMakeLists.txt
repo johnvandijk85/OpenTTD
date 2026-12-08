@@ -31,6 +31,8 @@ add_subdirectory(widgets)
 
 add_files(
     godot_3d.cpp
+    modern_ui_skin.cpp
+    modern_ui_skin.h
     CONDITION OPTION_GODOT
 )
 

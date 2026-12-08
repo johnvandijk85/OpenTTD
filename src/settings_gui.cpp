@@ -43,6 +43,9 @@
 #include "video/video_driver.hpp"
 #include "social_integration.h"
 #include "sound_func.h"
+#ifdef WITH_GODOT
+#include "modern_ui_skin.h"
+#endif
 #include "settingentry_gui.h"
 #include "core/string_consumer.hpp"
 
@@ -1879,6 +1882,19 @@ void DrawArrowButtons(int x, int y, Colours button_colour, uint8_t state, bool c
 	Rect lr = {x,                  y, x + (int)dim.width     - 1, y + (int)dim.height - 1};
 	Rect rr = {x + (int)dim.width, y, x + (int)dim.width * 2 - 1, y + (int)dim.height - 1};
 
+#ifdef WITH_GODOT
+	if (ModernUISkinActive()) {
+		bool rtl = _current_text_dir == TD_RTL;
+		ModernDrawButton(lr, button_colour, state == 1);
+		ModernDrawButton(rr, button_colour, state == 2);
+		ModernDrawArrowGlyph(lr, ModernArrowDir::Left, 225);
+		ModernDrawArrowGlyph(rr, ModernArrowDir::Right, 225);
+		if (rtl ? !clickable_right : !clickable_left) ModernDrawDisabledOverlay(lr);
+		if (rtl ? !clickable_left : !clickable_right) ModernDrawDisabledOverlay(rr);
+		return;
+	}
+#endif
+
 	DrawFrameRect(lr, button_colour, (state == 1) ? FrameFlag::Lowered : FrameFlags{});
 	DrawFrameRect(rr, button_colour, (state == 2) ? FrameFlag::Lowered : FrameFlags{});
 	DrawSpriteIgnorePadding(SPR_ARROW_LEFT,  PAL_NONE, lr, {AlignmentH::Centre, AlignmentV::Middle});
@@ -1911,6 +1927,18 @@ void DrawUpDownButtons(int x, int y, Colours button_colour, DrawUpDownButtonStat
 	Rect ur = r.WithWidth(SETTING_BUTTON_WIDTH / 2, (_current_text_dir == TD_RTL));
 	Rect dr = r.WithWidth(SETTING_BUTTON_WIDTH / 2, (_current_text_dir != TD_RTL));
 
+#ifdef WITH_GODOT
+	if (ModernUISkinActive()) {
+		ModernDrawButton(ur, button_colour, state == DrawUpDownButtonState::UpLowered);
+		ModernDrawButton(dr, button_colour, state == DrawUpDownButtonState::DownLowered);
+		ModernDrawArrowGlyph(ur, ModernArrowDir::Up, 225);
+		ModernDrawArrowGlyph(dr, ModernArrowDir::Down, 225);
+		if (!clickable_up) ModernDrawDisabledOverlay(ur);
+		if (!clickable_down) ModernDrawDisabledOverlay(dr);
+		return;
+	}
+#endif
+
 	DrawFrameRect(ur, button_colour, state == DrawUpDownButtonState::UpLowered ? FrameFlag::Lowered : FrameFlags{});
 	DrawFrameRect(dr, button_colour, state == DrawUpDownButtonState::DownLowered ? FrameFlag::Lowered : FrameFlags{});
 	DrawSpriteIgnorePadding(SPR_ARROW_UP, PAL_NONE, ur, {AlignmentH::Centre, AlignmentV::Middle});
@@ -1935,6 +1963,15 @@ void DrawDropDownButton(int x, int y, Colours button_colour, bool state, bool cl
 
 	Rect r = {x, y, x + SETTING_BUTTON_WIDTH - 1, y + SETTING_BUTTON_HEIGHT - 1};
 
+#ifdef WITH_GODOT
+	if (ModernUISkinActive()) {
+		ModernDrawButton(r, button_colour, state);
+		ModernDrawArrowGlyph(r, ModernArrowDir::Down, 225);
+		if (!clickable) ModernDrawDisabledOverlay(r);
+		return;
+	}
+#endif
+
 	DrawFrameRect(r, button_colour, state ? FrameFlag::Lowered : FrameFlags{});
 	DrawSpriteIgnorePadding(SPR_ARROW_DOWN, PAL_NONE, r, {AlignmentH::Centre, AlignmentV::Middle});
 
@@ -1955,6 +1992,12 @@ void DrawDropDownButton(int x, int y, Colours button_colour, bool state, bool cl
 void DrawBoolButton(int x, int y, Colours button_colour, Colours background, bool state, bool clickable)
 {
 	Rect r = {x, y, x + SETTING_BUTTON_WIDTH - 1, y + SETTING_BUTTON_HEIGHT - 1};
+#ifdef WITH_GODOT
+	if (ModernUISkinActive()) {
+		ModernDrawToggleSwitch(r, state, clickable);
+		return;
+	}
+#endif
 	DrawFrameRect(r, state ? Colours::Green : background, state ? FrameFlags{FrameFlag::Lowered} : FrameFlags{FrameFlag::Lowered, FrameFlag::BorderOnly});
 	if (!clickable) {
 		GfxFillRect(r.Shrink(WidgetDimensions::scaled.bevel), GetColourGradient(state ? Colours::Green : background, Shade::Darker), FillRectMode::Checker);

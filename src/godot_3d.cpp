@@ -16,23 +16,46 @@
 #include "clear_map.h"
 #include "company_base.h"
 #include "company_func.h"
+#include "company_gui.h"
+#include "core/utf8.hpp"
 #include "direction_func.h"
+#include "dropdown_func.h"
+#include "error.h"
+#include "fios.h"
 #include "genworld.h"
 #include "gfx_func.h"
+#include "goal_base.h"
+#include "gui.h"
+#include "help_gui.h"
+#include "highscore.h"
 #include "industry.h"
 #include "industry_map.h"
 #include "landscape.h"
 #include "map_func.h"
+#include "network/network.h"
+#include "network/network_content.h"
+#include "network/network_gui.h"
+#include "news_func.h"
+#include "news_gui.h"
 #include "object_map.h"
+#include "openttd.h"
 #include "palette_func.h"
 #include "rail_map.h"
+#include "rev.h"
+#include "road.h"
+#include "road_func.h"
 #include "road_map.h"
+#include "saveload/saveload_func.h"
 #include "settings_type.h"
 #include "signs_base.h"
 #include "station_base.h"
 #include "station_map.h"
+#include "statusbar_gui.h"
+#include "story_base.h"
+#include "strings_func.h"
 #include "tile_map.h"
 #include "tilehighlight_func.h"
+#include "timer/timer_game_calendar.h"
 #include "timer/timer_game_tick.h"
 #include "town.h"
 #include "town_map.h"
@@ -54,6 +77,10 @@
 #include "window_gui.h"
 #include "zoom_func.h"
 
+#include "table/control_codes.h"
+#include "table/strings.h"
+#include "widgets/toolbar_widget.h"
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -65,6 +92,7 @@
 namespace {
 
 std::atomic<bool> _godot_3d_enabled{true};
+std::atomic<bool> _godot_modern_menu_enabled{true};
 std::atomic<uint32_t> _godot_3d_map_generation{1};
 std::atomic<bool> _godot_3d_camera_jump_pending{false};
 std::atomic<int32_t> _godot_3d_zoom_steps{0};
@@ -595,6 +623,514 @@ bool Godot3DIsEnabled()
 	return _godot_3d_enabled.load();
 }
 
+void Godot3DSetModernMenuEnabled(bool enabled)
+{
+	bool prev = _godot_modern_menu_enabled.exchange(enabled);
+	if (prev != enabled) {
+		GodotVideoWithStateLock([]() {
+			GodotVideoMarkWholeScreenDirty();
+		});
+	}
+}
+
+bool Godot3DIsModernMenuEnabled()
+{
+	return _godot_modern_menu_enabled.load();
+}
+
+void Godot3DGetMenuState(Godot3DMenuState &out)
+{
+	out = Godot3DMenuState{};
+	out.modern_menu_enabled = _godot_modern_menu_enabled.load();
+	GodotVideoWithStateLock([&]() {
+		out.in_title_menu = (_game_mode == GameMode::Menu);
+		out.network_available = _network_available;
+		out.version = _openttd_revision;
+		for (const Window *w : Window::Iterate()) {
+			if (w == nullptr) continue;
+			if (w->window_class == WindowClass::MainWindow ||
+			    w->window_class == WindowClass::SelectGame ||
+			    w->window_class == WindowClass::ToolTips) {
+				continue;
+			}
+			out.has_modal_window = true;
+			break;
+		}
+	});
+}
+
+bool Godot3DTriggerMainMenuAction(Godot3DMenuAction action)
+{
+	bool handled = false;
+	GodotVideoWithStateLock([&]() {
+		switch (action) {
+			case Godot3DMenuAction::NewGame:
+				_is_network_server = false;
+				ShowGenerateLandscape();
+				handled = true;
+				break;
+			case Godot3DMenuAction::QuickNewGame:
+				_is_network_server = false;
+				StartNewGameWithoutGUI(GENERATE_NEW_SEED);
+				handled = true;
+				break;
+			case Godot3DMenuAction::LoadGame:
+				_is_network_server = false;
+				ShowSaveLoadDialog(AbstractFileType::Savegame, SaveLoadOperation::Load);
+				handled = true;
+				break;
+			case Godot3DMenuAction::PlayScenario:
+				_is_network_server = false;
+				ShowSaveLoadDialog(AbstractFileType::Scenario, SaveLoadOperation::Load);
+				handled = true;
+				break;
+			case Godot3DMenuAction::PlayHeightmap:
+				_is_network_server = false;
+				ShowSaveLoadDialog(AbstractFileType::Heightmap, SaveLoadOperation::Load);
+				handled = true;
+				break;
+			case Godot3DMenuAction::Multiplayer:
+				if (!_network_available) {
+					ShowErrorMessage(GetEncodedString(STR_NETWORK_ERROR_NOTAVAILABLE), {}, WarningLevel::Error);
+				} else {
+					ShowNetworkGameWindow();
+				}
+				handled = true;
+				break;
+			case Godot3DMenuAction::GameOptions:
+				ShowGameOptions();
+				handled = true;
+				break;
+			case Godot3DMenuAction::OnlineContent:
+				if (!_network_available) {
+					ShowErrorMessage(GetEncodedString(STR_NETWORK_ERROR_NOTAVAILABLE), {}, WarningLevel::Error);
+				} else {
+					ShowNetworkContentListWindow();
+				}
+				handled = true;
+				break;
+			case Godot3DMenuAction::ScenarioEditor:
+				_is_network_server = false;
+				StartScenarioEditor();
+				handled = true;
+				break;
+			case Godot3DMenuAction::Highscore:
+				ShowHighscoreTable();
+				handled = true;
+				break;
+			case Godot3DMenuAction::Help:
+				ShowHelpWindow();
+				handled = true;
+				break;
+			case Godot3DMenuAction::Exit:
+				HandleExitGameRequest();
+				handled = true;
+				break;
+			case Godot3DMenuAction::CloseModals:
+				CloseNonVitalWindows();
+				handled = true;
+				break;
+		}
+		if (handled) {
+			GodotVideoMarkWholeScreenDirty();
+		}
+	});
+	return handled;
+}
+
+static std::string StripOpenTTDControlCodes(const std::string &src)
+{
+	std::string out;
+	out.reserve(src.size());
+	for (char32_t c : Utf8View(src)) {
+		if (c == SCC_LESS_THAN) {
+			out.push_back('<');
+		} else if (c == SCC_GREATER_THAN) {
+			out.push_back('>');
+		} else if (c >= 0xE000 && c <= 0xF8FF) {
+			continue;
+		} else if (c == '\r' || c == '\n' || c == '\t') {
+			out.push_back(' ');
+		} else if (c < 0x80) {
+			out.push_back(static_cast<char>(c));
+		} else if (c < 0x800) {
+			out.push_back(static_cast<char>(0xC0 | (c >> 6)));
+			out.push_back(static_cast<char>(0x80 | (c & 0x3F)));
+		} else if (c < 0x10000) {
+			out.push_back(static_cast<char>(0xE0 | (c >> 12)));
+			out.push_back(static_cast<char>(0x80 | ((c >> 6) & 0x3F)));
+			out.push_back(static_cast<char>(0x80 | (c & 0x3F)));
+		} else if (c <= 0x10FFFF) {
+			out.push_back(static_cast<char>(0xF0 | (c >> 18)));
+			out.push_back(static_cast<char>(0x80 | ((c >> 12) & 0x3F)));
+			out.push_back(static_cast<char>(0x80 | ((c >> 6) & 0x3F)));
+			out.push_back(static_cast<char>(0x80 | (c & 0x3F)));
+		}
+	}
+	return out;
+}
+
+void Godot3DGetToolbarState(Godot3DToolbarState &out)
+{
+	out = Godot3DToolbarState{};
+	GodotVideoWithStateLock([&]() {
+		if (_game_mode != GameMode::Normal && _game_mode != GameMode::Editor) {
+			return;
+		}
+		out.active = true;
+		out.is_editor = (_game_mode == GameMode::Editor);
+		out.is_paused = _pause_mode.Any();
+		out.is_fast_forward = (_game_speed != 100);
+		out.pause_disabled = (_networking && !_network_server);
+		out.ff_disabled = _networking;
+		out.build_disabled = (_local_company == COMPANY_SPECTATOR);
+		out.companies_empty = (Company::GetNumItems() == 0);
+		out.goals_empty = (Goal::GetNumItems() == 0);
+		out.story_empty = (StoryPage::GetNumItems() == 0);
+		out.has_trams = (GetRoadTypes(false) & GetMaskForRoadTramType(RoadTramType::Tram)).Any();
+
+		if (out.is_editor) {
+			out.date_text = StripOpenTTDControlCodes(GetString(STR_JUST_DATE_LONG, TimerGameCalendar::ConvertYMDToDate(_settings_game.game_creation.starting_year, 0, 1)));
+		} else {
+			out.date_text = StripOpenTTDControlCodes(GetString(STR_JUST_DATE_LONG, TimerGameCalendar::date));
+			if (_local_company == COMPANY_SPECTATOR) {
+				out.money_text = StripOpenTTDControlCodes(GetString(STR_STATUSBAR_SPECTATOR));
+			} else if (_settings_game.difficulty.infinite_money) {
+				out.money_text = StripOpenTTDControlCodes(GetString(STR_STATUSBAR_INFINITE_MONEY));
+			} else if (const Company *c = Company::GetIfValid(_local_company); c != nullptr) {
+				out.money_text = StripOpenTTDControlCodes(GetString(STR_JUST_CURRENCY_LONG, c->money));
+			}
+
+			if (_do_autosave) {
+				out.status_text = StripOpenTTDControlCodes(GetString(STR_STATUSBAR_AUTOSAVE));
+			} else if (_pause_mode.Any()) {
+				StringID msg = _pause_mode.Test(PauseMode::LinkGraph) ? STR_STATUSBAR_PAUSED_LINK_GRAPH : STR_STATUSBAR_PAUSED;
+				out.status_text = StripOpenTTDControlCodes(GetString(msg));
+			} else if (IsNewsTickerShown() && GetStatusbarNews() != nullptr && !GetStatusbarNews()->headline.empty()) {
+				out.status_text = StripOpenTTDControlCodes(GetStatusbarNews()->GetStatusText());
+				out.has_unread_news = true;
+			} else if (Company::IsValidID(_local_company)) {
+				out.status_text = StripOpenTTDControlCodes(GetString(STR_STATUSBAR_COMPANY_NAME, _local_company));
+			}
+		}
+
+		WidgetID dd_btn = INVALID_WIDGET;
+		int dd_sel = 0;
+		if (GetToolbarDropdownSnapshot(dd_btn, dd_sel, out.dropdown_items)) {
+			out.dropdown_open = true;
+			out.dropdown_widget = dd_btn;
+			out.dropdown_selected = dd_sel;
+			for (Godot3DDropdownItem &di : out.dropdown_items) {
+				di.text = StripOpenTTDControlCodes(di.text);
+			}
+		}
+	});
+}
+
+bool Godot3DTriggerToolbarButton(int32_t widget_id)
+{
+	bool handled = false;
+	GodotVideoWithStateLock([&]() {
+		if (_game_mode == GameMode::Menu) return;
+		Window *tb = FindWindowById(WindowClass::MainToolbar, 0);
+		if (tb == nullptr) return;
+
+		WidgetID cur_dd_btn = INVALID_WIDGET;
+		int cur_dd_sel = 0;
+		std::vector<Godot3DDropdownItem> dummy;
+		if (GetToolbarDropdownSnapshot(cur_dd_btn, cur_dd_sel, dummy) && cur_dd_btn == widget_id) {
+			CloseToolbarDropdown();
+			GodotVideoMarkWholeScreenDirty();
+			handled = true;
+			return;
+		}
+		CloseToolbarDropdown();
+
+		if (_game_mode == GameMode::Normal) {
+			tb->SetWidgetsDisabledState(_local_company == COMPANY_SPECTATOR, WID_TN_RAILS, WID_TN_ROADS, WID_TN_TRAMS, WID_TN_WATER, WID_TN_AIR, WID_TN_LANDSCAPE);
+			tb->SetWidgetsDisabledState(Company::GetNumItems() == 0, WID_TN_STATIONS, WID_TN_FINANCES, WID_TN_TRAINS, WID_TN_ROADVEHS, WID_TN_SHIPS, WID_TN_AIRCRAFT);
+			tb->SetWidgetDisabledState(WID_TN_GOAL, Goal::GetNumItems() == 0);
+			tb->SetWidgetDisabledState(WID_TN_STORY, StoryPage::GetNumItems() == 0);
+		}
+		tb->OnClick({}, widget_id, 1);
+		GodotVideoMarkWholeScreenDirty();
+		handled = true;
+	});
+	return handled;
+}
+
+bool Godot3DSelectToolbarDropdown(int32_t result)
+{
+	bool handled = false;
+	GodotVideoWithStateLock([&]() {
+		handled = SelectToolbarDropdownResult(result);
+		if (handled) GodotVideoMarkWholeScreenDirty();
+	});
+	return handled;
+}
+
+void Godot3DCloseToolbarDropdown()
+{
+	GodotVideoWithStateLock([&]() {
+		CloseToolbarDropdown();
+		GodotVideoMarkWholeScreenDirty();
+	});
+}
+
+bool Godot3DTriggerStatusAction(int32_t action)
+{
+	bool handled = false;
+	GodotVideoWithStateLock([&]() {
+		if (_game_mode != GameMode::Normal) return;
+		if (action == 0) {
+			ShowLastNewsMessage();
+			handled = true;
+		} else if (action == 1) {
+			if (_local_company != COMPANY_SPECTATOR) {
+				ShowCompanyFinances(_local_company);
+				handled = true;
+			}
+		}
+		if (handled) GodotVideoMarkWholeScreenDirty();
+	});
+	return handled;
+}
+
+extern void GetSaveLoadSnapshot(Godot3DSaveLoadState &out);
+extern bool GodotSaveLoadClickItemInternal(int32_t index, bool activate);
+extern bool GodotSaveLoadGoHomeInternal();
+extern bool GodotSaveLoadSetSortInternal(int32_t mode);
+extern bool GodotSaveLoadSetFilterInternal(const std::string &filter);
+extern bool GodotSaveLoadLoadSelectedInternal();
+extern int32_t GodotSaveLoadSaveInternal(const std::string &filename, bool force_overwrite);
+extern bool GodotSaveLoadDeleteSelectedInternal();
+extern bool GodotSaveLoadDownloadContentInternal();
+extern void GodotSaveLoadCloseInternal();
+
+extern void GetFinancesSnapshot(Godot3DFinancesState &out);
+extern bool GodotFinancesBorrowInternal(bool max_amount);
+extern bool GodotFinancesRepayInternal(bool max_amount);
+extern bool GodotFinancesShowInfrastructureInternal();
+extern void GodotFinancesCloseInternal();
+
+extern void GetWorldMapSnapshot(Godot3DWorldMapState &out);
+extern bool RenderWorldMapRGBAInternal(int32_t mode, int32_t width, int32_t height, std::vector<uint8_t> &rgba);
+extern void GodotWorldMapSetModeInternal(int32_t mode);
+extern void GodotWorldMapToggleTownsInternal();
+extern void GodotWorldMapCloseInternal();
+
+void Godot3DGetSaveLoadState(Godot3DSaveLoadState &out)
+{
+	out = Godot3DSaveLoadState{};
+	GodotVideoWithStateLock([&]() {
+		GetSaveLoadSnapshot(out);
+		if (!out.open) return;
+		out.caption = StripOpenTTDControlCodes(out.caption);
+		out.free_space_text = StripOpenTTDControlCodes(out.free_space_text);
+		out.error_text = StripOpenTTDControlCodes(out.error_text);
+		out.map_size_text = StripOpenTTDControlCodes(out.map_size_text);
+		out.climate_text = StripOpenTTDControlCodes(out.climate_text);
+		out.start_date_text = StripOpenTTDControlCodes(out.start_date_text);
+		out.current_date_text = StripOpenTTDControlCodes(out.current_date_text);
+		out.grf_status_text = StripOpenTTDControlCodes(out.grf_status_text);
+		for (std::string &c : out.companies) c = StripOpenTTDControlCodes(c);
+		for (Godot3DSaveLoadItem &it : out.items) it.title = StripOpenTTDControlCodes(it.title);
+	});
+}
+
+bool Godot3DSaveLoadClickItem(int32_t index, bool activate)
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		ok = GodotSaveLoadClickItemInternal(index, activate);
+		if (ok) GodotVideoMarkWholeScreenDirty();
+	});
+	return ok;
+}
+
+bool Godot3DSaveLoadGoHome()
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		ok = GodotSaveLoadGoHomeInternal();
+		if (ok) GodotVideoMarkWholeScreenDirty();
+	});
+	return ok;
+}
+
+bool Godot3DSaveLoadSetSort(int32_t mode)
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		ok = GodotSaveLoadSetSortInternal(mode);
+	});
+	return ok;
+}
+
+bool Godot3DSaveLoadSetFilter(const std::string &filter)
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		ok = GodotSaveLoadSetFilterInternal(filter);
+	});
+	return ok;
+}
+
+bool Godot3DSaveLoadLoadSelected()
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		ok = GodotSaveLoadLoadSelectedInternal();
+		if (ok) GodotVideoMarkWholeScreenDirty();
+	});
+	return ok;
+}
+
+int32_t Godot3DSaveLoadSave(const std::string &filename, bool force_overwrite)
+{
+	int32_t res = 0;
+	GodotVideoWithStateLock([&]() {
+		res = GodotSaveLoadSaveInternal(filename, force_overwrite);
+		if (res == 1) GodotVideoMarkWholeScreenDirty();
+	});
+	return res;
+}
+
+bool Godot3DSaveLoadDeleteSelected()
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		ok = GodotSaveLoadDeleteSelectedInternal();
+		if (ok) GodotVideoMarkWholeScreenDirty();
+	});
+	return ok;
+}
+
+bool Godot3DSaveLoadDownloadContent()
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		ok = GodotSaveLoadDownloadContentInternal();
+		if (ok) GodotVideoMarkWholeScreenDirty();
+	});
+	return ok;
+}
+
+void Godot3DSaveLoadClose()
+{
+	GodotVideoWithStateLock([&]() {
+		GodotSaveLoadCloseInternal();
+		GodotVideoMarkWholeScreenDirty();
+	});
+}
+
+void Godot3DGetFinancesState(Godot3DFinancesState &out)
+{
+	out = Godot3DFinancesState{};
+	GodotVideoWithStateLock([&]() {
+		GetFinancesSnapshot(out);
+		if (!out.open) return;
+		out.company_name = StripOpenTTDControlCodes(out.company_name);
+		out.period_caption = StripOpenTTDControlCodes(out.period_caption);
+		for (std::string &yh : out.year_headers) yh = StripOpenTTDControlCodes(yh);
+		for (Godot3DFinancesRow &r : out.rows) {
+			r.label = StripOpenTTDControlCodes(r.label);
+			for (int i = 0; i < 3; ++i) r.formatted[i] = StripOpenTTDControlCodes(r.formatted[i]);
+		}
+		out.own_funds_text = StripOpenTTDControlCodes(out.own_funds_text);
+		out.current_loan_text = StripOpenTTDControlCodes(out.current_loan_text);
+		out.bank_balance_text = StripOpenTTDControlCodes(out.bank_balance_text);
+		out.max_loan_text = StripOpenTTDControlCodes(out.max_loan_text);
+		out.interest_rate_text = StripOpenTTDControlCodes(out.interest_rate_text);
+		out.borrow_btn_text = StripOpenTTDControlCodes(out.borrow_btn_text);
+		out.repay_btn_text = StripOpenTTDControlCodes(out.repay_btn_text);
+	});
+}
+
+bool Godot3DFinancesBorrow(bool max_amount)
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		ok = GodotFinancesBorrowInternal(max_amount);
+		if (ok) GodotVideoMarkWholeScreenDirty();
+	});
+	return ok;
+}
+
+bool Godot3DFinancesRepay(bool max_amount)
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		ok = GodotFinancesRepayInternal(max_amount);
+		if (ok) GodotVideoMarkWholeScreenDirty();
+	});
+	return ok;
+}
+
+bool Godot3DFinancesShowInfrastructure()
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		ok = GodotFinancesShowInfrastructureInternal();
+		if (ok) GodotVideoMarkWholeScreenDirty();
+	});
+	return ok;
+}
+
+void Godot3DFinancesClose()
+{
+	GodotVideoWithStateLock([&]() {
+		GodotFinancesCloseInternal();
+		GodotVideoMarkWholeScreenDirty();
+	});
+}
+
+void Godot3DGetWorldMapState(Godot3DWorldMapState &out)
+{
+	out = Godot3DWorldMapState{};
+	GodotVideoWithStateLock([&]() {
+		GetWorldMapSnapshot(out);
+		if (!out.open) return;
+		for (Godot3DWorldMapLegendItem &li : out.legend) {
+			li.label = StripOpenTTDControlCodes(li.label);
+		}
+		for (Godot3DWorldMapTown &t : out.towns) {
+			t.name = StripOpenTTDControlCodes(t.name);
+		}
+	});
+}
+
+bool Godot3DRenderWorldMapRGBA(int32_t mode, int32_t width, int32_t height, std::vector<uint8_t> &rgba)
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		ok = RenderWorldMapRGBAInternal(mode, width, height, rgba);
+	});
+	return ok;
+}
+
+void Godot3DWorldMapSetMode(int32_t mode)
+{
+	GodotVideoWithStateLock([&]() {
+		GodotWorldMapSetModeInternal(mode);
+	});
+}
+
+void Godot3DWorldMapToggleTowns()
+{
+	GodotVideoWithStateLock([&]() {
+		GodotWorldMapToggleTownsInternal();
+	});
+}
+
+void Godot3DWorldMapClose()
+{
+	GodotVideoWithStateLock([&]() {
+		GodotWorldMapCloseInternal();
+		GodotVideoMarkWholeScreenDirty();
+	});
+}
+
 void Godot3DNotifyCameraJump()
 {
 	_godot_3d_camera_jump_pending.store(true);
@@ -623,6 +1159,7 @@ bool Godot3DGetWorldMeta(Godot3DWorldMeta &out, bool consume_jump)
 		out.size_x = Map::SizeX();
 		out.size_y = Map::SizeY();
 		out.map_generation = _godot_3d_map_generation.load();
+		out.in_title_menu = (_game_mode == GameMode::Menu);
 		out.climate = static_cast<Godot3DClimate>(std::clamp<int>(static_cast<int>(_settings_game.game_creation.landscape), 0, 3));
 		out.snow_line_height = (out.climate == Godot3DClimate::Arctic) ? GetSnowLine() : 255;
 		out.tick_counter = static_cast<uint32_t>(TimerGameTick::counter);
@@ -859,7 +1396,7 @@ void Godot3DCollectLabels(std::vector<Godot3DLabelData> &out, int max_labels)
 	out.clear();
 	if (max_labels <= 0) return;
 	GodotVideoWithStateLock([&]() {
-		if (Map::Size() == 0) return;
+		if (Map::Size() == 0 || _game_mode == GameMode::Menu) return;
 		for (const Town *t : Town::Iterate()) {
 			if (static_cast<int>(out.size()) >= max_labels) break;
 			if (!IsValidTile(t->xy)) continue;
@@ -936,6 +1473,7 @@ bool Godot3DIsPointOverUI(int screen_x, int screen_y)
 void Godot3DSyncViewportFocus(float gx, float gz, float distance)
 {
 	GodotVideoWithStateLock([&]() {
+		if (_game_mode == GameMode::Menu) return;
 		Window *mw = GetMainWindow();
 		if (mw == nullptr || mw->viewport == nullptr || Map::Size() == 0) return;
 		int wx = std::clamp(static_cast<int>(std::lround(gx * static_cast<float>(TILE_SIZE))), 0, static_cast<int>(Map::SizeX() * TILE_SIZE - 1));

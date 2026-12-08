@@ -2052,12 +2052,43 @@ void OpenTTDWorld3D::sync_from_openttd(double delta)
 		Vector3 j(new_meta.jump_target_gx, new_meta.jump_target_gy, new_meta.jump_target_gz);
 		this->cam_target = j;
 		this->cam_target_goal = j;
+		this->title_user_took_control = false;
+		this->last_intro_target = j;
+		this->has_last_intro_target = new_meta.in_title_menu;
 	} else if (new_meta.camera_jump_pending) {
 		this->cam_target_goal = Vector3(new_meta.jump_target_gx, new_meta.jump_target_gy, new_meta.jump_target_gz);
+		this->title_user_took_control = false;
+	} else if (new_meta.in_title_menu) {
+		Vector3 title_pt(new_meta.jump_target_gx, new_meta.jump_target_gy, new_meta.jump_target_gz);
+		if (!this->has_last_intro_target || Vector2(title_pt.x - this->last_intro_target.x, title_pt.z - this->last_intro_target.z).length_squared() > 1.0f) {
+			if (!this->title_user_took_control) {
+				this->cam_target_goal = title_pt;
+			}
+			this->last_intro_target = title_pt;
+			this->has_last_intro_target = true;
+		}
 	}
 	if (new_meta.zoom_steps_pending != 0) {
 		this->zoom_camera(std::pow(1.28f, static_cast<float>(new_meta.zoom_steps_pending)));
 	}
+
+	if (new_meta.in_title_menu) {
+		if (!this->was_in_title_menu) {
+			this->cam_pitch_goal_deg = 31.0f;
+			this->cam_distance_goal = 28.0f;
+			this->title_user_took_control = false;
+		}
+		if (!this->title_user_took_control) {
+			this->cam_yaw_goal_deg = std::fmod(this->cam_yaw_goal_deg + static_cast<float>(delta) * 3.0f, 360.0f);
+		}
+	} else if (this->was_in_title_menu) {
+		this->title_user_took_control = false;
+		this->has_last_intro_target = false;
+		this->cam_yaw_goal_deg = 45.0f;
+		this->cam_pitch_goal_deg = 38.0f;
+		this->cam_distance_goal = 32.0f;
+	}
+	this->was_in_title_menu = new_meta.in_title_menu;
 
 	// Follow vehicle smoothly if OpenTTD viewport is following one
 	if (new_meta.follow_vehicle_id >= 0) {
@@ -3253,6 +3284,7 @@ Dictionary OpenTTDWorld3D::raycast_screen(const Vector2 &screen_pos)
 
 void OpenTTDWorld3D::orbit_camera(float delta_yaw_deg, float delta_pitch_deg)
 {
+	if (this->meta.in_title_menu) this->title_user_took_control = true;
 	this->cam_yaw_goal_deg = std::fmod(this->cam_yaw_goal_deg + delta_yaw_deg + 720.0f, 360.0f);
 	this->cam_pitch_goal_deg = std::clamp(this->cam_pitch_goal_deg + delta_pitch_deg, 12.0f, 85.0f);
 }
@@ -3264,6 +3296,7 @@ void OpenTTDWorld3D::rotate_camera_step(float step_deg)
 
 void OpenTTDWorld3D::pan_camera_relative(float right_tiles, float forward_tiles)
 {
+	if (this->meta.in_title_menu) this->title_user_took_control = true;
 	float yaw = this->cam_yaw_goal_deg * kDegToRad;
 	// Camera sits at (+sin(yaw), +cos(yaw)), so forward direction along XZ is (-sin(yaw), -cos(yaw)), right is (cos(yaw), -sin(yaw))
 	Vector3 fwd(-std::sin(yaw), 0.0f, -std::cos(yaw));
@@ -3283,11 +3316,13 @@ void OpenTTDWorld3D::pan_camera_screen(float delta_x_px, float delta_y_px)
 
 void OpenTTDWorld3D::zoom_camera(float factor)
 {
+	if (this->meta.in_title_menu) this->title_user_took_control = true;
 	this->cam_distance_goal = std::clamp(this->cam_distance_goal * factor, 6.0f, 140.0f);
 }
 
 void OpenTTDWorld3D::set_camera_preset(const String &preset)
 {
+	if (this->meta.in_title_menu) this->title_user_took_control = true;
 	if (preset == "low") {
 		this->cam_pitch_goal_deg = 20.0f;
 		this->cam_distance_goal = 20.0f;
@@ -3303,6 +3338,7 @@ void OpenTTDWorld3D::set_camera_preset(const String &preset)
 
 void OpenTTDWorld3D::set_camera_angles(float yaw_deg, float pitch_deg, float distance)
 {
+	if (this->meta.in_title_menu) this->title_user_took_control = true;
 	this->cam_yaw_goal_deg = std::fmod(yaw_deg + 720.0f, 360.0f);
 	this->cam_pitch_goal_deg = std::clamp(pitch_deg, 12.0f, 85.0f);
 	this->cam_distance_goal = std::clamp(distance, 6.0f, 140.0f);
@@ -3327,6 +3363,8 @@ Dictionary OpenTTDWorld3D::get_camera_angles() const
 	d["pitch_goal"] = this->cam_pitch_goal_deg;
 	d["distance_goal"] = this->cam_distance_goal;
 	d["target"] = this->cam_target;
+	d["target_gx"] = this->cam_target.x;
+	d["target_gz"] = this->cam_target.z;
 	return d;
 }
 

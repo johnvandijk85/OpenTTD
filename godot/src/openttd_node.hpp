@@ -10,6 +10,7 @@
 #include <godot_cpp/classes/input_event.hpp>
 #include <godot_cpp/classes/shader_material.hpp>
 #include <godot_cpp/classes/texture_rect.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/packed_vector2_array.hpp>
@@ -67,10 +68,44 @@ public:
 
 	void set_world_3d_node(godot::Node *node);
 	void set_hud_control(godot::Control *hud);
+	void add_ui_overlay_control(godot::Control *ctrl);
 	bool open_first_vehicle_window();
 	bool start_new_game(int climate, int seed = 12345);
+	godot::Dictionary get_menu_state() const;
+	bool trigger_main_menu_action(const godot::String &action);
+	void set_modern_menu_enabled(bool enabled);
+	bool is_modern_menu_enabled() const;
+	godot::Dictionary get_toolbar_state() const;
+	bool trigger_toolbar_button(int widget_id);
+	bool select_toolbar_dropdown(int result);
+	void close_toolbar_dropdown();
+	bool trigger_status_action(int action);
+
+	godot::Dictionary get_saveload_state() const;
+	bool saveload_click_item(int index, bool activate);
+	bool saveload_go_home();
+	bool saveload_set_sort(int mode);
+	bool saveload_set_filter(const godot::String &filter);
+	bool saveload_load_selected();
+	int saveload_save(const godot::String &filename, bool force_overwrite);
+	bool saveload_delete_selected();
+	bool saveload_download_content();
+	void saveload_close();
+
+	godot::Dictionary get_finances_state() const;
+	bool finances_borrow(bool max_amount = false);
+	bool finances_repay(bool max_amount = false);
+	bool finances_show_infrastructure();
+	void finances_close();
+
+	godot::Dictionary get_worldmap_state() const;
+	godot::Ref<godot::Image> get_worldmap_image(int mode, int width, int height) const;
+	void worldmap_set_mode(int mode);
+	void worldmap_toggle_towns();
+	void worldmap_close();
 
 private:
+	bool is_godot_text_input_focused() const;
 	void sync_subviewport_uniforms();
 	void setup_display_and_audio();
 	void setup_callbacks();
@@ -127,8 +162,14 @@ private:
 	bool edit_box_focused = false;
 
 	bool render_3d_mode = true;
+	bool modern_menu_active = false;
+	bool toolbar_dropdown_open = false;
 	OpenTTDWorld3D *world_3d = nullptr;
 	godot::Control *hud_control = nullptr;
+	std::vector<godot::Control *> ui_overlay_controls;
+
+	bool lmb_pan_dragging = false;
+	godot::Vector2 lmb_last_pos;
 
 	bool rmb_down = false;
 	bool rmb_dragging = false;

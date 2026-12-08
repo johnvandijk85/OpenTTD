@@ -60,4 +60,12 @@ inline std::unique_ptr<DropDownListItem> MakeDropDownListCheckedItem(bool checke
 	return MakeDropDownListCheckedItem(checked, str, to_underlying(value), masked, shaded, indent);
 }
 
+#ifdef WITH_GODOT
+#include "godot_3d_bridge.h"
+
+bool GetToolbarDropdownSnapshot(WidgetID &out_button, int &out_selected, std::vector<Godot3DDropdownItem> &out_items);
+bool SelectToolbarDropdownResult(int result);
+void CloseToolbarDropdown();
+#endif
+
 #endif /* DROPDOWN_FUNC_H */

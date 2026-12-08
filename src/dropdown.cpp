@@ -26,6 +26,10 @@
 #include "table/strings.h"
 
 #include "dropdown_common_type.h"
+#ifdef WITH_GODOT
+#include "godot_3d_bridge.h"
+#include "modern_ui_skin.h"
+#endif
 
 #include "safeguards.h"
 
@@ -182,7 +186,15 @@ struct DropdownWindow : Window {
 
 		this->FinishInitNested(0);
 
-		if (this->options.Test(DropDownOption::Filterable)) {
+#ifdef WITH_GODOT
+		bool suppress_for_godot_bar = (this->parent != nullptr && this->parent->window_class == WindowClass::MainToolbar && Godot3DIsModernMenuEnabled());
+		if (suppress_for_godot_bar) {
+			this->drag_mode = false;
+		}
+#else
+		constexpr bool suppress_for_godot_bar = false;
+#endif
+		if (!suppress_for_godot_bar && this->options.Test(DropDownOption::Filterable)) {
 			this->SetFocusedWidget(WID_DM_FILTER);
 			if (this->persistent_filter_text != nullptr && !this->persistent_filter_text->empty()) {
 				this->editbox.text.Assign(*this->persistent_filter_text);
@@ -418,7 +430,16 @@ struct DropdownWindow : Window {
 				Rect full = ir.Translate(0, y).WithHeight(item_height);
 
 				bool selected = (this->selected_result == item->result) && item->Selectable() && this->selected_click_result < 0;
-				if (selected) GfxFillRect(full, PC_BLACK);
+				if (selected) {
+#ifdef WITH_GODOT
+					if (ModernUISkinActive()) {
+						ModernDrawListHighlight(full);
+					} else
+#endif
+					{
+						GfxFillRect(full, PC_BLACK);
+					}
+				}
 
 				item->Draw(full, full.Shrink(WidgetDimensions::scaled.dropdowntext, RectPadding::zero), selected, selected ? this->selected_click_result : -1, colour);
 			}
@@ -449,6 +470,11 @@ struct DropdownWindow : Window {
 
 	void OnMouseLoop() override
 	{
+#ifdef WITH_GODOT
+		if (this->parent != nullptr && this->parent->window_class == WindowClass::MainToolbar && Godot3DIsModernMenuEnabled()) {
+			return;
+		}
+#endif
 		if (this->click_delay != 0 && --this->click_delay == 0) {
 			/* Close the dropdown, so it doesn't affect new window placement.
 			 * Also mark it dirty in case the callback deals with the screen. (e.g. screenshots). */
@@ -644,3 +670,62 @@ void ShowDropDownMenu(Window *w, std::span<const StringID> strings, int selected
 
 	if (!list.empty()) ShowDropDownList(w, std::move(list), selected, button, width, options, persistent_filter_text);
 }
+
+#ifdef WITH_GODOT
+static DropdownWindow *FindToolbarDropdownWindow()
+{
+	Window *tb = FindWindowById(WindowClass::MainToolbar, 0);
+	if (tb == nullptr) return nullptr;
+	return dynamic_cast<DropdownWindow *>(tb->FindChildWindow(WindowClass::DropdownMenu));
+}
+
+bool GetToolbarDropdownSnapshot(WidgetID &out_button, int &out_selected, std::vector<Godot3DDropdownItem> &out_items)
+{
+	out_items.clear();
+	const DropdownWindow *ddw = FindToolbarDropdownWindow();
+	if (ddw == nullptr) return false;
+
+	out_button = ddw->parent_button;
+	out_selected = ddw->selected_result;
+	out_items.reserve(ddw->list.size());
+	for (const auto &item : ddw->list) {
+		if (item == nullptr) continue;
+		Godot3DDropdownItem di;
+		di.text = item->GetPlainText();
+		di.result = item->result;
+		di.is_divider = item->IsDivider();
+		di.check_state = static_cast<int8_t>(item->GetCheckState());
+		di.indent = static_cast<uint8_t>(std::min<uint>(item->GetIndent(), 255));
+		di.disabled = item->masked || !item->Selectable();
+		di.shaded = item->shaded;
+		out_items.push_back(std::move(di));
+	}
+	return true;
+}
+
+bool SelectToolbarDropdownResult(int result)
+{
+	DropdownWindow *ddw = FindToolbarDropdownWindow();
+	if (ddw == nullptr || ddw->parent == nullptr) return false;
+
+	Window *parent = ddw->parent;
+	WidgetID button = ddw->parent_button;
+	bool persist = ddw->options.Test(DropDownOption::Persist);
+	if (!persist) {
+		ddw->Close();
+	} else {
+		ddw->selected_result = result;
+		ddw->SetDirty();
+	}
+	parent->OnDropdownSelect(button, result, -1);
+	return true;
+}
+
+void CloseToolbarDropdown()
+{
+	DropdownWindow *ddw = FindToolbarDropdownWindow();
+	if (ddw != nullptr) {
+		ddw->Close();
+	}
+}
+#endif

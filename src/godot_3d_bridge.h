@@ -65,6 +65,7 @@ struct Godot3DWorldMeta {
 	float jump_target_gz = 0.0f;
 	int32_t follow_vehicle_id = -1;
 	int32_t zoom_steps_pending = 0;
+	bool in_title_menu = false;
 };
 
 struct Godot3DTileData {
@@ -204,8 +205,186 @@ struct Godot3DTransportSample {
 	int32_t ty = 0;
 };
 
+enum class Godot3DMenuAction : uint8_t {
+	NewGame = 0,
+	QuickNewGame,
+	LoadGame,
+	PlayScenario,
+	PlayHeightmap,
+	Multiplayer,
+	GameOptions,
+	OnlineContent,
+	ScenarioEditor,
+	Highscore,
+	Help,
+	Exit,
+	CloseModals,
+};
+
+struct Godot3DMenuState {
+	bool in_title_menu = false;
+	bool has_modal_window = false;
+	bool modern_menu_enabled = true;
+	bool network_available = false;
+	std::string version;
+};
+
+struct Godot3DDropdownItem {
+	std::string text;
+	int32_t result = 0;
+	bool is_divider = false;
+	int8_t check_state = -1; ///< -1=none, 0=unchecked, 1=checked
+	uint8_t indent = 0;
+	bool disabled = false;
+	bool shaded = false;
+};
+
+struct Godot3DToolbarState {
+	bool active = false;
+	bool is_editor = false;
+	bool is_paused = false;
+	bool is_fast_forward = false;
+	bool pause_disabled = false;
+	bool ff_disabled = false;
+	bool build_disabled = false;
+	bool companies_empty = false;
+	bool goals_empty = true;
+	bool story_empty = true;
+	bool has_trams = false;
+	std::string date_text;
+	std::string money_text;
+	std::string status_text;
+	bool has_unread_news = false;
+	bool dropdown_open = false;
+	int32_t dropdown_widget = -1;
+	int32_t dropdown_selected = 0;
+	std::vector<Godot3DDropdownItem> dropdown_items;
+};
+
+struct Godot3DSaveLoadItem {
+	std::string title;
+	std::string name;
+	uint8_t kind = 0; ///< 0=parent, 1=dir, 2=drive, 3=file
+	uint64_t mtime = 0;
+	bool is_selected = false;
+};
+
+struct Godot3DSaveLoadState {
+	bool open = false;
+	bool is_save = false;
+	int32_t file_type = 0; ///< 0=savegame, 1=scenario, 2=heightmap, 3=towndata
+	std::string caption;
+	std::string current_path;
+	std::string free_space_text;
+	std::string filename;
+	std::string filter_text;
+	int32_t sort_mode = 0; ///< 0=name, 1=date
+	bool sort_ascending = true;
+	int32_t selected_index = -1;
+	bool can_load = false;
+	bool can_delete = false;
+	bool can_download_content = false;
+	bool has_details = false;
+	bool checkable = false;
+	bool has_error = false;
+	std::string error_text;
+	std::string map_size_text;
+	std::string climate_text;
+	std::string start_date_text;
+	std::string current_date_text;
+	std::string grf_status_text;
+	std::vector<std::string> companies;
+	std::vector<Godot3DSaveLoadItem> items;
+};
+
+struct Godot3DFinancesRow {
+	std::string label;
+	int64_t values[3] = {0, 0, 0}; ///< Accounting sign: >0 income/profit, <0 expense/loss
+	std::string formatted[3];
+	uint8_t row_kind = 0; ///< 0=item, 1=section_header, 2=section_subtotal, 3=grand_total
+};
+
+struct Godot3DFinancesState {
+	bool open = false;
+	int32_t company_id = -1;
+	bool is_local_company = false;
+	std::string company_name;
+	uint32_t company_colour_rgb = 0x38BDF8u;
+	std::string period_caption;
+	std::vector<std::string> year_headers;
+	std::vector<Godot3DFinancesRow> rows;
+	int64_t own_funds = 0;
+	std::string own_funds_text;
+	int64_t current_loan = 0;
+	std::string current_loan_text;
+	int64_t bank_balance = 0;
+	std::string bank_balance_text;
+	int64_t max_loan = 0;
+	std::string max_loan_text;
+	std::string interest_rate_text;
+	std::string borrow_btn_text;
+	std::string repay_btn_text;
+	bool can_borrow = false;
+	bool can_repay = false;
+};
+
+struct Godot3DWorldMapLegendItem {
+	std::string label;
+	uint32_t colour_rgb = 0xFFFFFFu;
+};
+
+struct Godot3DWorldMapTown {
+	std::string name;
+	float u = 0.0f;
+	float v = 0.0f;
+	uint32_t population = 0;
+};
+
+struct Godot3DWorldMapState {
+	bool open = false;
+	int32_t map_size_x = 0;
+	int32_t map_size_y = 0;
+	int32_t mode = 0; ///< 0=Contours, 1=Vehicles, 2=Industries, 3=Routes, 4=Vegetation, 5=Owners
+	bool show_towns = true;
+	std::vector<Godot3DWorldMapLegendItem> legend;
+	std::vector<Godot3DWorldMapTown> towns;
+};
+
 void Godot3DSetEnabled(bool enabled);
 bool Godot3DIsEnabled();
+
+void Godot3DSetModernMenuEnabled(bool enabled);
+bool Godot3DIsModernMenuEnabled();
+void Godot3DGetMenuState(Godot3DMenuState &out);
+bool Godot3DTriggerMainMenuAction(Godot3DMenuAction action);
+void Godot3DGetToolbarState(Godot3DToolbarState &out);
+bool Godot3DTriggerToolbarButton(int32_t widget_id);
+bool Godot3DSelectToolbarDropdown(int32_t result);
+void Godot3DCloseToolbarDropdown();
+bool Godot3DTriggerStatusAction(int32_t action);
+
+void Godot3DGetSaveLoadState(Godot3DSaveLoadState &out);
+bool Godot3DSaveLoadClickItem(int32_t index, bool activate);
+bool Godot3DSaveLoadGoHome();
+bool Godot3DSaveLoadSetSort(int32_t mode);
+bool Godot3DSaveLoadSetFilter(const std::string &filter);
+bool Godot3DSaveLoadLoadSelected();
+int32_t Godot3DSaveLoadSave(const std::string &filename, bool force_overwrite);
+bool Godot3DSaveLoadDeleteSelected();
+bool Godot3DSaveLoadDownloadContent();
+void Godot3DSaveLoadClose();
+
+void Godot3DGetFinancesState(Godot3DFinancesState &out);
+bool Godot3DFinancesBorrow(bool max_amount);
+bool Godot3DFinancesRepay(bool max_amount);
+bool Godot3DFinancesShowInfrastructure();
+void Godot3DFinancesClose();
+
+void Godot3DGetWorldMapState(Godot3DWorldMapState &out);
+bool Godot3DRenderWorldMapRGBA(int32_t mode, int32_t width, int32_t height, std::vector<uint8_t> &rgba);
+void Godot3DWorldMapSetMode(int32_t mode);
+void Godot3DWorldMapToggleTowns();
+void Godot3DWorldMapClose();
 
 bool Godot3DGetWorldMeta(Godot3DWorldMeta &out, bool consume_jump = true);
 uint64_t Godot3DGetChunkHash(int cx, int cy, int chunk_size);

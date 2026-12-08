@@ -41,6 +41,10 @@
 
 #include "table/strings.h"
 
+#ifdef WITH_GODOT
+#include "modern_ui_skin.h"
+#endif
+
 #include "safeguards.h"
 
 
@@ -651,6 +655,13 @@ struct TooltipsWindow : public Window
 	void DrawWidget(const Rect &r, WidgetID widget) const override
 	{
 		if (widget != WID_TT_BACKGROUND) return;
+#ifdef WITH_GODOT
+		if (ModernUISkinActive()) {
+			ModernDrawTooltipBg(r);
+			DrawStringMultiLine(r.Shrink(WidgetDimensions::scaled.framerect).Shrink(WidgetDimensions::scaled.fullbevel), this->text.GetDecodedString(), TextColour::White, {AlignmentH::Centre, AlignmentV::Middle});
+			return;
+		}
+#endif
 		GfxFillRect(r, PC_BLACK);
 		GfxFillRect(r.Shrink(WidgetDimensions::scaled.bevel), PC_LIGHT_YELLOW);
 
@@ -743,13 +754,24 @@ void QueryString::DrawEditBox(const Window *w, WidgetID wid) const
 	Rect r = wi->GetCurrentRect();
 	Rect cr = r.WithWidth(clearbtn_width, !rtl);
 	Rect fr = r.Indent(clearbtn_width, !rtl);
+	bool focussed = w->IsWidgetGloballyFocused(wid) || IsOSKOpenedFor(w, wid);
 
-	DrawFrameRect(cr, wi->colour, wi->IsLowered() ? FrameFlag::Lowered : FrameFlags{});
-	DrawSpriteIgnorePadding(rtl ? SPR_IMG_DELETE_RIGHT : SPR_IMG_DELETE_LEFT, PAL_NONE, cr, {AlignmentH::Centre, AlignmentV::Middle});
-	if (this->text.GetText().empty()) GfxFillRect(cr.Shrink(WidgetDimensions::scaled.bevel), GetColourGradient(wi->colour, Shade::Darker), FillRectMode::Checker);
+#ifdef WITH_GODOT
+	if (ModernUISkinActive()) {
+		ModernDrawButton(cr, wi->colour, wi->IsLowered());
+		ModernDrawCloseGlyph(cr);
+		if (this->text.GetText().empty()) ModernDrawDisabledOverlay(cr);
+		ModernDrawEditBoxBg(fr, focussed);
+	} else
+#endif
+	{
+		DrawFrameRect(cr, wi->colour, wi->IsLowered() ? FrameFlag::Lowered : FrameFlags{});
+		DrawSpriteIgnorePadding(rtl ? SPR_IMG_DELETE_RIGHT : SPR_IMG_DELETE_LEFT, PAL_NONE, cr, {AlignmentH::Centre, AlignmentV::Middle});
+		if (this->text.GetText().empty()) GfxFillRect(cr.Shrink(WidgetDimensions::scaled.bevel), GetColourGradient(wi->colour, Shade::Darker), FillRectMode::Checker);
 
-	DrawFrameRect(fr, wi->colour, {FrameFlag::Lowered, FrameFlag::Darkened});
-	GfxFillRect(fr.Shrink(WidgetDimensions::scaled.bevel), PC_BLACK);
+		DrawFrameRect(fr, wi->colour, {FrameFlag::Lowered, FrameFlag::Darkened});
+		GfxFillRect(fr.Shrink(WidgetDimensions::scaled.bevel), PC_BLACK);
+	}
 
 	fr = fr.Shrink(WidgetDimensions::scaled.framerect);
 	/* Limit the drawing of the string inside the widget boundaries */
@@ -769,8 +791,12 @@ void QueryString::DrawEditBox(const Window *w, WidgetID wid) const
 	/* If we have a marked area, draw a background highlight. */
 	if (tb->marklength != 0) GfxFillRect(fr.left + tb->markxoffs, fr.top, fr.left + tb->markxoffs + tb->marklength - 1, fr.bottom, PC_GREY);
 
-	DrawString(fr.left, fr.right, CentreBounds(fr.top, fr.bottom, GetCharacterHeight(FontSize::Normal)), tb->GetText(), TextColour::Yellow);
-	bool focussed = w->IsWidgetGloballyFocused(wid) || IsOSKOpenedFor(w, wid);
+#ifdef WITH_GODOT
+	TextColour edit_tc = ModernUISkinActive() ? TextColour::White : TextColour::Yellow;
+#else
+	TextColour edit_tc = TextColour::Yellow;
+#endif
+	DrawString(fr.left, fr.right, CentreBounds(fr.top, fr.bottom, GetCharacterHeight(FontSize::Normal)), tb->GetText(), edit_tc);
 	if (focussed && tb->caret) {
 		int caret_width = GetCaretWidth();
 		if (rtl) {

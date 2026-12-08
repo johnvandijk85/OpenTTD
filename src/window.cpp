@@ -904,6 +904,23 @@ static void DispatchMouseWheelEvent(Window *w, NWidgetCore *nwid, int wheel)
  */
 static bool MayBeShown(const Window *w)
 {
+#ifdef WITH_GODOT
+	if (Godot3DIsModernMenuEnabled()) {
+		if (w->window_class == WindowClass::SelectGame ||
+		    w->window_class == WindowClass::MainToolbar ||
+		    w->window_class == WindowClass::Statusbar ||
+		    w->window_class == WindowClass::SaveLoad ||
+		    w->window_class == WindowClass::Finances ||
+		    w->window_class == WindowClass::SmallMap) {
+			return false;
+		}
+		if (w->window_class == WindowClass::DropdownMenu &&
+		    w->parent != nullptr &&
+		    w->parent->window_class == WindowClass::MainToolbar) {
+			return false;
+		}
+	}
+#endif
 	/* If we're not modal, everything is okay. */
 	if (!HasModalProgress()) return true;
 
@@ -1678,7 +1695,10 @@ static Point GetAutoPlacePosition(int width, int height)
 
 	/* First attempt, try top-left of the screen */
 	const Window *main_toolbar = FindWindowByClass(WindowClass::MainToolbar);
-	const int toolbar_y =  main_toolbar != nullptr ? main_toolbar->height : 0;
+	int toolbar_y = main_toolbar != nullptr ? main_toolbar->height : 0;
+#ifdef WITH_GODOT
+	if (Godot3DIsModernMenuEnabled()) toolbar_y = std::max(toolbar_y, 84);
+#endif
 	if (IsGoodAutoPlace1(rtl ? _screen.width - width : 0, toolbar_y, width, height, toolbar_y, pt)) return pt;
 
 	/* Second attempt, try around all existing windows.
@@ -1742,7 +1762,11 @@ Point GetToolbarAlignedWindowPosition(int window_width)
 {
 	const Window *w = FindWindowById(WindowClass::MainToolbar, 0);
 	assert(w != nullptr);
-	Point pt = { _current_text_dir == TD_RTL ? w->left : (w->left + w->width) - window_width, w->top + w->height };
+	int top_y = w->top + w->height;
+#ifdef WITH_GODOT
+	if (Godot3DIsModernMenuEnabled()) top_y = std::max(top_y, 84);
+#endif
+	Point pt = { _current_text_dir == TD_RTL ? w->left : (w->left + w->width) - window_width, top_y };
 	return pt;
 }
 
@@ -2195,7 +2219,11 @@ void ResizeWindow(Window *w, int delta_x, int delta_y, bool clamp_to_screen, boo
 int GetMainViewTop()
 {
 	Window *w = FindWindowById(WindowClass::MainToolbar, 0);
-	return (w == nullptr) ? 0 : w->top + w->height;
+	int top_y = (w == nullptr) ? 0 : w->top + w->height;
+#ifdef WITH_GODOT
+	if (w != nullptr && Godot3DIsModernMenuEnabled()) top_y = std::max(top_y, 84);
+#endif
+	return top_y;
 }
 
 /**
@@ -2206,7 +2234,11 @@ int GetMainViewTop()
 int GetMainViewBottom()
 {
 	Window *w = FindWindowById(WindowClass::Statusbar, 0);
-	return (w == nullptr) ? _screen.height : w->top;
+	int bottom_y = (w == nullptr) ? _screen.height : w->top;
+#ifdef WITH_GODOT
+	if (w != nullptr && Godot3DIsModernMenuEnabled()) bottom_y = std::min(bottom_y, std::max(0, _screen.height - 84));
+#endif
+	return bottom_y;
 }
 
 static bool _dragging_window; ///< A window is being dragged or resized.

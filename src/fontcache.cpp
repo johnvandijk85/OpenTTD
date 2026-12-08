@@ -17,6 +17,9 @@
 #include "viewport_func.h"
 #include "window_func.h"
 #include "fileio_func.h"
+#ifdef WITH_GODOT
+#include "godot_3d_bridge.h"
+#endif
 
 #include "safeguards.h"
 
@@ -162,7 +165,21 @@ static bool IsDefaultFont(const FontCacheSubSetting &setting)
 uint GetFontCacheFontSize(FontSize fs)
 {
 	const FontCacheSubSetting &setting = *GetFontCacheSubSetting(fs);
-	return IsDefaultFont(setting) && setting.size == 0 ? FontCache::GetDefaultFontHeight(fs) : setting.size;
+	if (IsDefaultFont(setting) && setting.size == 0) {
+#ifdef WITH_GODOT
+		if (Godot3DIsModernMenuEnabled()) {
+			switch (fs) {
+				case FontSize::Normal: return 11;
+				case FontSize::Small: return 8;
+				case FontSize::Large: return 17;
+				case FontSize::Monospace: return 11;
+				default: break;
+			}
+		}
+#endif
+		return FontCache::GetDefaultFontHeight(fs);
+	}
+	return setting.size;
 }
 
 #if defined(WITH_FREETYPE) || defined(_WIN32) || defined(WITH_COCOA)
@@ -208,6 +225,11 @@ static std::string GetFontCacheFontName(FontSize fs)
 	const FontCacheSubSetting *settings = GetFontCacheSubSetting(fs);
 	if (!settings->font.empty()) return settings->font;
 	if (_fcsettings.prefer_sprite) return {};
+#if defined(WITH_GODOT) && defined(WITH_COCOA)
+	if (Godot3DIsModernMenuEnabled()) {
+		return (fs == FontSize::Monospace) ? "Menlo" : "Helvetica Neue";
+	}
+#endif
 	return GetDefaultTruetypeFontFile(fs);
 }
 
@@ -287,7 +309,16 @@ static std::string GetFontCacheFontName(FontSize fs)
 		std::string font_name = GetFontCacheFontName(fs);
 		if (font_name.empty()) continue;
 
-		FontCache::Register(FontProviderManager::LoadFont(fs, FontType::TrueType, true, font_name, settings->os_handle));
+		auto fc = FontProviderManager::LoadFont(fs, FontType::TrueType, true, font_name, settings->os_handle);
+#if defined(WITH_GODOT) && defined(WITH_COCOA)
+		if (fc == nullptr && settings->font.empty()) {
+			std::string fallback_file = GetDefaultTruetypeFontFile(fs);
+			if (!fallback_file.empty() && fallback_file != font_name) {
+				fc = FontProviderManager::LoadFont(fs, FontType::TrueType, true, fallback_file, settings->os_handle);
+			}
+		}
+#endif
+		FontCache::Register(std::move(fc));
 	}
 }
 

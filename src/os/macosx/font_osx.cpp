@@ -130,8 +130,8 @@ const Sprite *CoreTextFontCache::InternalGetGlyph(GlyphID key, bool use_aa)
 	uint bb_width = (uint)std::ceil(bounds.size.width) + 1; // Sometimes the glyph bounds are too tight and cut of the last pixel after rounding.
 	uint bb_height = (uint)std::ceil(bounds.size.height);
 
-	/* Add 1 scaled pixel for the shadow on the medium font. Our sprite must be at least 1x1 pixel. */
-	uint shadow = (this->fs == FontSize::Normal) ? ScaleGUITrad(1) : 0;
+	/* Add 1 scaled pixel for the shadow on the medium font when not anti-aliased. Our sprite must be at least 1x1 pixel. */
+	uint shadow = (this->fs == FontSize::Normal && !use_aa) ? ScaleGUITrad(1) : 0;
 	uint width = std::max(1U, bb_width + shadow);
 	uint height = std::max(1U, bb_height + shadow);
 
@@ -205,9 +205,12 @@ public:
 	{
 		if (fonttype != FontType::TrueType) return nullptr;
 
-		/* Might be a font file name, try load it. */
-		CFAutoRelease<CTFontDescriptorRef> font_ref(LoadFontFromFile(font_name));
-		if (!font_ref) ShowInfo("Unable to load file '{}' for {} font, using default OS font selection instead", font_name, FontSizeToName(fs));
+		/* Might be a font file name, try load it only when it looks like a path/font file. */
+		CFAutoRelease<CTFontDescriptorRef> font_ref(nullptr);
+		if (font_name.find('/') != std::string::npos || font_name.find('.') != std::string::npos || FileExists(font_name)) {
+			font_ref.reset(LoadFontFromFile(font_name));
+			if (!font_ref) ShowInfo("Unable to load file '{}' for {} font, using default OS font selection instead", font_name, FontSizeToName(fs));
+		}
 
 		if (!font_ref && search) {
 			CFAutoRelease<CFStringRef> name(CFStringCreateWithCString(kCFAllocatorDefault, font_name.c_str(), kCFStringEncodingUTF8));

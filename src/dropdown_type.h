@@ -43,6 +43,15 @@ public:
 	 */
 	virtual bool Selectable() const { return true; }
 
+	/** @return Plain display label for external UI bridges. */
+	virtual std::string GetPlainText() const { return {}; }
+	/** @return True when this entry renders a divider rather than a selectable option. */
+	virtual bool IsDivider() const { return false; }
+	/** @return Checkmark state (-1 = none, 0 = unchecked, 1 = checked). */
+	virtual int GetCheckState() const { return -1; }
+	/** @return Visual nesting indent depth. */
+	virtual uint GetIndent() const { return 0; }
+
 	/**
 	 * The height of this item.
 	 * @return The height.

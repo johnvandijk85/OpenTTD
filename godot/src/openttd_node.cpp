@@ -11,10 +11,12 @@
 #include <godot_cpp/classes/input_event_mouse_motion.hpp>
 #include <godot_cpp/classes/input_event_pan_gesture.hpp>
 #include <godot_cpp/classes/label.hpp>
+#include <godot_cpp/classes/line_edit.hpp>
 #include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/classes/shader.hpp>
+#include <godot_cpp/classes/text_edit.hpp>
 #include <godot_cpp/classes/viewport.hpp>
 #include <godot_cpp/classes/window.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -133,8 +135,42 @@ void OpenTTDGame::_bind_methods() {
 
 	ClassDB::bind_method(D_METHOD("set_world_3d_node", "node"), &OpenTTDGame::set_world_3d_node);
 	ClassDB::bind_method(D_METHOD("set_hud_control", "hud"), &OpenTTDGame::set_hud_control);
+	ClassDB::bind_method(D_METHOD("add_ui_overlay_control", "ctrl"), &OpenTTDGame::add_ui_overlay_control);
 	ClassDB::bind_method(D_METHOD("open_first_vehicle_window"), &OpenTTDGame::open_first_vehicle_window);
 	ClassDB::bind_method(D_METHOD("start_new_game", "climate", "seed"), &OpenTTDGame::start_new_game, DEFVAL(12345));
+	ClassDB::bind_method(D_METHOD("get_menu_state"), &OpenTTDGame::get_menu_state);
+	ClassDB::bind_method(D_METHOD("trigger_main_menu_action", "action"), &OpenTTDGame::trigger_main_menu_action);
+	ClassDB::bind_method(D_METHOD("set_modern_menu_enabled", "enabled"), &OpenTTDGame::set_modern_menu_enabled);
+	ClassDB::bind_method(D_METHOD("is_modern_menu_enabled"), &OpenTTDGame::is_modern_menu_enabled);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "modern_menu_enabled"), "set_modern_menu_enabled", "is_modern_menu_enabled");
+	ClassDB::bind_method(D_METHOD("get_toolbar_state"), &OpenTTDGame::get_toolbar_state);
+	ClassDB::bind_method(D_METHOD("trigger_toolbar_button", "widget_id"), &OpenTTDGame::trigger_toolbar_button);
+	ClassDB::bind_method(D_METHOD("select_toolbar_dropdown", "result"), &OpenTTDGame::select_toolbar_dropdown);
+	ClassDB::bind_method(D_METHOD("close_toolbar_dropdown"), &OpenTTDGame::close_toolbar_dropdown);
+	ClassDB::bind_method(D_METHOD("trigger_status_action", "action"), &OpenTTDGame::trigger_status_action);
+
+	ClassDB::bind_method(D_METHOD("get_saveload_state"), &OpenTTDGame::get_saveload_state);
+	ClassDB::bind_method(D_METHOD("saveload_click_item", "index", "activate"), &OpenTTDGame::saveload_click_item);
+	ClassDB::bind_method(D_METHOD("saveload_go_home"), &OpenTTDGame::saveload_go_home);
+	ClassDB::bind_method(D_METHOD("saveload_set_sort", "mode"), &OpenTTDGame::saveload_set_sort);
+	ClassDB::bind_method(D_METHOD("saveload_set_filter", "filter"), &OpenTTDGame::saveload_set_filter);
+	ClassDB::bind_method(D_METHOD("saveload_load_selected"), &OpenTTDGame::saveload_load_selected);
+	ClassDB::bind_method(D_METHOD("saveload_save", "filename", "force_overwrite"), &OpenTTDGame::saveload_save);
+	ClassDB::bind_method(D_METHOD("saveload_delete_selected"), &OpenTTDGame::saveload_delete_selected);
+	ClassDB::bind_method(D_METHOD("saveload_download_content"), &OpenTTDGame::saveload_download_content);
+	ClassDB::bind_method(D_METHOD("saveload_close"), &OpenTTDGame::saveload_close);
+
+	ClassDB::bind_method(D_METHOD("get_finances_state"), &OpenTTDGame::get_finances_state);
+	ClassDB::bind_method(D_METHOD("finances_borrow", "max_amount"), &OpenTTDGame::finances_borrow, DEFVAL(false));
+	ClassDB::bind_method(D_METHOD("finances_repay", "max_amount"), &OpenTTDGame::finances_repay, DEFVAL(false));
+	ClassDB::bind_method(D_METHOD("finances_show_infrastructure"), &OpenTTDGame::finances_show_infrastructure);
+	ClassDB::bind_method(D_METHOD("finances_close"), &OpenTTDGame::finances_close);
+
+	ClassDB::bind_method(D_METHOD("get_worldmap_state"), &OpenTTDGame::get_worldmap_state);
+	ClassDB::bind_method(D_METHOD("get_worldmap_image", "mode", "width", "height"), &OpenTTDGame::get_worldmap_image);
+	ClassDB::bind_method(D_METHOD("worldmap_set_mode", "mode"), &OpenTTDGame::worldmap_set_mode);
+	ClassDB::bind_method(D_METHOD("worldmap_toggle_towns"), &OpenTTDGame::worldmap_toggle_towns);
+	ClassDB::bind_method(D_METHOD("worldmap_close"), &OpenTTDGame::worldmap_close);
 
 	ClassDB::bind_method(D_METHOD("set_data_dir", "dir"), &OpenTTDGame::set_data_dir);
 	ClassDB::bind_method(D_METHOD("get_data_dir"), &OpenTTDGame::get_data_dir);
@@ -458,8 +494,42 @@ void OpenTTDGame::_process(double delta) {
 		return;
 	}
 
+	if (this->last_phase == OpenTTDHostPhase::Running) {
+		Godot3DMenuState ms;
+		Godot3DGetMenuState(ms);
+		bool now_menu = ms.in_title_menu && ms.modern_menu_enabled && !ms.has_modal_window;
+		if (now_menu != this->modern_menu_active) {
+			this->modern_menu_active = now_menu;
+			if (now_menu) {
+				GodotInputEvent leave_ev;
+				leave_ev.type = GodotInputEvent::Type::MouseEnterLeave;
+				leave_ev.inside = false;
+				GodotVideoPushInputEvent(std::move(leave_ev));
+				this->update_mouse_mode(true);
+			} else {
+				if (this->mouse_inside) {
+					GodotInputEvent enter_ev;
+					enter_ev.type = GodotInputEvent::Type::MouseEnterLeave;
+					enter_ev.inside = true;
+					GodotVideoPushInputEvent(std::move(enter_ev));
+				}
+				this->update_mouse_mode(false);
+			}
+		}
+		if (!now_menu && ms.modern_menu_enabled) {
+			Godot3DToolbarState tbs;
+			Godot3DGetToolbarState(tbs);
+			this->toolbar_dropdown_open = tbs.dropdown_open;
+		} else {
+			this->toolbar_dropdown_open = false;
+		}
+	} else {
+		this->modern_menu_active = false;
+		this->toolbar_dropdown_open = false;
+	}
+
 	if (this->render_3d_mode && this->world_3d != nullptr && this->last_phase == OpenTTDHostPhase::Running) {
-		if (!this->edit_box_focused && this->window_focused) {
+		if (!this->edit_box_focused && !this->is_godot_text_input_focused() && this->window_focused) {
 			Input *inp = Input::get_singleton();
 			if (inp != nullptr) {
 				float dt = static_cast<float>(delta);
@@ -473,6 +543,12 @@ void OpenTTDGame::_process(double delta) {
 				if (inp->is_key_pressed(KEY_RIGHT)) this->world_3d->pan_camera_relative( pan_speed, 0.0f);
 				if (inp->is_key_pressed(KEY_UP))    this->world_3d->pan_camera_relative(0.0f,  pan_speed);
 				if (inp->is_key_pressed(KEY_DOWN))  this->world_3d->pan_camera_relative(0.0f, -pan_speed);
+				if (this->modern_menu_active) {
+					if (inp->is_key_pressed(KEY_A)) this->world_3d->pan_camera_relative(-pan_speed, 0.0f);
+					if (inp->is_key_pressed(KEY_D)) this->world_3d->pan_camera_relative( pan_speed, 0.0f);
+					if (inp->is_key_pressed(KEY_W)) this->world_3d->pan_camera_relative(0.0f,  pan_speed);
+					if (inp->is_key_pressed(KEY_S)) this->world_3d->pan_camera_relative(0.0f, -pan_speed);
+				}
 			}
 		}
 		this->world_3d->sync_from_openttd(delta);
@@ -619,9 +695,16 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 		return local_pos;
 	};
 
-	auto is_over_hud = [this](const Vector2 &vp_pos) -> bool {
+	auto is_over_godot_ui = [this](const Vector2 &vp_pos) -> bool {
 		if (this->hud_control != nullptr && this->hud_control->is_visible_in_tree()) {
-			return this->hud_control->get_global_rect().has_point(vp_pos);
+			if (this->hud_control->get_global_rect().has_point(vp_pos)) {
+				return true;
+			}
+		}
+		for (Control *ctrl : this->ui_overlay_controls) {
+			if (ctrl != nullptr && ctrl->is_visible_in_tree() && ctrl->get_global_rect().has_point(vp_pos)) {
+				return true;
+			}
 		}
 		return false;
 	};
@@ -629,7 +712,7 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 	if (Ref<InputEventMouseMotion> mm = event; mm.is_valid()) {
 		Vector2 mpos = mm->get_position();
 		Vector2i fb_pos = this->map_viewport_pos_to_fb(mpos);
-		bool over_hud = is_over_hud(mpos);
+		bool over_ui_ctrl = is_over_godot_ui(mpos);
 
 		if (this->render_3d_mode && this->world_3d != nullptr && this->last_phase == OpenTTDHostPhase::Running) {
 			if (this->mmb_dragging) {
@@ -656,8 +739,14 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 					return;
 				}
 			}
+			if (this->modern_menu_active && this->lmb_pan_dragging) {
+				Vector2 d = mpos - this->lmb_last_pos;
+				this->lmb_last_pos = mpos;
+				this->world_3d->pan_camera_screen(d.x, d.y);
+				return;
+			}
 
-			if (over_hud) {
+			if (over_ui_ctrl || this->modern_menu_active) {
 				this->update_mouse_mode(true);
 				return;
 			}
@@ -666,6 +755,9 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 			if (!Godot3DIsPointOverUI(fb_pos.x, fb_pos.y)) {
 				this->world_3d->raycast_screen(to_subvp_pos(mpos));
 			}
+		} else if (over_ui_ctrl || this->modern_menu_active) {
+			this->update_mouse_mode(true);
+			return;
 		}
 
 		GodotInputEvent ev;
@@ -683,7 +775,78 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 
 	if (Ref<InputEventMouseButton> mb = event; mb.is_valid()) {
 		Vector2 mpos = mb->get_position();
-		if (is_over_hud(mpos)) {
+		MouseButton btn = mb->get_button_index();
+
+		if (!mb->is_pressed()) {
+			bool ended_drag = false;
+			if (btn == MOUSE_BUTTON_MIDDLE && this->mmb_dragging) {
+				this->mmb_dragging = false;
+				ended_drag = true;
+			}
+			if (btn == MOUSE_BUTTON_LEFT && this->alt_orbit_dragging) {
+				this->alt_orbit_dragging = false;
+				ended_drag = true;
+			}
+			if (btn == MOUSE_BUTTON_LEFT && this->lmb_pan_dragging) {
+				this->lmb_pan_dragging = false;
+				ended_drag = true;
+			}
+			if (btn == MOUSE_BUTTON_RIGHT && this->rmb_down) {
+				bool was_drag = this->rmb_dragging;
+				this->rmb_down = false;
+				this->rmb_dragging = false;
+				if (was_drag || this->modern_menu_active) ended_drag = true;
+			}
+			if (ended_drag) return;
+		}
+
+		if (is_over_godot_ui(mpos)) {
+			return;
+		}
+
+		if (this->toolbar_dropdown_open && mb->is_pressed() &&
+		    (btn == MOUSE_BUTTON_LEFT || btn == MOUSE_BUTTON_RIGHT)) {
+			Godot3DCloseToolbarDropdown();
+			this->toolbar_dropdown_open = false;
+			if (Viewport *vp = this->get_viewport(); vp != nullptr) {
+				vp->set_input_as_handled();
+			}
+			return;
+		}
+
+		bool use_3d = this->render_3d_mode && this->world_3d != nullptr && this->last_phase == OpenTTDHostPhase::Running;
+
+		if (this->modern_menu_active) {
+			if (use_3d) {
+				if (btn == MOUSE_BUTTON_MIDDLE && mb->is_pressed()) {
+					this->mmb_dragging = true;
+					this->mmb_last_pos = mpos;
+					return;
+				}
+				if (btn == MOUSE_BUTTON_LEFT && mb->is_pressed()) {
+					if (mb->is_alt_pressed()) {
+						this->alt_orbit_dragging = true;
+						this->alt_last_pos = mpos;
+					} else {
+						this->lmb_pan_dragging = true;
+						this->lmb_last_pos = mpos;
+					}
+					return;
+				}
+				if (btn == MOUSE_BUTTON_RIGHT && mb->is_pressed()) {
+					this->rmb_down = true;
+					this->rmb_dragging = true;
+					this->rmb_press_pos = mpos;
+					this->rmb_last_pos = mpos;
+					return;
+				}
+				if ((btn == MOUSE_BUTTON_WHEEL_UP || btn == MOUSE_BUTTON_WHEEL_DOWN) && mb->is_pressed()) {
+					float factor = std::clamp(mb->get_factor(), 0.35f, 3.0f);
+					float zoom_mul = (btn == MOUSE_BUTTON_WHEEL_UP) ? std::pow(0.84f, factor) : std::pow(1.19f, factor);
+					this->world_3d->zoom_camera(zoom_mul);
+					return;
+				}
+			}
 			return;
 		}
 
@@ -691,9 +854,7 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 			this->grab_focus();
 		}
 
-		MouseButton btn = mb->get_button_index();
 		Vector2i fb_pos = this->map_viewport_pos_to_fb(mpos);
-		bool use_3d = this->render_3d_mode && this->world_3d != nullptr && this->last_phase == OpenTTDHostPhase::Running;
 		bool over_ui = use_3d ? Godot3DIsPointOverUI(fb_pos.x, fb_pos.y) : true;
 
 		if (use_3d) {
@@ -801,7 +962,7 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 		Vector2 mpos = (vp != nullptr) ? vp->get_mouse_position() : this->get_local_mouse_position();
 		Vector2i fb_pos = this->map_viewport_pos_to_fb(mpos);
 		if (this->render_3d_mode && this->world_3d != nullptr && this->last_phase == OpenTTDHostPhase::Running &&
-		    !is_over_hud(mpos) && !Godot3DIsPointOverUI(fb_pos.x, fb_pos.y)) {
+		    !is_over_godot_ui(mpos) && !Godot3DIsPointOverUI(fb_pos.x, fb_pos.y)) {
 			Vector2 d = pg->get_delta();
 			if (pg->is_ctrl_pressed() || pg->is_meta_pressed()) {
 				float zoom_mul = std::clamp(1.0f + d.y * 0.12f, 0.72f, 1.38f);
@@ -811,6 +972,9 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 			} else {
 				this->world_3d->pan_camera_screen(-d.x * 16.0f, -d.y * 16.0f);
 			}
+			return;
+		}
+		if (this->modern_menu_active || is_over_godot_ui(mpos)) {
 			return;
 		}
 		GodotInputEvent ev;
@@ -827,12 +991,15 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 		Vector2 mpos = (vp != nullptr) ? vp->get_mouse_position() : this->get_local_mouse_position();
 		Vector2i fb_pos = this->map_viewport_pos_to_fb(mpos);
 		if (this->render_3d_mode && this->world_3d != nullptr && this->last_phase == OpenTTDHostPhase::Running &&
-		    !is_over_hud(mpos) && !Godot3DIsPointOverUI(fb_pos.x, fb_pos.y)) {
+		    !is_over_godot_ui(mpos) && !Godot3DIsPointOverUI(fb_pos.x, fb_pos.y)) {
 			float f = mg->get_factor();
 			if (f > 0.01f) {
 				float z = std::clamp(1.0f - (f - 1.0f) * 3.0f, 0.70f, 1.42f);
 				this->world_3d->zoom_camera(z);
 			}
+			return;
+		}
+		if (this->modern_menu_active || is_over_godot_ui(mpos)) {
 			return;
 		}
 		GodotInputEvent ev;
@@ -843,8 +1010,33 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 	}
 
 	if (Ref<InputEventKey> ke = event; ke.is_valid()) {
+		if (this->is_godot_text_input_focused()) {
+			return;
+		}
 		if (ke->is_pressed() && !ke->is_echo() && ke->get_keycode() == KEY_F9) {
 			this->toggle_render_3d_mode();
+			if (Viewport *vp = this->get_viewport(); vp != nullptr) {
+				vp->set_input_as_handled();
+			}
+			return;
+		}
+		if (this->modern_menu_active) {
+			if (this->render_3d_mode && this->world_3d != nullptr && ke->is_pressed()) {
+				Key kc = ke->get_keycode();
+				if (kc == KEY_EQUAL || kc == KEY_PLUS || kc == KEY_KP_ADD) {
+					this->world_3d->zoom_camera(0.78f);
+					return;
+				}
+				if (kc == KEY_MINUS || kc == KEY_KP_SUBTRACT) {
+					this->world_3d->zoom_camera(1.28f);
+					return;
+				}
+			}
+			return;
+		}
+		if (this->toolbar_dropdown_open && ke->is_pressed() && ke->get_keycode() == KEY_ESCAPE) {
+			Godot3DCloseToolbarDropdown();
+			this->toolbar_dropdown_open = false;
 			if (Viewport *vp = this->get_viewport(); vp != nullptr) {
 				vp->set_input_as_handled();
 			}
@@ -912,6 +1104,9 @@ void OpenTTDGame::on_mouse_entered() {
 	this->mouse_inside = true;
 	this->update_mouse_mode();
 
+	if (this->modern_menu_active) {
+		return;
+	}
 	GodotInputEvent ev;
 	ev.type = GodotInputEvent::Type::MouseEnterLeave;
 	ev.inside = true;
@@ -949,15 +1144,13 @@ void OpenTTDGame::update_mouse_mode(bool force_visible) {
 	Input *inp = Input::get_singleton();
 	if (inp == nullptr) return;
 
-	if (force_visible || !this->window_focused || !this->is_running()) {
+	if (force_visible || this->modern_menu_active || !this->window_focused || !this->is_running()) {
 		inp->set_mouse_mode(Input::MOUSE_MODE_VISIBLE);
 		return;
 	}
 
 	if (this->cursor_captured) {
 		inp->set_mouse_mode(Input::MOUSE_MODE_CAPTURED);
-	} else if (this->cursor_claimed && this->last_phase == OpenTTDHostPhase::Running && this->mouse_inside) {
-		inp->set_mouse_mode(Input::MOUSE_MODE_HIDDEN);
 	} else {
 		inp->set_mouse_mode(Input::MOUSE_MODE_VISIBLE);
 	}
@@ -1014,12 +1207,395 @@ void OpenTTDGame::set_hud_control(Control *hud) {
 	this->hud_control = hud;
 }
 
+void OpenTTDGame::add_ui_overlay_control(Control *ctrl) {
+	if (ctrl == nullptr) return;
+	if (std::find(this->ui_overlay_controls.begin(), this->ui_overlay_controls.end(), ctrl) == this->ui_overlay_controls.end()) {
+		this->ui_overlay_controls.push_back(ctrl);
+	}
+}
+
 bool OpenTTDGame::open_first_vehicle_window() {
 	return Godot3DOpenFirstVehicleWindow();
 }
 
 bool OpenTTDGame::start_new_game(int climate, int seed) {
 	return Godot3DStartNewGame(climate, static_cast<uint32_t>(seed));
+}
+
+Dictionary OpenTTDGame::get_menu_state() const {
+	Dictionary d;
+	if (!this->is_running()) {
+		d["in_title_menu"] = false;
+		d["has_modal_window"] = false;
+		d["modern_menu_enabled"] = Godot3DIsModernMenuEnabled();
+		d["show_modern_menu"] = false;
+		d["network_available"] = false;
+		d["version"] = String("");
+		return d;
+	}
+	Godot3DMenuState st;
+	Godot3DGetMenuState(st);
+	d["in_title_menu"] = st.in_title_menu;
+	d["has_modal_window"] = st.has_modal_window;
+	d["modern_menu_enabled"] = st.modern_menu_enabled;
+	d["show_modern_menu"] = st.in_title_menu && st.modern_menu_enabled && !st.has_modal_window;
+	d["network_available"] = st.network_available;
+	d["version"] = String::utf8(st.version.c_str());
+	return d;
+}
+
+bool OpenTTDGame::trigger_main_menu_action(const String &action) {
+	if (!this->is_running()) return false;
+	if (action == "new_game") return Godot3DTriggerMainMenuAction(Godot3DMenuAction::NewGame);
+	if (action == "quick_new_game") return Godot3DTriggerMainMenuAction(Godot3DMenuAction::QuickNewGame);
+	if (action == "load_game") return Godot3DTriggerMainMenuAction(Godot3DMenuAction::LoadGame);
+	if (action == "play_scenario") return Godot3DTriggerMainMenuAction(Godot3DMenuAction::PlayScenario);
+	if (action == "play_heightmap") return Godot3DTriggerMainMenuAction(Godot3DMenuAction::PlayHeightmap);
+	if (action == "multiplayer") return Godot3DTriggerMainMenuAction(Godot3DMenuAction::Multiplayer);
+	if (action == "game_options") return Godot3DTriggerMainMenuAction(Godot3DMenuAction::GameOptions);
+	if (action == "online_content") return Godot3DTriggerMainMenuAction(Godot3DMenuAction::OnlineContent);
+	if (action == "scenario_editor") return Godot3DTriggerMainMenuAction(Godot3DMenuAction::ScenarioEditor);
+	if (action == "highscore") return Godot3DTriggerMainMenuAction(Godot3DMenuAction::Highscore);
+	if (action == "help") return Godot3DTriggerMainMenuAction(Godot3DMenuAction::Help);
+	if (action == "exit") return Godot3DTriggerMainMenuAction(Godot3DMenuAction::Exit);
+	if (action == "close_modals") return Godot3DTriggerMainMenuAction(Godot3DMenuAction::CloseModals);
+	return false;
+}
+
+void OpenTTDGame::set_modern_menu_enabled(bool enabled) {
+	Godot3DSetModernMenuEnabled(enabled);
+}
+
+bool OpenTTDGame::is_modern_menu_enabled() const {
+	return Godot3DIsModernMenuEnabled();
+}
+
+Dictionary OpenTTDGame::get_toolbar_state() const {
+	Dictionary d;
+	if (!this->is_running()) {
+		d["active"] = false;
+		return d;
+	}
+	Godot3DToolbarState st;
+	Godot3DGetToolbarState(st);
+	d["active"] = st.active;
+	d["is_editor"] = st.is_editor;
+	d["is_paused"] = st.is_paused;
+	d["is_fast_forward"] = st.is_fast_forward;
+	d["pause_disabled"] = st.pause_disabled;
+	d["ff_disabled"] = st.ff_disabled;
+	d["build_disabled"] = st.build_disabled;
+	d["companies_empty"] = st.companies_empty;
+	d["goals_empty"] = st.goals_empty;
+	d["story_empty"] = st.story_empty;
+	d["has_trams"] = st.has_trams;
+	d["date_text"] = String::utf8(st.date_text.c_str());
+	d["money_text"] = String::utf8(st.money_text.c_str());
+	d["status_text"] = String::utf8(st.status_text.c_str());
+	d["has_unread_news"] = st.has_unread_news;
+	d["dropdown_open"] = st.dropdown_open;
+	d["dropdown_widget"] = st.dropdown_widget;
+	d["dropdown_selected"] = st.dropdown_selected;
+
+	Array items;
+	for (const Godot3DDropdownItem &di : st.dropdown_items) {
+		Dictionary item_d;
+		item_d["text"] = String::utf8(di.text.c_str());
+		item_d["result"] = di.result;
+		item_d["is_divider"] = di.is_divider;
+		item_d["check_state"] = static_cast<int>(di.check_state);
+		item_d["indent"] = static_cast<int>(di.indent);
+		item_d["disabled"] = di.disabled;
+		item_d["shaded"] = di.shaded;
+		items.append(item_d);
+	}
+	d["dropdown_items"] = items;
+	return d;
+}
+
+bool OpenTTDGame::trigger_toolbar_button(int widget_id) {
+	if (!this->is_running()) return false;
+	return Godot3DTriggerToolbarButton(widget_id);
+}
+
+bool OpenTTDGame::select_toolbar_dropdown(int result) {
+	if (!this->is_running()) return false;
+	return Godot3DSelectToolbarDropdown(result);
+}
+
+void OpenTTDGame::close_toolbar_dropdown() {
+	if (!this->is_running()) return;
+	Godot3DCloseToolbarDropdown();
+	this->toolbar_dropdown_open = false;
+}
+
+bool OpenTTDGame::trigger_status_action(int action) {
+	if (!this->is_running()) return false;
+	return Godot3DTriggerStatusAction(action);
+}
+
+bool OpenTTDGame::is_godot_text_input_focused() const {
+	Viewport *vp = this->get_viewport();
+	if (vp == nullptr) return false;
+	Control *focus = vp->gui_get_focus_owner();
+	if (focus == nullptr) return false;
+	return Object::cast_to<LineEdit>(focus) != nullptr || Object::cast_to<TextEdit>(focus) != nullptr;
+}
+
+Dictionary OpenTTDGame::get_saveload_state() const {
+	Dictionary d;
+	if (!this->is_running()) {
+		d["open"] = false;
+		return d;
+	}
+	Godot3DSaveLoadState st;
+	Godot3DGetSaveLoadState(st);
+	d["open"] = st.open;
+	if (!st.open) return d;
+
+	d["is_save"] = st.is_save;
+	d["file_type"] = st.file_type;
+	d["caption"] = String::utf8(st.caption.c_str());
+	d["current_path"] = String::utf8(st.current_path.c_str());
+	d["free_space_text"] = String::utf8(st.free_space_text.c_str());
+	d["filename"] = String::utf8(st.filename.c_str());
+	d["filter_text"] = String::utf8(st.filter_text.c_str());
+	d["sort_mode"] = st.sort_mode;
+	d["sort_ascending"] = st.sort_ascending;
+	d["selected_index"] = st.selected_index;
+	d["can_load"] = st.can_load;
+	d["can_delete"] = st.can_delete;
+	d["can_download_content"] = st.can_download_content;
+	d["has_details"] = st.has_details;
+	d["checkable"] = st.checkable;
+	d["has_error"] = st.has_error;
+	d["error_text"] = String::utf8(st.error_text.c_str());
+	d["map_size_text"] = String::utf8(st.map_size_text.c_str());
+	d["climate_text"] = String::utf8(st.climate_text.c_str());
+	d["start_date_text"] = String::utf8(st.start_date_text.c_str());
+	d["current_date_text"] = String::utf8(st.current_date_text.c_str());
+	d["grf_status_text"] = String::utf8(st.grf_status_text.c_str());
+
+	Array companies;
+	for (const std::string &cs : st.companies) {
+		companies.append(String::utf8(cs.c_str()));
+	}
+	d["companies"] = companies;
+
+	Array items;
+	for (const Godot3DSaveLoadItem &it : st.items) {
+		Dictionary idict;
+		idict["title"] = String::utf8(it.title.c_str());
+		idict["name"] = String::utf8(it.name.c_str());
+		idict["kind"] = static_cast<int>(it.kind);
+		idict["mtime"] = static_cast<int64_t>(it.mtime);
+		idict["is_selected"] = it.is_selected;
+		items.append(idict);
+	}
+	d["items"] = items;
+	return d;
+}
+
+bool OpenTTDGame::saveload_click_item(int index, bool activate) {
+	if (!this->is_running()) return false;
+	return Godot3DSaveLoadClickItem(index, activate);
+}
+
+bool OpenTTDGame::saveload_go_home() {
+	if (!this->is_running()) return false;
+	return Godot3DSaveLoadGoHome();
+}
+
+bool OpenTTDGame::saveload_set_sort(int mode) {
+	if (!this->is_running()) return false;
+	return Godot3DSaveLoadSetSort(mode);
+}
+
+bool OpenTTDGame::saveload_set_filter(const String &filter) {
+	if (!this->is_running()) return false;
+	CharString utf8 = filter.utf8();
+	return Godot3DSaveLoadSetFilter(utf8.get_data() ? std::string(utf8.get_data()) : std::string());
+}
+
+bool OpenTTDGame::saveload_load_selected() {
+	if (!this->is_running()) return false;
+	return Godot3DSaveLoadLoadSelected();
+}
+
+int OpenTTDGame::saveload_save(const String &filename, bool force_overwrite) {
+	if (!this->is_running()) return 0;
+	CharString utf8 = filename.utf8();
+	return Godot3DSaveLoadSave(utf8.get_data() ? std::string(utf8.get_data()) : std::string(), force_overwrite);
+}
+
+bool OpenTTDGame::saveload_delete_selected() {
+	if (!this->is_running()) return false;
+	return Godot3DSaveLoadDeleteSelected();
+}
+
+bool OpenTTDGame::saveload_download_content() {
+	if (!this->is_running()) return false;
+	return Godot3DSaveLoadDownloadContent();
+}
+
+void OpenTTDGame::saveload_close() {
+	if (!this->is_running()) return;
+	Godot3DSaveLoadClose();
+}
+
+Dictionary OpenTTDGame::get_finances_state() const {
+	Dictionary d;
+	if (!this->is_running()) {
+		d["open"] = false;
+		return d;
+	}
+	Godot3DFinancesState st;
+	Godot3DGetFinancesState(st);
+	d["open"] = st.open;
+	if (!st.open) return d;
+
+	d["company_id"] = st.company_id;
+	d["is_local_company"] = st.is_local_company;
+	d["company_name"] = String::utf8(st.company_name.c_str());
+	uint32_t rgb = st.company_colour_rgb;
+	d["company_color"] = Color(
+		static_cast<float>((rgb >> 16) & 0xFF) / 255.0f,
+		static_cast<float>((rgb >> 8) & 0xFF) / 255.0f,
+		static_cast<float>(rgb & 0xFF) / 255.0f,
+		1.0f
+	);
+	d["period_caption"] = String::utf8(st.period_caption.c_str());
+
+	Array years;
+	for (const std::string &yh : st.year_headers) {
+		years.append(String::utf8(yh.c_str()));
+	}
+	d["year_headers"] = years;
+
+	Array rows;
+	for (const Godot3DFinancesRow &r : st.rows) {
+		Dictionary rd;
+		rd["label"] = String::utf8(r.label.c_str());
+		rd["row_kind"] = static_cast<int>(r.row_kind);
+		Array vals;
+		Array fmts;
+		for (int i = 0; i < 3; ++i) {
+			vals.append(r.values[i]);
+			fmts.append(String::utf8(r.formatted[i].c_str()));
+		}
+		rd["values"] = vals;
+		rd["formatted"] = fmts;
+		rows.append(rd);
+	}
+	d["rows"] = rows;
+
+	d["own_funds"] = st.own_funds;
+	d["own_funds_text"] = String::utf8(st.own_funds_text.c_str());
+	d["current_loan"] = st.current_loan;
+	d["current_loan_text"] = String::utf8(st.current_loan_text.c_str());
+	d["bank_balance"] = st.bank_balance;
+	d["bank_balance_text"] = String::utf8(st.bank_balance_text.c_str());
+	d["max_loan"] = st.max_loan;
+	d["max_loan_text"] = String::utf8(st.max_loan_text.c_str());
+	d["interest_rate_text"] = String::utf8(st.interest_rate_text.c_str());
+	d["borrow_btn_text"] = String::utf8(st.borrow_btn_text.c_str());
+	d["repay_btn_text"] = String::utf8(st.repay_btn_text.c_str());
+	d["can_borrow"] = st.can_borrow;
+	d["can_repay"] = st.can_repay;
+	return d;
+}
+
+bool OpenTTDGame::finances_borrow(bool max_amount) {
+	if (!this->is_running()) return false;
+	return Godot3DFinancesBorrow(max_amount);
+}
+
+bool OpenTTDGame::finances_repay(bool max_amount) {
+	if (!this->is_running()) return false;
+	return Godot3DFinancesRepay(max_amount);
+}
+
+bool OpenTTDGame::finances_show_infrastructure() {
+	if (!this->is_running()) return false;
+	return Godot3DFinancesShowInfrastructure();
+}
+
+void OpenTTDGame::finances_close() {
+	if (!this->is_running()) return;
+	Godot3DFinancesClose();
+}
+
+Dictionary OpenTTDGame::get_worldmap_state() const {
+	Dictionary d;
+	if (!this->is_running()) {
+		d["open"] = false;
+		return d;
+	}
+	Godot3DWorldMapState st;
+	Godot3DGetWorldMapState(st);
+	d["open"] = st.open;
+	if (!st.open) return d;
+
+	d["map_size_x"] = st.map_size_x;
+	d["map_size_y"] = st.map_size_y;
+	d["mode"] = st.mode;
+	d["show_towns"] = st.show_towns;
+
+	Array leg;
+	for (const Godot3DWorldMapLegendItem &li : st.legend) {
+		Dictionary ld;
+		ld["label"] = String::utf8(li.label.c_str());
+		uint32_t rgb = li.colour_rgb;
+		ld["color"] = Color(
+			static_cast<float>((rgb >> 16) & 0xFF) / 255.0f,
+			static_cast<float>((rgb >> 8) & 0xFF) / 255.0f,
+			static_cast<float>(rgb & 0xFF) / 255.0f,
+			1.0f
+		);
+		leg.append(ld);
+	}
+	d["legend"] = leg;
+
+	Array towns;
+	for (const Godot3DWorldMapTown &tm : st.towns) {
+		Dictionary td;
+		td["name"] = String::utf8(tm.name.c_str());
+		td["u"] = tm.u;
+		td["v"] = tm.v;
+		td["population"] = static_cast<int>(tm.population);
+		towns.append(td);
+	}
+	d["towns"] = towns;
+	return d;
+}
+
+Ref<Image> OpenTTDGame::get_worldmap_image(int mode, int width, int height) const {
+	if (!this->is_running()) return Ref<Image>();
+	int w = std::clamp(width, 64, 1024);
+	int h = std::clamp(height, 64, 1024);
+	std::vector<uint8_t> rgba;
+	if (!Godot3DRenderWorldMapRGBA(mode, w, h, rgba)) {
+		return Ref<Image>();
+	}
+	PackedByteArray bytes;
+	bytes.resize(static_cast<int64_t>(rgba.size()));
+	std::memcpy(bytes.ptrw(), rgba.data(), rgba.size());
+	return Image::create_from_data(w, h, false, Image::FORMAT_RGBA8, bytes);
+}
+
+void OpenTTDGame::worldmap_set_mode(int mode) {
+	if (!this->is_running()) return;
+	Godot3DWorldMapSetMode(mode);
+}
+
+void OpenTTDGame::worldmap_toggle_towns() {
+	if (!this->is_running()) return;
+	Godot3DWorldMapToggleTowns();
+}
+
+void OpenTTDGame::worldmap_close() {
+	if (!this->is_running()) return;
+	Godot3DWorldMapClose();
 }
 
 void OpenTTDGame::sync_subviewport_uniforms() {

@@ -154,6 +154,10 @@ private:
 	std::vector<Godot3DLabelData> latest_labels;
 	Godot3DSelectionData last_selection{};
 	bool selection_dirty = true;
+	bool was_in_title_menu = false;
+	bool title_user_took_control = false;
+	godot::Vector3 last_intro_target = godot::Vector3(0.0f, 0.0f, 0.0f);
+	bool has_last_intro_target = false;
 
 	Godot3DWorldMeta meta{};
 	Godot3DClimate last_climate = static_cast<Godot3DClimate>(255);

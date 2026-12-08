@@ -50,6 +50,11 @@
 
 #include "dropdown_common_type.h"
 
+#ifdef WITH_GODOT
+#include "godot_3d_bridge.h"
+#include "palette_func.h"
+#endif
+
 #include "safeguards.h"
 
 
@@ -580,6 +585,140 @@ void ShowCompanyFinances(CompanyID company)
 
 	new CompanyFinancesWindow(_company_finances_desc, company);
 }
+
+#ifdef WITH_GODOT
+static CompanyFinancesWindow *FindTopFinancesWindow()
+{
+	for (Window *w : Window::Iterate()) {
+		if (w != nullptr && w->window_class == WindowClass::Finances) {
+			return dynamic_cast<CompanyFinancesWindow *>(w);
+		}
+	}
+	return nullptr;
+}
+
+void GetFinancesSnapshot(Godot3DFinancesState &out)
+{
+	out = Godot3DFinancesState{};
+	CompanyFinancesWindow *w = FindTopFinancesWindow();
+	if (w == nullptr) return;
+	CompanyID cid = w->window_number;
+	const Company *c = Company::GetIfValid(cid);
+	if (c == nullptr) return;
+
+	w->RefreshVisibleColumns();
+
+	out.open = true;
+	out.company_id = static_cast<int32_t>(cid.base());
+	out.is_local_company = (cid == _local_company);
+	out.company_name = GetString(STR_FINANCES_CAPTION, cid, cid);
+
+	PixelColour pc = GetColourGradient(c->colour, Shade::Normal);
+	Colour col = _cur_palette.palette[pc.p];
+	out.company_colour_rgb = (static_cast<uint32_t>(col.r) << 16) | (static_cast<uint32_t>(col.g) << 8) | static_cast<uint32_t>(col.b);
+	out.period_caption = GetString(TimerGameEconomy::UsingWallclockUnits() ? STR_FINANCES_PERIOD_CAPTION : STR_FINANCES_YEAR_CAPTION);
+
+	int fv = std::clamp<int>(w->first_visible, 0, CompanyFinancesWindow::NUM_PERIODS - 1);
+	int col_count = CompanyFinancesWindow::NUM_PERIODS - fv;
+	for (int idx = 0; idx < col_count; ++idx) {
+		int period = fv + idx;
+		TimerGameEconomy::Year yr = TimerGameEconomy::year - (CompanyFinancesWindow::NUM_PERIODS - period - 1);
+		out.year_headers.push_back(GetString(STR_FINANCES_YEAR, yr));
+	}
+
+	auto format_money_signed = [](Money raw_cost) -> std::string {
+		if (raw_cost == 0) return "-";
+		if (raw_cost < 0) return GetString(STR_FINANCES_POSITIVE_INCOME, -raw_cost);
+		return GetString(STR_FINANCES_NEGATIVE_INCOME, raw_cost);
+	};
+
+	Money grand_totals[3] = {0, 0, 0};
+	for (const ExpensesList &list : _expenses_list_types) {
+		Godot3DFinancesRow hdr;
+		hdr.row_kind = 1;
+		hdr.label = GetString(list.title);
+		out.rows.push_back(std::move(hdr));
+
+		Money sec_totals[3] = {0, 0, 0};
+		for (const ExpensesType &et : list.items) {
+			Godot3DFinancesRow item;
+			item.row_kind = 0;
+			item.label = GetString(STR_FINANCES_SECTION_CONSTRUCTION + to_underlying(et));
+			for (int idx = 0; idx < col_count; ++idx) {
+				int period = fv + idx;
+				const auto &expenses = c->yearly_expenses[CompanyFinancesWindow::NUM_PERIODS - period - 1];
+				Money raw_cost = expenses[et];
+				sec_totals[idx] += raw_cost;
+				grand_totals[idx] += raw_cost;
+				item.values[idx] = static_cast<int64_t>(-raw_cost.base());
+				item.formatted[idx] = format_money_signed(raw_cost);
+			}
+			out.rows.push_back(std::move(item));
+		}
+
+		Godot3DFinancesRow sub;
+		sub.row_kind = 2;
+		sub.label = GetString(STR_FINANCES_TOTAL_CAPTION);
+		for (int idx = 0; idx < col_count; ++idx) {
+			sub.values[idx] = static_cast<int64_t>(-sec_totals[idx].base());
+			sub.formatted[idx] = format_money_signed(sec_totals[idx]);
+		}
+		out.rows.push_back(std::move(sub));
+	}
+
+	Godot3DFinancesRow gt;
+	gt.row_kind = 3;
+	gt.label = GetString(STR_FINANCES_PROFIT);
+	for (int idx = 0; idx < col_count; ++idx) {
+		gt.values[idx] = static_cast<int64_t>(-grand_totals[idx].base());
+		gt.formatted[idx] = format_money_signed(grand_totals[idx]);
+	}
+	out.rows.push_back(std::move(gt));
+
+	out.own_funds = static_cast<int64_t>((c->money - c->current_loan).base());
+	out.own_funds_text = GetString(STR_FINANCES_TOTAL_CURRENCY, c->money - c->current_loan);
+	out.current_loan = static_cast<int64_t>(c->current_loan.base());
+	out.current_loan_text = GetString(STR_FINANCES_TOTAL_CURRENCY, c->current_loan);
+	out.bank_balance = static_cast<int64_t>(c->money.base());
+	out.bank_balance_text = GetString(STR_FINANCES_BANK_BALANCE, c->money);
+	out.max_loan = static_cast<int64_t>(c->GetMaxLoan().base());
+	out.max_loan_text = GetString(STR_FINANCES_MAX_LOAN, c->GetMaxLoan());
+	out.interest_rate_text = GetString(STR_FINANCES_INTEREST_RATE, _settings_game.difficulty.initial_interest);
+	out.borrow_btn_text = GetString(STR_FINANCES_BORROW_BUTTON, LOAN_INTERVAL);
+	out.repay_btn_text = GetString(STR_FINANCES_REPAY_BUTTON, LOAN_INTERVAL);
+	out.can_borrow = out.is_local_company && (c->current_loan < c->GetMaxLoan());
+	out.can_repay = out.is_local_company && (c->current_loan > 0);
+}
+
+bool GodotFinancesBorrowInternal(bool max_amount)
+{
+	CompanyFinancesWindow *w = FindTopFinancesWindow();
+	if (w == nullptr || w->window_number != _local_company) return false;
+	return Command<Commands::IncreaseLoan>::Post(STR_ERROR_CAN_T_BORROW_ANY_MORE_MONEY, max_amount ? LoanCommand::Max : LoanCommand::Interval, 0);
+}
+
+bool GodotFinancesRepayInternal(bool max_amount)
+{
+	CompanyFinancesWindow *w = FindTopFinancesWindow();
+	if (w == nullptr || w->window_number != _local_company) return false;
+	return Command<Commands::DecreaseLoan>::Post(STR_ERROR_CAN_T_REPAY_LOAN, max_amount ? LoanCommand::Max : LoanCommand::Interval, 0);
+}
+
+bool GodotFinancesShowInfrastructureInternal()
+{
+	CompanyFinancesWindow *w = FindTopFinancesWindow();
+	if (w == nullptr) return false;
+	ShowCompanyInfrastructure(w->window_number);
+	return true;
+}
+
+void GodotFinancesCloseInternal()
+{
+	if (CompanyFinancesWindow *w = FindTopFinancesWindow(); w != nullptr) {
+		w->Close();
+	}
+}
+#endif
 
 /** Association of liveries to livery classes. */
 static const EnumIndexArray<LiveryClass, LiveryScheme, LiveryScheme::End> _livery_class = {

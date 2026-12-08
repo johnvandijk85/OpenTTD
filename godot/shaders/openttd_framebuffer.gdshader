@@ -5,6 +5,7 @@ shader_type canvas_item;
 // 2 = 8bpp indexed (R8 + 256x1 RGBA8 palette)
 uniform int blitter_mode = 1;
 uniform bool ui_overlay_mode = true;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
 uniform sampler2D anim_tex : filter_nearest, repeat_disable;
 uniform sampler2D palette_tex : filter_nearest, repeat_disable;
 
@@ -38,6 +39,16 @@ vec3 adj_brightness(vec3 colour, float brightness) {
 	vec3 ob_vec = clamp(adj - 1.0, 0.0, 1.0);
 	float ob = (ob_vec.r + ob_vec.g + ob_vec.b) / 2.0;
 	return clamp(adj + ob * (1.0 - adj), 0.0, 1.0);
+}
+
+vec3 sample_frosted_bg(vec2 suv, vec2 px_size) {
+	vec2 step_uv = px_size * 2.6;
+	vec3 bg = textureLod(screen_tex, suv, 2.1).rgb * 0.36;
+	bg += textureLod(screen_tex, suv + vec2(step_uv.x, step_uv.y), 1.8).rgb * 0.16;
+	bg += textureLod(screen_tex, suv + vec2(-step_uv.x, step_uv.y), 1.8).rgb * 0.16;
+	bg += textureLod(screen_tex, suv + vec2(step_uv.x, -step_uv.y), 1.8).rgb * 0.16;
+	bg += textureLod(screen_tex, suv + vec2(-step_uv.x, -step_uv.y), 1.8).rgb * 0.16;
+	return bg;
 }
 
 vec4 sample_subvp(int slot, vec2 screen_uv) {
@@ -104,18 +115,27 @@ void fragment() {
 			float u = (idx * 255.0 + 0.5) / 256.0;
 			vec3 pal_col = texture(palette_tex, vec2(u, 0.5)).rgb;
 			COLOR = vec4(adj_brightness(pal_col, max3(rgb_col)), 1.0);
+		} else if (ui_overlay_mode && tag >= 180 && tag <= 248) {
+			COLOR = vec4(mix(sample_frosted_bg(SCREEN_UV, SCREEN_PIXEL_SIZE), rgb_col, raw.a), 1.0);
+		} else if (ui_overlay_mode && tag >= 7 && tag < 180) {
+			COLOR = vec4(rgb_col, raw.a);
 		} else {
 			COLOR = vec4(rgb_col, 1.0);
 		}
 	} else {
 		vec4 raw = texture(TEXTURE, UV);
+		vec3 rgb_col = raw.bgr;
 		int tag = int(round(raw.a * 255.0));
 		if (ui_overlay_mode && tag == 0) {
 			COLOR = vec4(0.0);
 		} else if (ui_overlay_mode && tag >= 1 && tag <= 6) {
 			COLOR = sample_subvp(tag, UV);
+		} else if (ui_overlay_mode && tag >= 180 && tag <= 248) {
+			COLOR = vec4(mix(sample_frosted_bg(SCREEN_UV, SCREEN_PIXEL_SIZE), rgb_col, raw.a), 1.0);
+		} else if (ui_overlay_mode && tag >= 7 && tag < 180) {
+			COLOR = vec4(rgb_col, raw.a);
 		} else {
-			COLOR = vec4(raw.bgr, 1.0);
+			COLOR = vec4(rgb_col, 1.0);
 		}
 	}
 }

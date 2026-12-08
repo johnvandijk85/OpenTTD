@@ -28,6 +28,10 @@
 #include "table/animcursors.h"
 #include "table/string_colours.h"
 #include "table/sprites.h"
+#ifdef WITH_GODOT
+#include "godot_3d_bridge.h"
+#include "palette_func.h"
+#endif
 
 #include "safeguards.h"
 
@@ -477,7 +481,30 @@ static void SetColourRemap(ExtendedTextColour colour)
 	bool no_shade = colour.flags.Test(ExtendedTextColourFlag::NoShade) || colour.colour == TextColour::Black;
 	bool raw_colour = colour.flags.Test(ExtendedTextColourFlag::IsPaletteColour);
 
-	_string_colourremap[1] = raw_colour ? to_underlying(colour.colour) : _string_colourmap[to_underlying(colour.colour)].p;
+	uint8_t idx = raw_colour ? to_underlying(colour.colour) : _string_colourmap[to_underlying(colour.colour)].p;
+#ifdef WITH_GODOT
+	if (Godot3DIsModernMenuEnabled()) {
+		no_shade = true;
+		if (!raw_colour) {
+			switch (colour.colour) {
+				case TextColour::Black:     idx = 15;  break; // White on dark frosted surface
+				case TextColour::Grey:      idx = 12;  break; // Silver
+				case TextColour::DarkBlue:
+				case TextColour::Blue:      idx = 152; break; // Bright sky blue
+				case TextColour::DarkGreen: idx = 209; break; // Bright emerald
+				case TextColour::Brown:     idx = 189; break; // Warm gold/amber
+				case TextColour::Purple:    idx = 176; break; // Bright lavender
+				default: break;
+			}
+		} else {
+			const Colour &pc = _cur_palette.palette[idx];
+			if (static_cast<int>(pc.r) + static_cast<int>(pc.g) + static_cast<int>(pc.b) < 120) {
+				idx = 15;
+			}
+		}
+	}
+#endif
+	_string_colourremap[1] = idx;
 	_string_colourremap[2] = no_shade ? 0 : 1;
 	_colour_remap_ptr = _string_colourremap;
 }
@@ -1818,6 +1845,11 @@ static int GetTargetScale(float width, float height)
  */
 int GetAutomaticScale()
 {
+#ifdef WITH_GODOT
+	if (_screen.width >= 960 && _screen.height >= 640) {
+		return std::max(150, GetTargetScale(640, 480));
+	}
+#endif
 	return GetTargetScale(640, 480);
 }
 

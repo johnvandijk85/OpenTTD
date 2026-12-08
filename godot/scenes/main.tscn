@@ -1,19 +1,24 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/camera_hud.gd" id="2_hud"]
+[ext_resource type="Script" path="res://scripts/main_menu.gd" id="3_menu"]
+[ext_resource type="Script" path="res://scripts/game_toolbar.gd" id="4_toolbar"]
+[ext_resource type="Script" path="res://scripts/worldmap_panel.gd" id="5_worldmap"]
+[ext_resource type="Script" path="res://scripts/finances_panel.gd" id="6_finances"]
+[ext_resource type="Script" path="res://scripts/saveload_panel.gd" id="7_saveload"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hud"]
-bg_color = Color(0.08, 0.1, 0.14, 0.78)
+bg_color = Color(0.055, 0.085, 0.135, 0.86)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(0.45, 0.56, 0.72, 0.65)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
+border_color = Color(0.68, 0.82, 1.0, 0.22)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -50,17 +55,68 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
+[node name="MainMenu" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("3_menu")
+
+[node name="GameToolbar" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("4_toolbar")
+
+[node name="WorldMapPanel" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("5_worldmap")
+
+[node name="FinancesPanel" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("6_finances")
+
+[node name="SaveLoadPanel" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("7_saveload")
+
 [node name="CameraHUD" type="PanelContainer" parent="."]
+visible = false
 layout_mode = 1
 anchors_preset = 3
 anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -396.0
+offset_left = -456.0
 offset_top = -78.0
-offset_right = -12.0
-offset_bottom = -28.0
+offset_right = -14.0
+offset_bottom = -14.0
 grow_horizontal = 0
 grow_vertical = 0
 tooltip_text = "MMB or Alt+Drag: Orbit · RMB Drag: Pan · Wheel / +/-: Zoom · Q/E/R/F · F9: 2D/3D"
@@ -89,12 +145,12 @@ tooltip_text = "Toggle 3D / Classic 2D (F9)"
 
 [node name="RotLeftBtn" type="Button" parent="CameraHUD/Margin/VBox/TopRow"]
 layout_mode = 2
-text = "⟲"
+text = "↺"
 tooltip_text = "Rotate Camera Left 45° (Q)"
 
 [node name="RotRightBtn" type="Button" parent="CameraHUD/Margin/VBox/TopRow"]
 layout_mode = 2
-text = "⟳"
+text = "↻"
 tooltip_text = "Rotate Camera Right 45° (E)"
 
 [node name="ZoomOutBtn" type="Button" parent="CameraHUD/Margin/VBox/TopRow"]

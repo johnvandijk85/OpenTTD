@@ -36,7 +36,7 @@ public:
 	bool AfterBlitterChange() override;
 
 	bool HasEfficient8Bpp() const override { return true; }
-	bool UseSystemCursor() override { return false; }
+	bool UseSystemCursor() override { return true; }
 	void ClaimMousePointer() override;
 
 	void EditBoxLostFocus() override;

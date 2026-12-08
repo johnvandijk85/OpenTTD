@@ -26,6 +26,7 @@
 #include "table/string_colours.h"
 #ifdef WITH_GODOT
 #include "godot_3d_bridge.h"
+#include "modern_ui_skin.h"
 #endif
 
 #include "safeguards.h"
@@ -310,6 +311,12 @@ WidgetID GetWidgetFromPos(const Window *w, int x, int y)
  */
 void DrawFrameRect(int left, int top, int right, int bottom, Colours colour, FrameFlags flags)
 {
+#ifdef WITH_GODOT
+	if (ModernUISkinActive()) {
+		ModernDrawPanel({left, top, right, bottom}, colour, flags);
+		return;
+	}
+#endif
 	if (flags.Test(FrameFlag::Transparent)) {
 		GfxFillRect(left, top, right, bottom, PALETTE_TO_TRANSPARENT, FillRectMode::Recolour);
 	} else {
@@ -373,26 +380,29 @@ void DrawSpriteIgnorePadding(SpriteID img, PaletteID pal, const Rect &r, Alignme
 static inline void DrawImageButtons(const Rect &r, WidgetType type, Colours colour, bool clicked, SpriteID img, Alignment align)
 {
 	assert(img != 0);
-	DrawFrameRect(r, colour, clicked ? FrameFlag::Lowered : FrameFlags{});
+#ifdef WITH_GODOT
+	if (ModernUISkinActive()) {
+		ModernDrawButton(r, colour, clicked);
+	} else
+#endif
+	{
+		DrawFrameRect(r, colour, clicked ? FrameFlag::Lowered : FrameFlags{});
+	}
 
 	if ((type & WWT_MASK) == WWT_IMGBTN_2 && clicked) img++; // Show different image when clicked for #WWT_IMGBTN_2.
 	DrawSpriteIgnorePadding(img, PAL_NONE, r, align);
 }
 
-/**
- * Draw a button with image and rext.
- * @param r       Rectangle of the button.
- * @param colour  Colour of the button.
- * @param clicked Button is clicked.
- * @param img     Image caption.
- * @param text_colour Colour of the text.
- * @param text    Text caption.
- * @param align   Alignment of the caption.
- * @param fs      Font size of the text.
- */
 static inline void DrawImageTextButtons(const Rect &r, Colours colour, bool clicked, SpriteID img, TextColour text_colour, const std::string &text, Alignment align, FontSize fs)
 {
-	DrawFrameRect(r, colour, clicked ? FrameFlag::Lowered : FrameFlags{});
+#ifdef WITH_GODOT
+	if (ModernUISkinActive()) {
+		ModernDrawButton(r, colour, clicked);
+	} else
+#endif
+	{
+		DrawFrameRect(r, colour, clicked ? FrameFlag::Lowered : FrameFlags{});
+	}
 
 	bool rtl = _current_text_dir == TD_RTL;
 	int image_width = img != 0 ? std::max<int>(GetSquareScaledSpriteSize(img).width, r.Shrink(WidgetDimensions::scaled.framerect).Height()) : 0;
@@ -489,6 +499,13 @@ static inline void DrawMatrix(const Rect &r, Colours colour, bool clicked, uint3
 		row_height = r.Height() / num_rows;
 	}
 
+#ifdef WITH_GODOT
+	if (ModernUISkinActive()) {
+		ModernDrawMatrixLines(r, num_columns, num_rows, column_width, row_height);
+		return;
+	}
+#endif
+
 	PixelColour col = GetColourGradient(colour, Shade::Lighter);
 
 	int x = r.left;
@@ -530,6 +547,13 @@ static inline void DrawMatrix(const Rect &r, Colours colour, bool clicked, uint3
 static inline void DrawVerticalScrollbar(const Rect &r, Colours colour, bool up_clicked, bool bar_dragged, bool down_clicked, const Scrollbar *scrollbar)
 {
 	int height = NWidgetScrollbar::GetVerticalDimension().height;
+#ifdef WITH_GODOT
+	if (ModernUISkinActive()) {
+		auto [top, bottom] = HandleScrollbarHittest(scrollbar, r.top, r.bottom, false);
+		ModernDrawScrollbar(r, false, up_clicked, bar_dragged, down_clicked, top, bottom, height);
+		return;
+	}
+#endif
 
 	/* draw up/down buttons */
 	DrawImageButtons(r.WithHeight(height, false),  NWID_VSCROLLBAR, colour, up_clicked,   SPR_ARROW_UP,   {AlignmentH::Centre, AlignmentV::Middle});
@@ -571,6 +595,13 @@ static inline void DrawVerticalScrollbar(const Rect &r, Colours colour, bool up_
 static inline void DrawHorizontalScrollbar(const Rect &r, Colours colour, bool left_clicked, bool bar_dragged, bool right_clicked, const Scrollbar *scrollbar)
 {
 	int width = NWidgetScrollbar::GetHorizontalDimension().width;
+#ifdef WITH_GODOT
+	if (ModernUISkinActive()) {
+		auto [left, right] = HandleScrollbarHittest(scrollbar, r.left, r.right, true);
+		ModernDrawScrollbar(r, true, left_clicked, bar_dragged, right_clicked, left, right, width);
+		return;
+	}
+#endif
 
 	DrawImageButtons(r.WithWidth(width, false), NWID_HSCROLLBAR, colour, left_clicked,  SPR_ARROW_LEFT,  {AlignmentH::Centre, AlignmentV::Middle});
 	DrawImageButtons(r.WithWidth(width, true),  NWID_HSCROLLBAR, colour, right_clicked, SPR_ARROW_RIGHT, {AlignmentH::Centre, AlignmentV::Middle});
@@ -614,6 +645,13 @@ static inline void DrawFrame(const Rect &r, Colours colour, TextColour text_colo
 	int x2 = r.left; // by default the left side is the left side of the widget
 
 	if (!str.empty()) x2 = DrawString(r.left + WidgetDimensions::scaled.frametext.left, r.right - WidgetDimensions::scaled.frametext.right, r.top, str, text_colour, align, false, fs);
+
+#ifdef WITH_GODOT
+	if (ModernUISkinActive()) {
+		ModernDrawFrame(r, r.left + WidgetDimensions::scaled.frametext.left, x2 + WidgetDimensions::scaled.bevel.right, !str.empty());
+		return;
+	}
+#endif
 
 	PixelColour c1 = GetColourGradient(colour, Shade::Dark);
 	PixelColour c2 = GetColourGradient(colour, Shade::Lightest);
@@ -664,52 +702,59 @@ static inline void DrawFrame(const Rect &r, Colours colour, TextColour text_colo
  */
 static inline void DrawShadeBox(const Rect &r, Colours colour, bool clicked)
 {
+#ifdef WITH_GODOT
+	if (ModernUISkinActive()) {
+		ModernDrawChromeButton(r, clicked ? ModernChromeIcon::ShadeDown : ModernChromeIcon::ShadeUp, clicked);
+		return;
+	}
+#endif
 	DrawImageButtons(r, WWT_SHADEBOX, colour, clicked, clicked ? SPR_WINDOW_SHADE: SPR_WINDOW_UNSHADE, {AlignmentH::Centre, AlignmentV::Middle});
 }
 
-/**
- * Draw a sticky box.
- * @param r       Rectangle of the box.
- * @param colour  Colour of the sticky box.
- * @param clicked Box is lowered.
- */
 static inline void DrawStickyBox(const Rect &r, Colours colour, bool clicked)
 {
+#ifdef WITH_GODOT
+	if (ModernUISkinActive()) {
+		ModernDrawChromeButton(r, clicked ? ModernChromeIcon::StickyOn : ModernChromeIcon::StickyOff, clicked);
+		return;
+	}
+#endif
 	DrawImageButtons(r, WWT_STICKYBOX, colour, clicked, clicked ? SPR_PIN_UP : SPR_PIN_DOWN, {AlignmentH::Centre, AlignmentV::Middle});
 }
 
-/**
- * Draw a defsize box.
- * @param r       Rectangle of the box.
- * @param colour  Colour of the defsize box.
- * @param clicked Box is lowered.
- */
 static inline void DrawDefSizeBox(const Rect &r, Colours colour, bool clicked)
 {
+#ifdef WITH_GODOT
+	if (ModernUISkinActive()) {
+		ModernDrawChromeButton(r, ModernChromeIcon::DefSize, clicked);
+		return;
+	}
+#endif
 	DrawImageButtons(r, WWT_DEFSIZEBOX, colour, clicked, SPR_WINDOW_DEFSIZE, {AlignmentH::Centre, AlignmentV::Middle});
 }
 
-/**
- * Draw a NewGRF debug box.
- * @param r       Rectangle of the box.
- * @param colour  Colour of the debug box.
- * @param clicked Box is lowered.
- */
 static inline void DrawDebugBox(const Rect &r, Colours colour, bool clicked)
 {
+#ifdef WITH_GODOT
+	if (ModernUISkinActive()) {
+		ModernDrawChromeButton(r, ModernChromeIcon::Debug, clicked);
+		return;
+	}
+#endif
 	DrawImageButtons(r, WWT_DEBUGBOX, colour, clicked, SPR_WINDOW_DEBUG, {AlignmentH::Centre, AlignmentV::Middle});
 }
 
-/**
- * Draw a resize box.
- * @param r       Rectangle of the box.
- * @param colour  Colour of the resize box.
- * @param at_left Resize box is at left-side of the window,
- * @param clicked Box is lowered.
- * @param bevel   Draw bevel iff set.
- */
 static inline void DrawResizeBox(const Rect &r, Colours colour, bool at_left, bool clicked, bool bevel)
 {
+#ifdef WITH_GODOT
+	if (ModernUISkinActive()) {
+		if (!bevel) {
+			ModernDrawPanel(r, colour, clicked ? FrameFlag::Lowered : FrameFlags{});
+		}
+		ModernDrawChromeButton(r, at_left ? ModernChromeIcon::ResizeLeft : ModernChromeIcon::ResizeRight, clicked);
+		return;
+	}
+#endif
 	if (bevel) {
 		DrawFrameRect(r, colour, clicked ? FrameFlag::Lowered : FrameFlags{});
 	} else if (clicked) {
@@ -718,13 +763,14 @@ static inline void DrawResizeBox(const Rect &r, Colours colour, bool at_left, bo
 	DrawSpriteIgnorePadding(at_left ? SPR_WINDOW_RESIZE_LEFT : SPR_WINDOW_RESIZE_RIGHT, PAL_NONE, r.Shrink(ScaleGUITrad(2)), {at_left ? AlignmentH::ForceLeft : AlignmentH::ForceRight, AlignmentV::Bottom});
 }
 
-/**
- * Draw a close box.
- * @param r      Rectangle of the box.
- * @param colour Colour of the close box.
- */
 static inline void DrawCloseBox(const Rect &r, Colours colour)
 {
+#ifdef WITH_GODOT
+	if (ModernUISkinActive()) {
+		ModernDrawChromeButton(r, ModernChromeIcon::Close, false);
+		return;
+	}
+#endif
 	if (colour != Colours::White) DrawFrameRect(r, colour, {});
 	Point offset;
 	Dimension d = GetSpriteSize(SPR_CLOSEBOX, &offset);
@@ -746,6 +792,16 @@ static inline void DrawCloseBox(const Rect &r, Colours colour)
  */
 void DrawCaption(const Rect &r, Colours colour, Owner owner, TextColour text_colour, std::string_view str, Alignment align, FontSize fs)
 {
+#ifdef WITH_GODOT
+	if (ModernUISkinActive()) {
+		ModernDrawCaption(r, colour, owner);
+		if (str.empty()) return;
+		Dimension d = GetStringBoundingBox(str, fs);
+		Point p = GetAlignedPosition(r, d, align);
+		DrawString(r.left + WidgetDimensions::scaled.captiontext.left, r.right - WidgetDimensions::scaled.captiontext.left, p.y, str, TextColour::White, align, false, fs);
+		return;
+	}
+#endif
 	bool company_owned = owner < MAX_COMPANIES;
 
 	DrawFrameRect(r, colour, FrameFlag::BorderOnly);
@@ -777,6 +833,17 @@ void DrawCaption(const Rect &r, Colours colour, Owner owner, TextColour text_col
 static inline void DrawButtonDropdown(const Rect &r, Colours colour, bool clicked_button, bool clicked_dropdown, std::string_view str, Alignment align)
 {
 	bool rtl = _current_text_dir == TD_RTL;
+#ifdef WITH_GODOT
+	if (ModernUISkinActive()) {
+		ModernDrawDropdownButton(r, colour, clicked_button, clicked_dropdown, NWidgetLeaf::dropdown_dimension.width, rtl);
+		Rect text = r.Indent(NWidgetLeaf::dropdown_dimension.width, !rtl);
+		if (!str.empty()) {
+			text = text.CentreToHeight(GetCharacterHeight(FontSize::Normal)).Shrink(WidgetDimensions::scaled.dropdowntext, RectPadding::zero);
+			DrawString(text, str, TextColour::White, align);
+		}
+		return;
+	}
+#endif
 
 	Rect text = r.Indent(NWidgetLeaf::dropdown_dimension.width, !rtl);
 	DrawFrameRect(text, colour, clicked_button ? FrameFlag::Lowered : FrameFlags{});
@@ -817,6 +884,9 @@ void Window::DrawWidgets() const
 			GfxFillRect(outer.left + 1, inner.bottom, outer.right - 1, outer.bottom, colour);
 		}
 	}
+#ifdef WITH_GODOT
+	if (ModernUISkinActive()) ModernRoundWindowCorners(this);
+#endif
 }
 
 /**
@@ -832,6 +902,12 @@ void Window::DrawSortButton(WidgetID widget, bool descending) const
 	/* Sort button uses the same sprites as vertical scrollbar */
 	Dimension dim = NWidgetScrollbar::GetVerticalDimension();
 
+#ifdef WITH_GODOT
+	if (ModernUISkinActive()) {
+		ModernDrawArrowGlyph(r.WithWidth(dim.width, _current_text_dir == TD_LTR), descending ? ModernArrowDir::Down : ModernArrowDir::Up, 225);
+		return;
+	}
+#endif
 	DrawSpriteIgnorePadding(descending ? SPR_ARROW_DOWN : SPR_ARROW_UP, PAL_NONE, r.WithWidth(dim.width, _current_text_dir == TD_LTR), {AlignmentH::Centre, AlignmentV::Middle});
 }
 
@@ -2381,7 +2457,14 @@ void NWidgetBackground::Draw(const Window *w)
 	if (this->child != nullptr) this->child->Draw(w);
 
 	if (this->IsDisabled()) {
-		GfxFillRect(r.Shrink(WidgetDimensions::scaled.bevel), GetColourGradient(this->colour, Shade::Darker), FillRectMode::Checker);
+#ifdef WITH_GODOT
+		if (ModernUISkinActive()) {
+			ModernDrawDisabledOverlay(r);
+		} else
+#endif
+		{
+			GfxFillRect(r.Shrink(WidgetDimensions::scaled.bevel), GetColourGradient(this->colour, Shade::Darker), FillRectMode::Checker);
+		}
 	}
 
 	DrawOutline(w, this);
@@ -2661,7 +2744,14 @@ void NWidgetScrollbar::Draw(const Window *w)
 	}
 
 	if (this->IsDisabled()) {
-		GfxFillRect(r.Shrink(WidgetDimensions::scaled.bevel), GetColourGradient(this->colour, Shade::Darker), FillRectMode::Checker);
+#ifdef WITH_GODOT
+		if (ModernUISkinActive()) {
+			ModernDrawDisabledOverlay(r);
+		} else
+#endif
+		{
+			GfxFillRect(r.Shrink(WidgetDimensions::scaled.bevel), GetColourGradient(this->colour, Shade::Darker), FillRectMode::Checker);
+		}
 	}
 
 	DrawOutline(w, this);
@@ -3046,7 +3136,14 @@ void NWidgetLeaf::Draw(const Window *w)
 			break;
 
 		case WWT_PUSHBTN:
-			DrawFrameRect(r, this->colour, clicked ? FrameFlag::Lowered : FrameFlags{});
+#ifdef WITH_GODOT
+			if (ModernUISkinActive()) {
+				ModernDrawButton(r, this->colour, clicked);
+			} else
+#endif
+			{
+				DrawFrameRect(r, this->colour, clicked ? FrameFlag::Lowered : FrameFlags{});
+			}
 			break;
 
 		case WWT_BOOLBTN: {
@@ -3066,7 +3163,14 @@ void NWidgetLeaf::Draw(const Window *w)
 		case WWT_TEXTBTN:
 		case WWT_PUSHTXTBTN:
 		case WWT_TEXTBTN_2:
-			DrawFrameRect(r, this->colour, clicked ? FrameFlag::Lowered : FrameFlags{});
+#ifdef WITH_GODOT
+			if (ModernUISkinActive()) {
+				ModernDrawButton(r, this->colour, clicked);
+			} else
+#endif
+			{
+				DrawFrameRect(r, this->colour, clicked ? FrameFlag::Lowered : FrameFlags{});
+			}
 			DrawLabel(r, this->text_colour, GetStringForWidget(w, this, (type & WWT_MASK) == WWT_TEXTBTN_2 && clicked), this->align, this->text_size);
 			break;
 
@@ -3077,6 +3181,21 @@ void NWidgetLeaf::Draw(const Window *w)
 
 		case WWT_ARROWBTN:
 		case WWT_PUSHARROWBTN: {
+#ifdef WITH_GODOT
+			if (ModernUISkinActive()) {
+				ModernDrawButton(r, this->colour, clicked);
+				ModernArrowDir dir;
+				switch (this->widget_data.arrow_widget_type) {
+					case ArrowWidgetType::Decrease: dir = (_current_text_dir != TD_RTL) ? ModernArrowDir::Left : ModernArrowDir::Right; break;
+					case ArrowWidgetType::Increase: dir = (_current_text_dir == TD_RTL) ? ModernArrowDir::Left : ModernArrowDir::Right; break;
+					case ArrowWidgetType::Left:     dir = ModernArrowDir::Left; break;
+					case ArrowWidgetType::Right:    dir = ModernArrowDir::Right; break;
+					default: NOT_REACHED();
+				}
+				ModernDrawArrowGlyph(r, dir, 225);
+				break;
+			}
+#endif
 			SpriteID sprite;
 			switch (this->widget_data.arrow_widget_type) {
 				case ArrowWidgetType::Decrease: sprite = _current_text_dir != TD_RTL ? SPR_ARROW_LEFT : SPR_ARROW_RIGHT; break;
@@ -3151,7 +3270,14 @@ void NWidgetLeaf::Draw(const Window *w)
 
 	if (this->IsDisabled() && this->type != WWT_BOOLBTN) {
 		/* WWT_BOOLBTN is excluded as it draws its own disabled state. */
-		GfxFillRect(r.Shrink(WidgetDimensions::scaled.bevel), GetColourGradient(this->colour, Shade::Darker), FillRectMode::Checker);
+#ifdef WITH_GODOT
+		if (ModernUISkinActive()) {
+			ModernDrawDisabledOverlay(r);
+		} else
+#endif
+		{
+			GfxFillRect(r.Shrink(WidgetDimensions::scaled.bevel), GetColourGradient(this->colour, Shade::Darker), FillRectMode::Checker);
+		}
 	}
 
 	DrawOutline(w, this);

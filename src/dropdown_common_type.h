@@ -34,6 +34,7 @@ public:
 	explicit DropDownDivider(Args&&... args) : TBase(std::forward<Args>(args)...) {}
 
 	bool Selectable() const override { return false; }
+	bool IsDivider() const override { return true; }
 	uint Height() const override { return std::max<uint>(GetCharacterHeight(TFs), this->TBase::Height()); }
 
 	void Draw(const Rect &full, const Rect &, bool, int, Colours bg_colour) const override
@@ -75,6 +76,14 @@ public:
 	{
 		this->string = std::move(string);
 		this->dim = GetStringBoundingBox(this->string, TFs);
+	}
+
+	std::string GetPlainText() const override
+	{
+		std::string base = this->TBase::GetPlainText();
+		if (base.empty()) return this->string;
+		if (this->string.empty()) return base;
+		return TEnd ? (base + " · " + this->string) : (this->string + " · " + base);
 	}
 
 	uint Height() const override
@@ -173,6 +182,7 @@ public:
 	}
 
 	uint Height() const override { return std::max<uint>(this->dim.height, this->TBase::Height()); }
+	int GetCheckState() const override { return this->checked ? 1 : 0; }
 	uint Width() const override { return this->dim.width + WidgetDimensions::scaled.hsep_wide + this->TBase::Width(); }
 
 	int OnClick(const Rect &r, const Point &pt) const override
@@ -254,6 +264,7 @@ public:
 	explicit DropDownIndent(uint indent, Args&&... args) : TBase(std::forward<Args>(args)...), indent(indent) {}
 
 	uint Width() const override { return this->indent * WidgetDimensions::scaled.hsep_indent + this->TBase::Width(); }
+	uint GetIndent() const override { return this->indent; }
 
 	int OnClick(const Rect &r, const Point &pt) const override
 	{
