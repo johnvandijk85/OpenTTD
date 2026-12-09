@@ -286,8 +286,8 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 			// Yellow jacket legs into sea + main steel deck grating
 			for (int lx = -1; lx <= 1; lx += 2) {
 				for (int lz = -1; lz <= 1; lz += 2) {
-					b.add_box(Vector3(tile_center.x + lx * 0.36f, tile_center.y + 0.18f, tile_center.z + lz * 0.36f),
-						Vector3(0.08f, 0.34f, 0.08f), hazard_yellow, 5.0f, 0.8f);
+					b.add_box(Vector3(tile_center.x + lx * 0.36f, tile_center.y + 0.06f, tile_center.z + lz * 0.36f),
+						Vector3(0.08f, 0.58f, 0.08f), hazard_yellow, 5.0f, 0.8f);
 				}
 			}
 			b.add_box(deck_c, Vector3(0.98f, 0.09f, 0.98f), dark_steel, 5.0f, 0.8f);
@@ -303,7 +303,7 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 				b.add_prism_cone(deck_c + Vector3(0, 0.04f, 0), 0.30f, 0.15f, 0.65f, 4, hazard_red, 5.0f, 0.8f);
 				b.add_prism_cone(deck_c + Vector3(0, 0.69f, 0), 0.15f, 0.06f, 0.65f, 4, white_tank, 5.0f, 0.8f);
 				b.add_box(deck_c + Vector3(0, 1.38f, 0), Vector3(0.14f, 0.08f, 0.14f), hazard_red, 5.0f, 0.8f);
-				b.add_cylinder_h(tile_center, deck_c + Vector3(0, 0.60f, 0), 0.035f, 8, steel, 5.0f, 0.8f);
+				b.add_cylinder_h(tile_center + Vector3(0, -0.22f, 0), deck_c + Vector3(0, 0.60f, 0), 0.035f, 8, steel, 5.0f, 0.8f);
 			} else if (gfx == 26) {
 				// White & orange marine Crew Quarters + wheelhouse + orange lifeboat
 				b.add_box(deck_c + Vector3(0, 0.24f, 0), Vector3(0.76f, 0.38f, 0.72f), white_tank, 0.0f, 0.45f);

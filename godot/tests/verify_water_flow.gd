@@ -49,6 +49,7 @@ func _build_shots() -> int:
 	if not flat_river.is_empty():
 		var fr: Dictionary = flat_river[0]
 		shots.append({"name": "04_calm_water_compare", "tx": int(fr["tx"]), "ty": int(fr["ty"]), "yaw": 45.0, "pitch": 38.0, "dist": 18.0})
+		shots.append({"name": "05_flat_river_banks_closeup", "tx": int(fr["tx"]), "ty": int(fr["ty"]), "yaw": 45.0, "pitch": 22.0, "dist": 10.0})
 	elif not sea.is_empty():
 		var sr: Dictionary = sea[0]
 		shots.append({"name": "04_calm_water_compare", "tx": int(sr["tx"]), "ty": int(sr["ty"]), "yaw": 45.0, "pitch": 38.0, "dist": 18.0})
