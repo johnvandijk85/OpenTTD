@@ -115,6 +115,7 @@ private:
 	void update_mouse_mode(bool force_visible = false);
 	godot::Vector2 get_fb_scale() const;
 	godot::Vector2i map_viewport_pos_to_fb(const godot::Vector2 &viewport_pos) const;
+	float compute_ui_scale() const;
 	godot::String resolve_data_directory() const;
 
 	void on_resized();
@@ -154,6 +155,7 @@ private:
 	int fb_blitter_mode = -1;
 	int requested_width = 0;
 	int requested_height = 0;
+	float last_ui_scale = 1.0f;
 
 	bool cursor_captured = false;
 	bool cursor_claimed = false;

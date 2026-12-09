@@ -1847,7 +1847,10 @@ int GetAutomaticScale()
 {
 #ifdef WITH_GODOT
 	if (_screen.width >= 960 && _screen.height >= 640) {
-		return std::max(150, GetTargetScale(640, 480));
+		float ui_scale = Godot3DGetUIScale();
+		int min_scale = static_cast<int>(150.0f * ui_scale + 0.5f);
+		min_scale = Clamp((min_scale / 25) * 25, MIN_INTERFACE_SCALE, MAX_INTERFACE_SCALE);
+		return std::max(min_scale, GetTargetScale(640, 480));
 	}
 #endif
 	return GetTargetScale(640, 480);

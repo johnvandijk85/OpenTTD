@@ -93,6 +93,7 @@ namespace {
 
 std::atomic<bool> _godot_3d_enabled{true};
 std::atomic<bool> _godot_modern_menu_enabled{true};
+std::atomic<float> _godot_ui_scale{1.0f};
 std::atomic<uint32_t> _godot_3d_map_generation{1};
 std::atomic<bool> _godot_3d_camera_jump_pending{false};
 std::atomic<int32_t> _godot_3d_zoom_steps{0};
@@ -636,6 +637,16 @@ void Godot3DSetModernMenuEnabled(bool enabled)
 bool Godot3DIsModernMenuEnabled()
 {
 	return _godot_modern_menu_enabled.load();
+}
+
+void Godot3DSetUIScale(float scale)
+{
+	_godot_ui_scale.store(std::clamp(scale, 1.0f, 4.0f));
+}
+
+float Godot3DGetUIScale()
+{
+	return _godot_ui_scale.load();
 }
 
 void Godot3DGetMenuState(Godot3DMenuState &out)

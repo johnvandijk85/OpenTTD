@@ -19,6 +19,9 @@ var map_cam_before: Vector2 = Vector2.ZERO
 var loan_before: int = 0
 
 func _init() -> void:
+	var env_dir := OS.get_environment("OPENTTD_MENU_VERIFY_DIR")
+	if not env_dir.is_empty():
+		out_dir = env_dir
 	DirAccess.make_dir_recursive_absolute(out_dir)
 
 	var scene: PackedScene = ResourceLoader.load("res://scenes/main.tscn")
@@ -47,6 +50,13 @@ func _fail(msg: String) -> void:
 	if openttd != null:
 		openttd.stop_game()
 	quit(1)
+
+func _to_window_event_pos(logical_pos: Vector2) -> Vector2:
+	var vp_sz := main_node.get_viewport_rect().size
+	var win_sz := Vector2(get_root().size)
+	if vp_sz.x > 0.0 and vp_sz.y > 0.0 and win_sz.x > 0.0 and win_sz.y > 0.0:
+		return Vector2(logical_pos.x * win_sz.x / vp_sz.x, logical_pos.y * win_sz.y / vp_sz.y)
+	return logical_pos
 
 func _save_shot(filename: String) -> void:
 	var img: Image = get_root().get_texture().get_image()
@@ -109,28 +119,32 @@ func _process(_delta: float) -> bool:
 		title_target_before = cam_before["target"] as Vector3
 		title_dist_before = float(cam_before["distance"])
 
+		var vp_sz := main_node.get_viewport_rect().size
+		var p_start := _to_window_event_pos(vp_sz * Vector2(0.72, 0.52))
+		var p_end := _to_window_event_pos(vp_sz * Vector2(0.58, 0.40))
+
 		var press := InputEventMouseButton.new()
 		press.button_index = MOUSE_BUTTON_LEFT
 		press.pressed = true
-		press.position = Vector2(860, 420)
+		press.position = p_start
 		Input.parse_input_event(press)
 
 		var move := InputEventMouseMotion.new()
-		move.position = Vector2(700, 320)
-		move.relative = Vector2(-160, -100)
+		move.position = p_end
+		move.relative = p_end - p_start
 		Input.parse_input_event(move)
 
 		var rel := InputEventMouseButton.new()
 		rel.button_index = MOUSE_BUTTON_LEFT
 		rel.pressed = false
-		rel.position = Vector2(700, 320)
+		rel.position = p_end
 		Input.parse_input_event(rel)
 
 		var wh := InputEventMouseButton.new()
 		wh.button_index = MOUSE_BUTTON_WHEEL_UP
 		wh.pressed = true
 		wh.factor = 1.5
-		wh.position = Vector2(700, 320)
+		wh.position = p_end
 		Input.parse_input_event(wh)
 		Input.flush_buffered_events()
 
@@ -212,9 +226,12 @@ func _process(_delta: float) -> bool:
 		if Input.get_mouse_mode() != Input.MOUSE_MODE_VISIBLE:
 			_fail("Expected OS native mouse cursor visible in gameplay, got mode=" + str(Input.get_mouse_mode()))
 			return true
+		var vp_w := game_toolbar.get_viewport_rect().size.x
+		var phys_sz := get_root().size
+		print("VIEWPORT_INFO: phys=", phys_sz, " logical=", game_toolbar.get_viewport_rect().size)
 		print("TOOLBAR_RECT: pos=", tb_panel.position, " size=", tb_panel.size)
-		if tb_panel.size.y > 76.0 or tb_panel.size.x > 1276.0 or tb_panel.position.x < 4.0 or (tb_panel.position.x + tb_panel.size.x) > 1276.0:
-			_fail("Toolbar must sit centered on ONE single row inside viewport, got pos=%s size=%s" % [str(tb_panel.position), str(tb_panel.size)])
+		if tb_panel.size.y > 76.0 or tb_panel.size.x > (vp_w - 4.0) or tb_panel.position.x < 4.0 or (tb_panel.position.x + tb_panel.size.x) > (vp_w - 4.0):
+			_fail("Toolbar must sit centered on ONE single row inside viewport, got pos=%s size=%s vp_w=%s" % [str(tb_panel.position), str(tb_panel.size), str(vp_w)])
 			return true
 		_save_shot("04_ingame_modern_toolbar.png")
 
@@ -373,7 +390,7 @@ func _process(_delta: float) -> bool:
 		openttd.worldmap_set_mode(3)
 		var canvas := worldmap_panel.find_child("*MapCanvas*", true, false) as Control
 		if canvas != null:
-			var click_pos := canvas.global_position + canvas.size * Vector2(0.22, 0.25)
+			var click_pos := _to_window_event_pos(canvas.global_position + canvas.size * Vector2(0.22, 0.25))
 			var mb := InputEventMouseButton.new()
 			mb.button_index = MOUSE_BUTTON_LEFT
 			mb.pressed = true

@@ -39,6 +39,11 @@ inline bool IsSubViewportTag(uint8_t a)
 	return a >= 1 && a <= 6;
 }
 
+inline float ModernUIScale()
+{
+	return std::clamp(Godot3DGetUIScale(), 1.0f, 4.0f);
+}
+
 inline Colour *GetPixelPtr(const DrawPixelInfo *dpi, int px, int py)
 {
 	int lx = px - dpi->left;
@@ -181,6 +186,8 @@ void FillRoundedRect(const Rect &r, float radius, Colour fill, Colour border, bo
 
 	ClearAnimInClippedRect(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
 
+	float ui_s = ModernUIScale();
+	float border_w = 1.1f * ui_s;
 	Colour *base = reinterpret_cast<Colour *>(dpi->dst_ptr);
 	for (int py = y0; py <= y1; ++py) {
 		Colour *row = base + static_cast<ptrdiff_t>(py - dpi->top) * dpi->pitch + (x0 - dpi->left);
@@ -194,7 +201,7 @@ void FillRoundedRect(const Rect &r, float radius, Colour fill, Colour border, bo
 			float dist = std::sqrt(qx * qx + qy * qy) + std::min(std::max(dx, dy), 0.0f) - rad;
 			if (dist > 0.6f) continue;
 
-			if (dist >= -1.1f && border.a > 0) {
+			if (dist >= -border_w && border.a > 0) {
 				float cov = std::clamp(0.6f - dist, 0.0f, 1.0f);
 				if (blend_edges) {
 					dst = BlendOver(dst, border.r, border.g, border.b, static_cast<uint8_t>(cov * border.a));
@@ -257,15 +264,17 @@ void DrawSegmentAA(float x0, float y0, float x1, float y1, float half_thick, Col
 
 void ModernDrawPanel(const Rect &r, Colours colour, FrameFlags flags)
 {
+	float ui_s = ModernUIScale();
+	int rim_w = std::max(1, static_cast<int>(std::lround(ui_s)));
 	if (flags.Test(FrameFlag::Transparent)) {
 		BlendRectRGBA(r, 8, 14, 24, 152);
 		return;
 	}
 	if (flags.Test(FrameFlag::BorderOnly)) {
-		Rect top{r.left, r.top, r.right, r.top};
-		Rect bot{r.left, r.bottom, r.right, r.bottom};
-		Rect lft{r.left, r.top, r.left, r.bottom};
-		Rect rgt{r.right, r.top, r.right, r.bottom};
+		Rect top{r.left, r.top, r.right, std::min(r.bottom, r.top + rim_w - 1)};
+		Rect bot{r.left, std::max(r.top, r.bottom - rim_w + 1), r.right, r.bottom};
+		Rect lft{r.left, r.top, std::min(r.right, r.left + rim_w - 1), r.bottom};
+		Rect rgt{std::max(r.left, r.right - rim_w + 1), r.top, r.right, r.bottom};
 		Colour bc(58, 82, 112, 245);
 		FillRectRGBA(top, bc);
 		FillRectRGBA(bot, bc);
@@ -274,27 +283,28 @@ void ModernDrawPanel(const Rect &r, Colours colour, FrameFlags flags)
 		return;
 	}
 	if (flags.Test(FrameFlag::Lowered) && flags.Test(FrameFlag::Darkened)) {
-		FillRoundedRect(r, 6.0f, Colour(9, 15, 25, 244), Colour(48, 68, 96, 250));
+		FillRoundedRect(r, 6.0f * ui_s, Colour(9, 15, 25, 244), Colour(48, 68, 96, 250));
 		return;
 	}
 	if (flags.Test(FrameFlag::Lowered)) {
 		Colour bg(16, 26, 40, 240);
 		if (colour == Colours::Green) bg = Colour(16, 86, 60, 244);
-		FillRoundedRect(r, 5.0f, bg, Colour(54, 78, 108, 248));
+		FillRoundedRect(r, 5.0f * ui_s, bg, Colour(54, 78, 108, 248));
 		return;
 	}
 	FillRectRGBA(r, Colour(14, 22, 34, 234));
 	Colour rim(42, 60, 84, 240);
-	FillRectRGBA({r.left, r.top, r.right, r.top}, rim);
-	FillRectRGBA({r.left, r.bottom, r.right, r.bottom}, rim);
-	FillRectRGBA({r.left, r.top, r.left, r.bottom}, rim);
-	FillRectRGBA({r.right, r.top, r.right, r.bottom}, rim);
+	FillRectRGBA({r.left, r.top, r.right, std::min(r.bottom, r.top + rim_w - 1)}, rim);
+	FillRectRGBA({r.left, std::max(r.top, r.bottom - rim_w + 1), r.right, r.bottom}, rim);
+	FillRectRGBA({r.left, r.top, std::min(r.right, r.left + rim_w - 1), r.bottom}, rim);
+	FillRectRGBA({std::max(r.left, r.right - rim_w + 1), r.top, r.right, r.bottom}, rim);
 }
 
 void ModernDrawButton(const Rect &r, Colours colour, bool lowered)
 {
-	Rect br = (r.Width() >= 10 && r.Height() >= 10) ? r.Shrink(1) : r;
-	float rad = std::clamp(static_cast<float>(std::min(br.Width(), br.Height())) * 0.28f, 3.0f, 7.0f);
+	float ui_s = ModernUIScale();
+	Rect br = (r.Width() >= 10 && r.Height() >= 10) ? r.Shrink(ScaleGUITrad(1)) : r;
+	float rad = std::clamp(static_cast<float>(std::min(br.Width(), br.Height())) * 0.28f, 3.0f * ui_s, 7.0f * ui_s);
 
 	Colour fill(29, 43, 63, 255);
 	Colour border(74, 102, 138, 255);
@@ -323,29 +333,32 @@ void ModernDrawDisabledOverlay(const Rect &r)
 
 void ModernDrawCaption(const Rect &r, Colours, Owner owner)
 {
+	int rim_w = std::max(1, static_cast<int>(std::lround(ModernUIScale())));
 	FillRectRGBA(r, Colour(20, 32, 49, 246));
-	FillRectRGBA({r.left, r.bottom, r.right, r.bottom}, Colour(56, 80, 112, 250));
+	FillRectRGBA({r.left, std::max(r.top, r.bottom - rim_w + 1), r.right, r.bottom}, Colour(56, 80, 112, 250));
 	if (owner < MAX_COMPANIES) {
 		PixelColour pc = GetColourGradient(_company_colours[owner], Shade::Normal);
 		Colour c = _cur_palette.palette[pc.p];
 		int bar_w = std::max(3, ScaleGUITrad(4));
-		FillRectRGBA({r.left, r.top, std::min(r.right, r.left + bar_w), r.bottom - 1}, Colour(c.r, c.g, c.b, 255));
+		FillRectRGBA({r.left, r.top, std::min(r.right, r.left + bar_w), std::max(r.top, r.bottom - rim_w)}, Colour(c.r, c.g, c.b, 255));
 	}
 }
 
 void ModernDrawChromeButton(const Rect &r, ModernChromeIcon icon, bool active)
 {
+	float ui_s = ModernUIScale();
+	int rim_w = std::max(1, static_cast<int>(std::lround(ui_s)));
 	FillRectRGBA(r, Colour(20, 32, 49, 246));
-	FillRectRGBA({r.left, r.bottom, r.right, r.bottom}, Colour(56, 80, 112, 250));
+	FillRectRGBA({r.left, std::max(r.top, r.bottom - rim_w + 1), r.right, r.bottom}, Colour(56, 80, 112, 250));
 	if (active) {
 		Rect pill = r.Shrink(ScaleGUITrad(2));
-		FillRoundedRect(pill, 4.0f, Colour(16, 112, 184, 255), Colour(96, 204, 255, 255));
+		FillRoundedRect(pill, 4.0f * ui_s, Colour(16, 112, 184, 255), Colour(96, 204, 255, 255));
 	}
 
 	float cx = static_cast<float>(r.left + r.right + 1) * 0.5f;
 	float cy = static_cast<float>(r.top + r.bottom + 1) * 0.5f;
-	float s = std::clamp(static_cast<float>(std::min(r.Width(), r.Height())) * 0.25f, 3.0f, 6.5f);
-	float lw = std::clamp(s * 0.22f, 0.75f, 1.35f);
+	float s = std::clamp(static_cast<float>(std::min(r.Width(), r.Height())) * 0.25f, 3.0f * ui_s, 6.5f * ui_s);
+	float lw = std::clamp(s * 0.22f, 0.75f * ui_s, 1.35f * ui_s);
 	Colour fg(218, 232, 248, 245);
 	if (active) fg = Colour(255, 255, 255, 255);
 
@@ -389,10 +402,11 @@ void ModernDrawChromeButton(const Rect &r, ModernChromeIcon icon, bool active)
 
 void ModernDrawCloseGlyph(const Rect &r)
 {
+	float ui_s = ModernUIScale();
 	float cx = static_cast<float>(r.left + r.right + 1) * 0.5f;
 	float cy = static_cast<float>(r.top + r.bottom + 1) * 0.5f;
-	float s = std::clamp(static_cast<float>(std::min(r.Width(), r.Height())) * 0.24f, 2.8f, 6.0f);
-	float lw = std::clamp(s * 0.22f, 0.75f, 1.3f);
+	float s = std::clamp(static_cast<float>(std::min(r.Width(), r.Height())) * 0.24f, 2.8f * ui_s, 6.0f * ui_s);
+	float lw = std::clamp(s * 0.22f, 0.75f * ui_s, 1.3f * ui_s);
 	Colour fg(218, 232, 248, 245);
 	DrawSegmentAA(cx - s, cy - s, cx + s, cy + s, lw, fg);
 	DrawSegmentAA(cx + s, cy - s, cx - s, cy + s, lw, fg);
@@ -400,10 +414,11 @@ void ModernDrawCloseGlyph(const Rect &r)
 
 void ModernDrawArrowGlyph(const Rect &r, ModernArrowDir dir, uint8_t shade)
 {
+	float ui_s = ModernUIScale();
 	float cx = static_cast<float>(r.left + r.right + 1) * 0.5f;
 	float cy = static_cast<float>(r.top + r.bottom + 1) * 0.5f;
-	float s = std::clamp(static_cast<float>(std::min(r.Width(), r.Height())) * 0.24f, 2.8f, 5.5f);
-	float lw = std::clamp(s * 0.26f, 0.75f, 1.3f);
+	float s = std::clamp(static_cast<float>(std::min(r.Width(), r.Height())) * 0.24f, 2.8f * ui_s, 5.5f * ui_s);
+	float lw = std::clamp(s * 0.26f, 0.75f * ui_s, 1.3f * ui_s);
 	Colour col(shade, std::min<uint8_t>(255, shade), 255, 245);
 	switch (dir) {
 		case ModernArrowDir::Up:
@@ -477,9 +492,10 @@ void ModernDrawFrame(const Rect &r, int text_left, int text_right, bool has_text
 
 void ModernDrawDropdownButton(const Rect &r, Colours, bool btn_clicked, bool dd_clicked, int dd_width, bool rtl)
 {
-	Rect br = (r.Width() >= 10 && r.Height() >= 10) ? r.Shrink(1) : r;
+	float ui_s = ModernUIScale();
+	Rect br = (r.Width() >= 10 && r.Height() >= 10) ? r.Shrink(ScaleGUITrad(1)) : r;
 	bool active = btn_clicked || dd_clicked;
-	FillRoundedRect(br, 6.0f,
+	FillRoundedRect(br, 6.0f * ui_s,
 		active ? Colour(16, 106, 174, 255) : Colour(24, 36, 54, 255),
 		active ? Colour(96, 204, 255, 255) : Colour(74, 104, 142, 255));
 	int div_x = rtl ? (br.left + dd_width) : (br.right - dd_width);
@@ -508,12 +524,12 @@ void ModernDrawToggleSwitch(const Rect &r, bool state, bool clickable)
 
 void ModernDrawTooltipBg(const Rect &r)
 {
-	FillRoundedRect(r, 7.0f, Colour(14, 22, 35, 244), Colour(110, 178, 236, 235));
+	FillRoundedRect(r, 7.0f * ModernUIScale(), Colour(14, 22, 35, 244), Colour(110, 178, 236, 235));
 }
 
 void ModernDrawListHighlight(const Rect &r)
 {
-	FillRoundedRect(r.Shrink(1, 0), 5.0f, Colour(18, 108, 178, 248), Colour(96, 204, 255, 230));
+	FillRoundedRect(r.Shrink(1, 0), 5.0f * ModernUIScale(), Colour(18, 108, 178, 248), Colour(96, 204, 255, 230));
 }
 
 void ModernDrawMatrixLines(const Rect &r, int num_columns, int num_rows, int col_width, int row_height)
@@ -533,7 +549,7 @@ void ModernDrawMatrixLines(const Rect &r, int num_columns, int num_rows, int col
 
 void ModernDrawEditBoxBg(const Rect &r, bool focused)
 {
-	FillRoundedRect(r.Shrink(1), 6.0f, Colour(9, 15, 25, 248),
+	FillRoundedRect(r.Shrink(ScaleGUITrad(1)), 6.0f * ModernUIScale(), Colour(9, 15, 25, 248),
 		focused ? Colour(96, 204, 255, 255) : Colour(64, 90, 124, 245));
 }
 
@@ -544,7 +560,8 @@ void ModernRoundWindowCorners(const Window *w)
 	if (dpi == nullptr || dpi->dst_ptr == nullptr) return;
 	if (w->width < 8 || w->height < 8) return;
 
-	float rad = (w->window_class == WindowClass::ToolTips || w->window_class == WindowClass::DropdownMenu) ? 7.0f : 10.0f;
+	float ui_s = ModernUIScale();
+	float rad = ((w->window_class == WindowClass::ToolTips || w->window_class == WindowClass::DropdownMenu) ? 7.0f : 10.0f) * ui_s;
 	float half_w = static_cast<float>(w->width) * 0.5f;
 	float half_h = static_cast<float>(w->height) * 0.5f;
 	rad = std::min(rad, std::min(half_w, half_h));
@@ -557,7 +574,9 @@ void ModernRoundWindowCorners(const Window *w)
 	int y1 = std::min(w->height - 1, dpi->top + dpi->height - 1);
 	if (x0 > x1 || y0 > y1) return;
 
-	int irad = static_cast<int>(std::ceil(rad)) + 2;
+	float rim_w = 1.3f * ui_s;
+	int irad = static_cast<int>(std::ceil(rad)) + static_cast<int>(std::ceil(ui_s)) + 1;
+	int skip_band = std::max(2, static_cast<int>(std::ceil(rim_w)) + 1);
 	Colour *base = reinterpret_cast<Colour *>(dpi->dst_ptr);
 	auto *vd = dynamic_cast<VideoDriver_Godot *>(VideoDriver::GetInstance());
 
@@ -567,8 +586,8 @@ void ModernRoundWindowCorners(const Window *w)
 		float dy = std::abs(static_cast<float>(py) + 0.5f - half_h) - by;
 
 		for (int px = x0; px <= x1; ++px) {
-			if (!in_top_bot_band && px >= 2 && px <= w->width - 3) {
-				px = w->width - 3;
+			if (!in_top_bot_band && px >= skip_band && px <= w->width - 1 - skip_band) {
+				px = w->width - 1 - skip_band;
 				continue;
 			}
 			Colour &dst = row[px - x0];
@@ -582,7 +601,7 @@ void ModernRoundWindowCorners(const Window *w)
 			if (dist > 0.5f) {
 				dst.data = 0U;
 				ClearAnimForPixel(&dst, vd);
-			} else if (dist > -1.3f) {
+			} else if (dist > -rim_w) {
 				float cov = std::clamp(0.5f - dist, 0.0f, 1.0f);
 				Colour rim = BlendOver(dst, 176, 214, 255, 68);
 				uint8_t out_a = std::clamp<uint8_t>(static_cast<uint8_t>(std::round(cov * static_cast<float>(rim.a))), 7, 179);

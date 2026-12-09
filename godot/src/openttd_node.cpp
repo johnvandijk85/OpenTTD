@@ -376,6 +376,10 @@ void OpenTTDGame::start_game() {
 
 	this->setup_callbacks();
 
+	float ui_scale = this->compute_ui_scale();
+	this->last_ui_scale = ui_scale;
+	Godot3DSetUIScale(ui_scale);
+
 	Vector2 sz = this->get_size();
 	if (sz.x < 640.0f || sz.y < 480.0f) {
 		if (Viewport *vp = this->get_viewport(); vp != nullptr) {
@@ -385,8 +389,8 @@ void OpenTTDGame::start_game() {
 			}
 		}
 	}
-	int w = (sz.x >= 640.0f) ? static_cast<int>(std::round(sz.x)) : 1280;
-	int h = (sz.y >= 480.0f) ? static_cast<int>(std::round(sz.y)) : 800;
+	int w = (sz.x >= 640.0f) ? std::max(static_cast<int>(std::round(sz.x * ui_scale)), 640) : 1280;
+	int h = (sz.y >= 480.0f) ? std::max(static_cast<int>(std::round(sz.y * ui_scale)), 480) : 800;
 	this->requested_width = w;
 	this->requested_height = h;
 
@@ -564,8 +568,13 @@ void OpenTTDGame::sync_viewport_size() {
 	if (sz.x < 100.0f || sz.y < 100.0f) {
 		return;
 	}
-	int w = std::max(static_cast<int>(std::round(sz.x)), 640);
-	int h = std::max(static_cast<int>(std::round(sz.y)), 480);
+	float ui_scale = this->compute_ui_scale();
+	if (std::abs(ui_scale - this->last_ui_scale) > 0.01f) {
+		this->last_ui_scale = ui_scale;
+		Godot3DSetUIScale(ui_scale);
+	}
+	int w = std::max(static_cast<int>(std::round(sz.x * ui_scale)), 640);
+	int h = std::max(static_cast<int>(std::round(sz.y * ui_scale)), 480);
 	if (w != this->requested_width || h != this->requested_height) {
 		this->requested_width = w;
 		this->requested_height = h;
@@ -1121,6 +1130,22 @@ void OpenTTDGame::on_mouse_exited() {
 	ev.type = GodotInputEvent::Type::MouseEnterLeave;
 	ev.inside = false;
 	GodotVideoPushInputEvent(std::move(ev));
+}
+
+float OpenTTDGame::compute_ui_scale() const {
+	if (!this->use_hidpi) return 1.0f;
+	Viewport *vp = this->get_viewport();
+	Window *win = Object::cast_to<Window>(vp);
+	if (vp != nullptr && win != nullptr) {
+		Vector2 logical_vp = vp->get_visible_rect().size;
+		Vector2i phys = win->get_size();
+		if (phys.x > 0 && phys.y > 0 && logical_vp.x > 10.0f && logical_vp.y > 10.0f) {
+			float sx = static_cast<float>(phys.x) / logical_vp.x;
+			float sy = static_cast<float>(phys.y) / logical_vp.y;
+			return std::clamp(std::min(sx, sy), 1.0f, 3.0f);
+		}
+	}
+	return 1.0f;
 }
 
 Vector2 OpenTTDGame::get_fb_scale() const {

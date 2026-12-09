@@ -355,6 +355,8 @@ bool Godot3DIsEnabled();
 
 void Godot3DSetModernMenuEnabled(bool enabled);
 bool Godot3DIsModernMenuEnabled();
+void Godot3DSetUIScale(float scale);
+float Godot3DGetUIScale();
 void Godot3DGetMenuState(Godot3DMenuState &out);
 bool Godot3DTriggerMainMenuAction(Godot3DMenuAction action);
 void Godot3DGetToolbarState(Godot3DToolbarState &out);
