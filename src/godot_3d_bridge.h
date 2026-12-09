@@ -165,6 +165,8 @@ struct Godot3DSelectionData {
 	int32_t pos_ty = 0;
 	int32_t size_tx = 1;
 	int32_t size_ty = 1;
+	int32_t offs_tx = 0;
+	int32_t offs_ty = 0;
 	int32_t outer_tx = 0;
 	int32_t outer_ty = 0;
 	bool is_diagonal = false;
@@ -173,6 +175,12 @@ struct Godot3DSelectionData {
 	int32_t red_ty = -1;
 	uint8_t style = 0; ///< 0=none, 1=rect, 2=point, 3=line, 4=rail
 	int8_t depot_dir = -1; ///< -1=none, 0..3=DiagDirection for depot placement preview
+};
+
+struct Godot3DCoverageTile {
+	int32_t tx = 0;
+	int32_t ty = 0;
+	uint8_t kind = 0; ///< 1=white (station footprint), 2=blue (coverage area), 3=red (uncovered town house)
 };
 
 struct Godot3DLabelData {
@@ -410,6 +418,7 @@ void Godot3DFillChunk(int cx, int cy, int chunk_size, std::vector<Godot3DTileDat
 void Godot3DFillChunkPadded(int cx, int cy, int chunk_size, int pad, std::vector<Godot3DTileData> &out);
 void Godot3DCollectVehicles(std::vector<Godot3DVehicleData> &out);
 void Godot3DGetSelection(Godot3DSelectionData &out);
+void Godot3DCollectCoverageTiles(std::vector<Godot3DCoverageTile> &out);
 void Godot3DCollectLabels(std::vector<Godot3DLabelData> &out, int max_labels = 128);
 void Godot3DCollectTextEffects(std::vector<Godot3DTextEffectData> &out, int max_effects = 64);
 void Godot3DCollectIndustries(std::vector<Godot3DIndustryInfo> &out);

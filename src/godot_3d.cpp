@@ -66,6 +66,7 @@
 #include "tunnel_map.h"
 #include "tunnelbridge_map.h"
 #include "vehicle_base.h"
+#include "waypoint_base.h"
 #include "train.h"
 #include "roadveh.h"
 #include "ship.h"
@@ -89,6 +90,7 @@
 #include <atomic>
 #include <cmath>
 #include <mutex>
+#include <unordered_map>
 
 #include "safeguards.h"
 
@@ -1430,6 +1432,8 @@ void Godot3DGetSelection(Godot3DSelectionData &out)
 		out.pos_ty = _thd.pos.y / TILE_SIZE;
 		out.size_tx = std::max<int32_t>(1, static_cast<int32_t>(_thd.size.x / TILE_SIZE));
 		out.size_ty = std::max<int32_t>(1, static_cast<int32_t>(_thd.size.y / TILE_SIZE));
+		out.offs_tx = _thd.offs.x / TILE_SIZE;
+		out.offs_ty = _thd.offs.y / TILE_SIZE;
 		out.outer_tx = _thd.outersize.x / TILE_SIZE;
 		out.outer_ty = _thd.outersize.y / TILE_SIZE;
 		out.is_diagonal = _thd.diagonal;
@@ -1454,6 +1458,147 @@ void Godot3DGetSelection(Godot3DSelectionData &out)
 				out.depot_dir = static_cast<int8_t>(ResolveRoadDepotBuildDirection(hover_tile));
 			}
 		}
+	});
+}
+
+extern const Station *_viewport_highlight_station;
+extern const Station *_viewport_highlight_station_rect;
+extern const Waypoint *_viewport_highlight_waypoint;
+extern const Waypoint *_viewport_highlight_waypoint_rect;
+extern const Town *_viewport_highlight_town;
+
+void Godot3DCollectCoverageTiles(std::vector<Godot3DCoverageTile> &out)
+{
+	out.clear();
+	GodotVideoWithStateLock([&]() {
+		if (Map::Size() == 0) return;
+
+		bool has_placement_cov = ((_thd.drawstyle & HT_DRAG_MASK) != HT_NONE && !_thd.diagonal &&
+		                          _thd.outersize.x > 0 && _thd.outersize.y > 0);
+		bool has_viewport_hl = (_viewport_highlight_station != nullptr ||
+		                        _viewport_highlight_station_rect != nullptr ||
+		                        _viewport_highlight_waypoint != nullptr ||
+		                        _viewport_highlight_waypoint_rect != nullptr ||
+		                        _viewport_highlight_town != nullptr);
+		if (!has_placement_cov && !has_viewport_hl) return;
+
+		std::unordered_map<uint64_t, uint8_t> tile_map;
+		auto prio = [](uint8_t k) -> int {
+			if (k == 1) return 3; // White (station)
+			if (k == 3) return 2; // Red (uncovered house)
+			return 1;             // Blue (coverage)
+		};
+		auto add_tile = [&](int32_t tx, int32_t ty, uint8_t kind) {
+			if (tx < 0 || ty < 0 ||
+			    static_cast<uint32_t>(tx) >= Map::MaxX() || static_cast<uint32_t>(ty) >= Map::MaxY()) {
+				return;
+			}
+			TileIndex tile = TileXY(static_cast<uint32_t>(tx), static_cast<uint32_t>(ty));
+			if (IsTileType(tile, TileType::Void)) return;
+			uint64_t key = (static_cast<uint64_t>(static_cast<uint32_t>(tx)) << 32) |
+			               static_cast<uint64_t>(static_cast<uint32_t>(ty));
+			auto it = tile_map.find(key);
+			if (it == tile_map.end() || prio(kind) > prio(it->second)) {
+				tile_map[key] = kind;
+			}
+		};
+
+		if (has_placement_cov) {
+			int32_t x0 = (_thd.pos.x + _thd.offs.x) / TILE_SIZE;
+			int32_t y0 = (_thd.pos.y + _thd.offs.y) / TILE_SIZE;
+			int32_t w = (_thd.size.x + _thd.outersize.x) / TILE_SIZE;
+			int32_t h = (_thd.size.y + _thd.outersize.y) / TILE_SIZE;
+			int32_t in_x0 = _thd.pos.x / TILE_SIZE;
+			int32_t in_y0 = _thd.pos.y / TILE_SIZE;
+			int32_t in_x1 = in_x0 + std::max<int32_t>(1, _thd.size.x / TILE_SIZE);
+			int32_t in_y1 = in_y0 + std::max<int32_t>(1, _thd.size.y / TILE_SIZE);
+			if (w > 0 && h > 0 && static_cast<int64_t>(w) * h <= 4096) {
+				for (int32_t ty = y0; ty < y0 + h; ty++) {
+					for (int32_t tx = x0; tx < x0 + w; tx++) {
+						if (tx >= in_x0 && tx < in_x1 && ty >= in_y0 && ty < in_y1) continue;
+						add_tile(tx, ty, 2);
+					}
+				}
+			}
+		}
+
+		if (_viewport_highlight_station != nullptr && !_viewport_highlight_station->catchment_tiles.IsEmpty()) {
+			for (TileIndex t : _viewport_highlight_station->catchment_tiles) {
+				uint8_t k = (IsTileType(t, TileType::Station) && GetStationIndex(t) == _viewport_highlight_station->index) ? 1 : 2;
+				add_tile(static_cast<int32_t>(TileX(t)), static_cast<int32_t>(TileY(t)), k);
+			}
+		}
+
+		if (_viewport_highlight_station_rect != nullptr && _viewport_highlight_station_rect->IsInUse()) {
+			for (TileIndex t : _viewport_highlight_station_rect->spread) {
+				uint8_t k = (IsTileType(t, TileType::Station) && GetStationIndex(t) == _viewport_highlight_station_rect->index) ? 1 : 2;
+				add_tile(static_cast<int32_t>(TileX(t)), static_cast<int32_t>(TileY(t)), k);
+			}
+		}
+
+		if (_viewport_highlight_waypoint != nullptr && _viewport_highlight_waypoint->IsInUse()) {
+			for (TileIndex t : _viewport_highlight_waypoint->spread) {
+				if (IsTileType(t, TileType::Station) && GetStationIndex(t) == _viewport_highlight_waypoint->index) {
+					add_tile(static_cast<int32_t>(TileX(t)), static_cast<int32_t>(TileY(t)), 2);
+				}
+			}
+		}
+
+		if (_viewport_highlight_waypoint_rect != nullptr && _viewport_highlight_waypoint_rect->IsInUse()) {
+			for (TileIndex t : _viewport_highlight_waypoint_rect->spread) {
+				uint8_t k = (IsTileType(t, TileType::Station) && GetStationIndex(t) == _viewport_highlight_waypoint_rect->index) ? 1 : 2;
+				add_tile(static_cast<int32_t>(TileX(t)), static_cast<int32_t>(TileY(t)), k);
+			}
+		}
+
+		if (_viewport_highlight_town != nullptr) {
+			int32_t cx = static_cast<int32_t>(TileX(_viewport_highlight_town->xy));
+			int32_t cy = static_cast<int32_t>(TileY(_viewport_highlight_town->xy));
+			int32_t x0 = std::max<int32_t>(0, cx - 24);
+			int32_t y0 = std::max<int32_t>(0, cy - 24);
+			int32_t x1 = std::min<int32_t>(static_cast<int32_t>(Map::MaxX()) - 1, cx + 24);
+			int32_t y1 = std::min<int32_t>(static_cast<int32_t>(Map::MaxY()) - 1, cy + 24);
+			for (int32_t ty = y0; ty <= y1; ty++) {
+				for (int32_t tx = x0; tx <= x1; tx++) {
+					TileIndex t = TileXY(static_cast<uint32_t>(tx), static_cast<uint32_t>(ty));
+					if (IsTileType(t, TileType::House)) {
+						if (GetTownIndex(t) == _viewport_highlight_town->index) {
+							uint8_t k = 3;
+							for (const Station *st : _viewport_highlight_town->stations_near) {
+								if (st->owner != _current_company) continue;
+								if (st->TileIsInCatchment(t)) {
+									k = 2;
+									break;
+								}
+							}
+							add_tile(tx, ty, k);
+						}
+					} else if (IsTileType(t, TileType::Station)) {
+						StationID sid = GetStationIndex(t);
+						for (const Station *st : _viewport_highlight_town->stations_near) {
+							if (st->owner != _current_company) continue;
+							if (sid == st->index) {
+								add_tile(tx, ty, 1);
+								break;
+							}
+						}
+					}
+				}
+			}
+		}
+
+		out.reserve(tile_map.size());
+		for (const auto &kv : tile_map) {
+			Godot3DCoverageTile ct;
+			ct.tx = static_cast<int32_t>(static_cast<uint32_t>(kv.first >> 32));
+			ct.ty = static_cast<int32_t>(static_cast<uint32_t>(kv.first & 0xFFFFFFFFu));
+			ct.kind = kv.second;
+			out.push_back(ct);
+		}
+		std::sort(out.begin(), out.end(), [](const Godot3DCoverageTile &a, const Godot3DCoverageTile &b) {
+			if (a.ty != b.ty) return a.ty < b.ty;
+			return a.tx < b.tx;
+		});
 	});
 }
 

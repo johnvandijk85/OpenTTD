@@ -2166,6 +2166,13 @@ void OpenTTDWorld3D::SetupMaterials()
 	this->selection_red_mat->set_transparency(BaseMaterial3D::TRANSPARENCY_ALPHA);
 	this->selection_red_mat->set_flag(BaseMaterial3D::FLAG_ALBEDO_FROM_VERTEX_COLOR, true);
 	this->selection_red_mat->set_albedo(Color(1.0f, 1.0f, 1.0f, 0.88f));
+
+	this->coverage_mat.instantiate();
+	this->coverage_mat->set_shading_mode(BaseMaterial3D::SHADING_MODE_UNSHADED);
+	this->coverage_mat->set_transparency(BaseMaterial3D::TRANSPARENCY_ALPHA);
+	this->coverage_mat->set_flag(BaseMaterial3D::FLAG_ALBEDO_FROM_VERTEX_COLOR, true);
+	this->coverage_mat->set_albedo(Color(1.0f, 1.0f, 1.0f, 1.0f));
+	this->coverage_mat->set_render_priority(2);
 }
 
 void OpenTTDWorld3D::SetupEnvironmentAndLights()
@@ -2332,8 +2339,16 @@ void OpenTTDWorld3D::SetupSelectionHighlight()
 {
 	this->selection_mesh = memnew(MeshInstance3D);
 	this->selection_mesh->set_name("SelectionHighlight");
+	this->selection_mesh->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
 	this->selection_mesh->set_visible(false);
 	this->add_child(this->selection_mesh);
+
+	this->coverage_mesh = memnew(MeshInstance3D);
+	this->coverage_mesh->set_name("CoverageHighlight");
+	this->coverage_mesh->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
+	this->coverage_mesh->set_material_override(this->coverage_mat);
+	this->coverage_mesh->set_visible(false);
+	this->add_child(this->coverage_mesh);
 }
 
 void OpenTTDWorld3D::ClearAllChunks()
@@ -3462,63 +3477,143 @@ void OpenTTDWorld3D::UpdateSelectionHighlight()
 	if (!sel.active || !this->meta.has_valid_map) {
 		this->selection_mesh->set_visible(false);
 		this->last_selection.active = false;
-		return;
+	} else {
+		this->selection_mesh->set_visible(true);
+		MeshData m;
+
+		auto add_tile_outline = [&](int tx, int ty, const Color &col) {
+			if (tx < 0 || ty < 0 || tx >= static_cast<int>(this->meta.size_x) || ty >= static_cast<int>(this->meta.size_y)) return;
+			float h00 = this->SampleHeightAt(static_cast<float>(tx) + 0.05f, static_cast<float>(ty) + 0.05f) + 0.05f;
+			float h10 = this->SampleHeightAt(static_cast<float>(tx) + 0.95f, static_cast<float>(ty) + 0.05f) + 0.05f;
+			float h11 = this->SampleHeightAt(static_cast<float>(tx) + 0.95f, static_cast<float>(ty) + 0.95f) + 0.05f;
+			float h01 = this->SampleHeightAt(static_cast<float>(tx) + 0.05f, static_cast<float>(ty) + 0.95f) + 0.05f;
+
+			Vector3 a(static_cast<float>(tx) + 0.04f, h00, static_cast<float>(ty) + 0.04f);
+			Vector3 b(static_cast<float>(tx) + 0.96f, h10, static_cast<float>(ty) + 0.04f);
+			Vector3 c(static_cast<float>(tx) + 0.96f, h11, static_cast<float>(ty) + 0.96f);
+			Vector3 d(static_cast<float>(tx) + 0.04f, h01, static_cast<float>(ty) + 0.96f);
+
+			m.add_beam(a, b, 0.08f, 0.04f, col);
+			m.add_beam(b, c, 0.08f, 0.04f, col);
+			m.add_beam(c, d, 0.08f, 0.04f, col);
+			m.add_beam(d, a, 0.08f, 0.04f, col);
+		};
+
+		Color norm_col(1.0f, 0.92f, 0.25f);
+		Color red_col(1.0f, 0.22f, 0.18f);
+
+		int max_count = std::min(sel.size_tx * sel.size_ty, 256);
+		if (max_count <= 256) {
+			for (int dy = 0; dy < sel.size_ty; dy++) {
+				for (int dx = 0; dx < sel.size_tx; dx++) {
+					add_tile_outline(sel.pos_tx + dx, sel.pos_ty + dy, norm_col);
+				}
+			}
+		}
+		if (sel.is_red && sel.red_tx >= 0 && sel.red_ty >= 0) {
+			add_tile_outline(sel.red_tx, sel.red_ty, red_col);
+		}
+		if (sel.depot_dir >= 0 && sel.depot_dir < 4) {
+			Vector3 fdir = DiagDirToVec3(static_cast<uint8_t>(sel.depot_dir));
+			Vector3 side = fdir.cross(Vector3(0, 1, 0)).normalized();
+			float cx = static_cast<float>(sel.pos_tx) + 0.5f;
+			float cz = static_cast<float>(sel.pos_ty) + 0.5f;
+			float cy = this->SampleHeightAt(cx, cz) + 0.12f;
+			float tip_x = cx + fdir.x * 0.72f;
+			float tip_z = cz + fdir.z * 0.72f;
+			float tip_y = this->SampleHeightAt(tip_x, tip_z) + 0.12f;
+			Vector3 shaft_s(cx - fdir.x * 0.10f, cy, cz - fdir.z * 0.10f);
+			Vector3 tip(tip_x, tip_y, tip_z);
+			Color arrow_col(0.20f, 0.96f, 0.45f);
+			m.add_beam(shaft_s, tip, 0.11f, 0.05f, arrow_col);
+			m.add_beam(tip, tip - fdir * 0.24f + side * 0.20f, 0.10f, 0.05f, arrow_col);
+			m.add_beam(tip, tip - fdir * 0.24f - side * 0.20f, 0.10f, 0.05f, arrow_col);
+		}
+
+		this->selection_mesh->set_material_override(sel.is_red ? this->selection_red_mat : this->selection_mat);
+		this->selection_mesh->set_mesh(m.build_mesh());
 	}
 
-	this->selection_mesh->set_visible(true);
-	MeshData m;
+	if (this->coverage_mesh != nullptr) {
+		std::vector<Godot3DCoverageTile> cov_tiles;
+		if (this->meta.has_valid_map) {
+			Godot3DCollectCoverageTiles(cov_tiles);
+		}
+		this->last_coverage_tile_count = cov_tiles.size();
+		if (cov_tiles.empty() || !this->meta.has_valid_map) {
+			this->coverage_mesh->set_visible(false);
+			this->last_coverage_hash = 0;
+		} else {
+			uint64_t cov_hash = 14695981039346656037ULL;
+			for (const Godot3DCoverageTile &ct : cov_tiles) {
+				cov_hash ^= static_cast<uint64_t>(static_cast<uint32_t>(ct.tx));
+				cov_hash *= 1099511628211ULL;
+				cov_hash ^= static_cast<uint64_t>(static_cast<uint32_t>(ct.ty));
+				cov_hash *= 1099511628211ULL;
+				cov_hash ^= static_cast<uint64_t>(ct.kind);
+				cov_hash *= 1099511628211ULL;
+			}
+			if (cov_hash == 0) cov_hash = 1;
+			this->coverage_mesh->set_visible(true);
+			if (cov_hash != this->last_coverage_hash || this->chunks_rebuilt_total != this->last_coverage_chunks_rebuilt) {
+				std::unordered_map<uint64_t, uint8_t> cov_lookup;
+				cov_lookup.reserve(cov_tiles.size());
+				for (const Godot3DCoverageTile &ct : cov_tiles) {
+					cov_lookup[MakeChunkKey(ct.tx, ct.ty)] = ct.kind;
+				}
+				MeshData cm;
+				struct CovEdge { int dx, dy; float u0, v0, u1, v1; };
+				static const CovEdge kCovEdges[4] = {
+					{ 0, -1, 0.02f, 0.04f, 0.98f, 0.04f}, // North
+					{ 1,  0, 0.96f, 0.02f, 0.96f, 0.98f}, // West (+x)
+					{ 0,  1, 0.98f, 0.96f, 0.02f, 0.96f}, // South (+z)
+					{-1,  0, 0.04f, 0.98f, 0.04f, 0.02f}, // East (-x)
+				};
+				for (const Godot3DCoverageTile &ct : cov_tiles) {
+					float fx = static_cast<float>(ct.tx);
+					float fz = static_cast<float>(ct.ty);
+					float h00 = this->SampleHeightAt(fx + 0.04f, fz + 0.04f) + 0.055f;
+					float h10 = this->SampleHeightAt(fx + 0.96f, fz + 0.04f) + 0.055f;
+					float h11 = this->SampleHeightAt(fx + 0.96f, fz + 0.96f) + 0.055f;
+					float h01 = this->SampleHeightAt(fx + 0.04f, fz + 0.96f) + 0.055f;
+					Vector3 p00(fx + 0.04f, h00, fz + 0.04f);
+					Vector3 p10(fx + 0.96f, h10, fz + 0.04f);
+					Vector3 p11(fx + 0.96f, h11, fz + 0.96f);
+					Vector3 p01(fx + 0.04f, h01, fz + 0.96f);
 
-	auto add_tile_outline = [&](int tx, int ty, const Color &col) {
-		if (tx < 0 || ty < 0 || tx >= static_cast<int>(this->meta.size_x) || ty >= static_cast<int>(this->meta.size_y)) return;
-		float h00 = this->SampleHeightAt(static_cast<float>(tx) + 0.05f, static_cast<float>(ty) + 0.05f) + 0.05f;
-		float h10 = this->SampleHeightAt(static_cast<float>(tx) + 0.95f, static_cast<float>(ty) + 0.05f) + 0.05f;
-		float h11 = this->SampleHeightAt(static_cast<float>(tx) + 0.95f, static_cast<float>(ty) + 0.95f) + 0.05f;
-		float h01 = this->SampleHeightAt(static_cast<float>(tx) + 0.05f, static_cast<float>(ty) + 0.95f) + 0.05f;
+					Color fill_col(0.20f, 0.56f, 1.0f, 0.30f);
+					Color edge_col(0.32f, 0.78f, 1.0f, 0.92f);
+					if (ct.kind == 1) {
+						fill_col = Color(0.96f, 0.98f, 1.0f, 0.36f);
+						edge_col = Color(1.0f, 1.0f, 1.0f, 0.92f);
+					} else if (ct.kind == 3) {
+						fill_col = Color(1.0f, 0.24f, 0.20f, 0.36f);
+						edge_col = Color(1.0f, 0.34f, 0.28f, 0.92f);
+					}
 
-		Vector3 a(static_cast<float>(tx) + 0.04f, h00, static_cast<float>(ty) + 0.04f);
-		Vector3 b(static_cast<float>(tx) + 0.96f, h10, static_cast<float>(ty) + 0.04f);
-		Vector3 c(static_cast<float>(tx) + 0.96f, h11, static_cast<float>(ty) + 0.96f);
-		Vector3 d(static_cast<float>(tx) + 0.04f, h01, static_cast<float>(ty) + 0.96f);
+					if (std::abs(h00 - h11) < std::abs(h10 - h01)) {
+						cm.add_tri_facing(p00, p10, p11, Vector3(0, 1, 0), fill_col);
+						cm.add_tri_facing(p00, p11, p01, Vector3(0, 1, 0), fill_col);
+					} else {
+						cm.add_tri_facing(p00, p10, p01, Vector3(0, 1, 0), fill_col);
+						cm.add_tri_facing(p10, p11, p01, Vector3(0, 1, 0), fill_col);
+					}
 
-		m.add_beam(a, b, 0.08f, 0.04f, col);
-		m.add_beam(b, c, 0.08f, 0.04f, col);
-		m.add_beam(c, d, 0.08f, 0.04f, col);
-		m.add_beam(d, a, 0.08f, 0.04f, col);
-	};
-
-	Color norm_col(1.0f, 0.92f, 0.25f);
-	Color red_col(1.0f, 0.22f, 0.18f);
-
-	int max_count = std::min(sel.size_tx * sel.size_ty, 256);
-	if (max_count <= 256) {
-		for (int dy = 0; dy < sel.size_ty; dy++) {
-			for (int dx = 0; dx < sel.size_tx; dx++) {
-				add_tile_outline(sel.pos_tx + dx, sel.pos_ty + dy, norm_col);
+					for (const CovEdge &ce : kCovEdges) {
+						auto nit = cov_lookup.find(MakeChunkKey(ct.tx + ce.dx, ct.ty + ce.dy));
+						if (nit == cov_lookup.end() || nit->second != ct.kind) {
+							float ey0 = this->SampleHeightAt(fx + ce.u0, fz + ce.v0) + 0.068f;
+							float ey1 = this->SampleHeightAt(fx + ce.u1, fz + ce.v1) + 0.068f;
+							cm.add_beam(Vector3(fx + ce.u0, ey0, fz + ce.v0), Vector3(fx + ce.u1, ey1, fz + ce.v1), 0.065f, 0.025f, edge_col);
+						}
+					}
+				}
+				this->coverage_mesh->set_mesh(cm.build_mesh());
+				this->last_coverage_hash = cov_hash;
+				this->last_coverage_chunks_rebuilt = this->chunks_rebuilt_total;
 			}
 		}
 	}
-	if (sel.is_red && sel.red_tx >= 0 && sel.red_ty >= 0) {
-		add_tile_outline(sel.red_tx, sel.red_ty, red_col);
-	}
-	if (sel.depot_dir >= 0 && sel.depot_dir < 4) {
-		Vector3 fdir = DiagDirToVec3(static_cast<uint8_t>(sel.depot_dir));
-		Vector3 side = fdir.cross(Vector3(0, 1, 0)).normalized();
-		float cx = static_cast<float>(sel.pos_tx) + 0.5f;
-		float cz = static_cast<float>(sel.pos_ty) + 0.5f;
-		float cy = this->SampleHeightAt(cx, cz) + 0.12f;
-		float tip_x = cx + fdir.x * 0.72f;
-		float tip_z = cz + fdir.z * 0.72f;
-		float tip_y = this->SampleHeightAt(tip_x, tip_z) + 0.12f;
-		Vector3 shaft_s(cx - fdir.x * 0.10f, cy, cz - fdir.z * 0.10f);
-		Vector3 tip(tip_x, tip_y, tip_z);
-		Color arrow_col(0.20f, 0.96f, 0.45f);
-		m.add_beam(shaft_s, tip, 0.11f, 0.05f, arrow_col);
-		m.add_beam(tip, tip - fdir * 0.24f + side * 0.20f, 0.10f, 0.05f, arrow_col);
-		m.add_beam(tip, tip - fdir * 0.24f - side * 0.20f, 0.10f, 0.05f, arrow_col);
-	}
-
-	this->selection_mesh->set_material_override(sel.is_red ? this->selection_red_mat : this->selection_mat);
-	this->selection_mesh->set_mesh(m.build_mesh());
 }
 
 void OpenTTDWorld3D::UpdateFloatingLabels()
@@ -3944,6 +4039,7 @@ Dictionary OpenTTDWorld3D::get_stats() const
 	d["pitch"] = this->cam_pitch_deg;
 	d["distance"] = this->cam_distance;
 	d["subviewport_count"] = static_cast<int64_t>(this->active_subviewports.size());
+	d["coverage_tile_count"] = static_cast<int64_t>(this->last_coverage_tile_count);
 	return d;
 }
 

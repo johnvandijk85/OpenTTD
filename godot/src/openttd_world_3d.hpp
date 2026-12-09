@@ -134,6 +134,7 @@ private:
 	godot::Ref<godot::ShaderMaterial> vehicle_mat;
 	godot::Ref<godot::StandardMaterial3D> selection_mat;
 	godot::Ref<godot::StandardMaterial3D> selection_red_mat;
+	godot::Ref<godot::StandardMaterial3D> coverage_mat;
 
 	godot::MultiMeshInstance3D *mm_train_loco = nullptr;
 	godot::MultiMeshInstance3D *mm_train_wagon = nullptr;
@@ -151,6 +152,10 @@ private:
 	std::vector<Godot3DSubViewportData> active_subviewports;
 
 	godot::MeshInstance3D *selection_mesh = nullptr;
+	godot::MeshInstance3D *coverage_mesh = nullptr;
+	uint64_t last_coverage_hash = 0;
+	int last_coverage_chunks_rebuilt = 0;
+	size_t last_coverage_tile_count = 0;
 	godot::Ref<godot::SystemFont> label_font;
 	godot::Ref<godot::SystemFont> text_effect_font;
 	std::vector<godot::Label *> label_pool;
