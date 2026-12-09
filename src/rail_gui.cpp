@@ -182,6 +182,16 @@ DiagDirection ResolveRailDepotBuildDirection(TileIndex tile)
 	return dir;
 }
 
+Axis ResolveRailStationAxis()
+{
+#ifdef WITH_GODOT
+	if (Godot3DIsEnabled()) {
+		return static_cast<Axis>(Godot3DMapScreenAxis(to_underlying(_station_gui.axis)));
+	}
+#endif
+	return _station_gui.axis;
+}
+
 void CcRailDepot(Commands, const CommandCost &result, TileIndex tile, RailType railtype, DiagDirection dir)
 {
 	if (result.Failed()) return;
@@ -259,11 +269,13 @@ static void PlaceRail_Station(TileIndex tile)
 		VpStartPlaceSizing(tile, VPM_X_AND_Y_LIMITED, DDSP_BUILD_STATION);
 		VpSetPlaceSizingLimit(_settings_game.station.station_spread);
 	} else {
+		const Axis axis = ResolveRailStationAxis();
 		int w = _settings_client.gui.station_numtracks;
 		int h = _settings_client.gui.station_platlength;
-		if (_station_gui.axis == Axis::X) std::swap(w, h);
+		if (axis == Axis::X) std::swap(w, h);
 
 		StationPickerSelection params = _station_gui;
+		params.axis = axis;
 		RailType rt = _cur_railtype;
 		uint8_t numtracks = _settings_client.gui.station_numtracks;
 		uint8_t platlength = _settings_client.gui.station_platlength;
@@ -429,7 +441,7 @@ static void BuildRailClick_Remove(Window *w)
 			if (!_settings_client.gui.station_dragdrop) {
 				int x = _settings_client.gui.station_numtracks;
 				int y = _settings_client.gui.station_platlength;
-				if (_station_gui.axis == Axis::X) std::swap(x, y);
+				if (ResolveRailStationAxis() == Axis::X) std::swap(x, y);
 				SetTileSelectSize(x, y);
 			} else {
 				VpSetPlaceSizingLimit(_settings_game.station.station_spread);
@@ -1048,10 +1060,12 @@ static void HandleStationPlacement(TileIndex start, TileIndex end)
 	TileArea ta(start, end);
 	uint numtracks = ta.w;
 	uint platlength = ta.h;
+	const Axis axis = ResolveRailStationAxis();
 
-	if (_station_gui.axis == Axis::X) std::swap(numtracks, platlength);
+	if (axis == Axis::X) std::swap(numtracks, platlength);
 
 	StationPickerSelection params = _station_gui;
+	params.axis = axis;
 	RailType rt = _cur_railtype;
 	bool adjacent = IsCtrlPressed();
 
@@ -1166,6 +1180,7 @@ public:
 struct BuildRailStationWindow : public PickerWindow {
 private:
 	uint coverage_height = 0; ///< Height of the coverage texts.
+	Axis last_resolved_axis = Axis::Invalid; ///< Cached camera-mapped axis for refresh on orbit.
 
 	/**
 	 * Verify whether the currently selected station size is allowed after selecting a new station class/type.
@@ -1218,6 +1233,7 @@ public:
 		}
 		this->SetWidgetLoweredState(WID_BRAS_HIGHLIGHT_OFF, !_settings_client.gui.station_show_coverage);
 		this->SetWidgetLoweredState(WID_BRAS_HIGHLIGHT_ON, _settings_client.gui.station_show_coverage);
+		this->last_resolved_axis = ResolveRailStationAxis();
 
 		this->PickerWindow::OnInit();
 	}
@@ -1247,7 +1263,9 @@ public:
 		} else {
 			int x = _settings_client.gui.station_numtracks;
 			int y = _settings_client.gui.station_platlength;
-			if (_station_gui.axis == Axis::X) std::swap(x, y);
+			const Axis resolved_axis = ResolveRailStationAxis();
+			this->last_resolved_axis = resolved_axis;
+			if (resolved_axis == Axis::X) std::swap(x, y);
 			if (!_remove_button_clicked) {
 				SetTileSelectSize(x, y);
 			}
@@ -1477,6 +1495,10 @@ public:
 
 	void OnRealtimeTick([[maybe_unused]] uint delta_ms) override
 	{
+		if (Axis cur = ResolveRailStationAxis(); cur != this->last_resolved_axis) {
+			this->last_resolved_axis = cur;
+			this->SetDirty();
+		}
 		CheckRedrawStationCoverage(this);
 	}
 

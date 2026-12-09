@@ -1205,6 +1205,13 @@ uint8_t Godot3DMapScreenDiagDir(uint8_t screen_dir_2d)
 	return best_dir;
 }
 
+uint8_t Godot3DMapScreenAxis(uint8_t screen_axis_2d)
+{
+	/* 2D Axis::X (0) runs NE-SW (diag 0, '/'), 2D Axis::Y (1) runs NW-SE (diag 1, '\'). */
+	uint8_t mapped_dir = Godot3DMapScreenDiagDir((screen_axis_2d & 1) == 0 ? 0 : 1);
+	return mapped_dir & 1; // DiagDirToAxis: NE(0)/SW(2) -> Axis::X(0), SE(1)/NW(3) -> Axis::Y(1)
+}
+
 bool Godot3DGetWorldMeta(Godot3DWorldMeta &out, bool consume_jump)
 {
 	out = Godot3DWorldMeta{};
@@ -1456,6 +1463,21 @@ void Godot3DGetSelection(Godot3DSelectionData &out)
 				out.depot_dir = static_cast<int8_t>(ResolveRailDepotBuildDirection(hover_tile));
 			} else if (FindWindowById(WindowClass::BuildDepot, TransportType::Road) != nullptr) {
 				out.depot_dir = static_cast<int8_t>(ResolveRoadDepotBuildDirection(hover_tile));
+			} else if (out.style == 1 && !out.is_red) {
+				if (FindWindowById(WindowClass::BuildStation, TransportType::Rail) != nullptr) {
+					out.preview_axis = static_cast<int8_t>(ResolveRailStationAxis());
+				} else if (FindWindowById(WindowClass::BuildBusStation, TransportType::Road) != nullptr ||
+				           FindWindowById(WindowClass::BuildTruckStation, TransportType::Road) != nullptr) {
+					bool drive_through = false;
+					DiagDirection ddir = ResolveRoadStopBuildOrientation(drive_through);
+					if (drive_through) {
+						out.preview_axis = static_cast<int8_t>(DiagDirToAxis(ddir));
+					} else {
+						out.depot_dir = static_cast<int8_t>(ddir);
+					}
+				} else if (FindWindowById(WindowClass::BuildDepot, TransportType::Water) != nullptr) {
+					out.preview_axis = static_cast<int8_t>(ResolveShipDepotAxis());
+				}
 			}
 		}
 	});

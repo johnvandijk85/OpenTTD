@@ -211,6 +211,28 @@ DiagDirection ResolveRoadDepotBuildDirection(TileIndex tile)
 	return dir;
 }
 
+DiagDirection ResolveRoadStopBuildOrientation(bool &out_drive_through)
+{
+	DiagDirection raw = _roadstop_gui.orientation;
+	out_drive_through = raw >= DiagDirection::End;
+	if (out_drive_through) {
+		uint8_t screen_axis = static_cast<uint8_t>(to_underlying(raw) - to_underlying(DiagDirection::End)); // 0 = Axis::X ('/'), 1 = Axis::Y ('\')
+#ifdef WITH_GODOT
+		if (Godot3DIsEnabled()) {
+			uint8_t world_axis = Godot3DMapScreenAxis(screen_axis);
+			return (world_axis == 0) ? DiagDirection::NE : DiagDirection::SE;
+		}
+#endif
+		return (screen_axis == 0) ? DiagDirection::NE : DiagDirection::SE;
+	}
+#ifdef WITH_GODOT
+	if (Godot3DIsEnabled()) {
+		return static_cast<DiagDirection>(Godot3DMapScreenDiagDir(to_underlying(raw)));
+	}
+#endif
+	return raw;
+}
+
 void CcRoadDepot(Commands, const CommandCost &result, TileIndex tile, RoadType, DiagDirection dir)
 {
 	if (result.Failed()) return;
@@ -269,9 +291,8 @@ void CcRoadStop(Commands, const CommandCost &result, TileIndex tile, uint8_t wid
 static void PlaceRoadStop(TileIndex start_tile, TileIndex end_tile, RoadStopType stop_type, bool adjacent, RoadType rt, StringID err_msg)
 {
 	TileArea ta(start_tile, end_tile);
-	DiagDirection ddir = _roadstop_gui.orientation;
-	bool drive_through = ddir >= DiagDirection::End;
-	if (drive_through) ddir = ddir - DiagDirection::End; // Adjust picker result to actual direction.
+	bool drive_through = false;
+	DiagDirection ddir = ResolveRoadStopBuildOrientation(drive_through);
 	RoadStopClassID spec_class = _roadstop_gui.sel_class;
 	uint16_t spec_index = _roadstop_gui.sel_type;
 
@@ -320,8 +341,10 @@ static void PlaceRoad_BusStation(TileIndex tile)
 	if (_remove_button_clicked) {
 		VpStartPlaceSizing(tile, VPM_X_AND_Y, DDSP_REMOVE_BUSSTOP);
 	} else {
-		if (_roadstop_gui.orientation < DiagDirection::End) { // Not a drive-through stop.
-			VpStartPlaceSizing(tile, (DiagDirToAxis(_roadstop_gui.orientation) == Axis::X) ? VPM_X_LIMITED : VPM_Y_LIMITED, DDSP_BUILD_BUSSTOP);
+		bool drive_through = false;
+		DiagDirection ddir = ResolveRoadStopBuildOrientation(drive_through);
+		if (!drive_through) {
+			VpStartPlaceSizing(tile, (DiagDirToAxis(ddir) == Axis::X) ? VPM_X_LIMITED : VPM_Y_LIMITED, DDSP_BUILD_BUSSTOP);
 		} else {
 			VpStartPlaceSizing(tile, VPM_X_AND_Y_LIMITED, DDSP_BUILD_BUSSTOP);
 		}
@@ -338,8 +361,10 @@ static void PlaceRoad_TruckStation(TileIndex tile)
 	if (_remove_button_clicked) {
 		VpStartPlaceSizing(tile, VPM_X_AND_Y, DDSP_REMOVE_TRUCKSTOP);
 	} else {
-		if (_roadstop_gui.orientation < DiagDirection::End) { // Not a drive-through stop.
-			VpStartPlaceSizing(tile, (DiagDirToAxis(_roadstop_gui.orientation) == Axis::X) ? VPM_X_LIMITED : VPM_Y_LIMITED, DDSP_BUILD_TRUCKSTOP);
+		bool drive_through = false;
+		DiagDirection ddir = ResolveRoadStopBuildOrientation(drive_through);
+		if (!drive_through) {
+			VpStartPlaceSizing(tile, (DiagDirToAxis(ddir) == Axis::X) ? VPM_X_LIMITED : VPM_Y_LIMITED, DDSP_BUILD_TRUCKSTOP);
 		} else {
 			VpStartPlaceSizing(tile, VPM_X_AND_Y_LIMITED, DDSP_BUILD_TRUCKSTOP);
 		}

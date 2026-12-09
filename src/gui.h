@@ -15,6 +15,7 @@
 #include "vehicle_type.h"
 #include "economy_type.h"
 #include "tile_type.h"
+#include "direction_type.h"
 #include "transport_type.h"
 #include "story_type.h"
 #include "company_type.h"
@@ -33,6 +34,7 @@ void ShowOrdersWindow(const Vehicle *v);
 /* dock_gui.cpp */
 Window *ShowBuildDocksToolbar();
 Window *ShowBuildDocksScenToolbar();
+Axis ResolveShipDepotAxis();
 
 /* airport_gui.cpp */
 Window *ShowBuildAirToolbar();

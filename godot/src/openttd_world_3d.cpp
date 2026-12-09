@@ -3528,6 +3528,28 @@ void OpenTTDWorld3D::UpdateSelectionHighlight()
 			m.add_beam(shaft_s, tip, 0.11f, 0.05f, arrow_col);
 			m.add_beam(tip, tip - fdir * 0.24f + side * 0.20f, 0.10f, 0.05f, arrow_col);
 			m.add_beam(tip, tip - fdir * 0.24f - side * 0.20f, 0.10f, 0.05f, arrow_col);
+		} else if ((sel.preview_axis == 0 || sel.preview_axis == 1) && sel.size_tx * sel.size_ty <= 64) {
+			Color axis_col(0.20f, 0.96f, 0.45f);
+			for (int dy = 0; dy < sel.size_ty; dy++) {
+				for (int dx = 0; dx < sel.size_tx; dx++) {
+					int tx = sel.pos_tx + dx;
+					int ty = sel.pos_ty + dy;
+					if (tx < 0 || ty < 0 || tx >= static_cast<int>(this->meta.size_x) || ty >= static_cast<int>(this->meta.size_y)) continue;
+					float fx = static_cast<float>(tx);
+					float fz = static_cast<float>(ty);
+					for (float offset : {0.34f, 0.66f}) {
+						if (sel.preview_axis == 0) {
+							Vector3 p0(fx + 0.12f, this->SampleHeightAt(fx + 0.12f, fz + offset) + 0.08f, fz + offset);
+							Vector3 p1(fx + 0.88f, this->SampleHeightAt(fx + 0.88f, fz + offset) + 0.08f, fz + offset);
+							m.add_beam(p0, p1, 0.06f, 0.04f, axis_col);
+						} else {
+							Vector3 p0(fx + offset, this->SampleHeightAt(fx + offset, fz + 0.12f) + 0.08f, fz + 0.12f);
+							Vector3 p1(fx + offset, this->SampleHeightAt(fx + offset, fz + 0.88f) + 0.08f, fz + 0.88f);
+							m.add_beam(p0, p1, 0.06f, 0.04f, axis_col);
+						}
+					}
+				}
+			}
 		}
 
 		this->selection_mesh->set_material_override(sel.is_red ? this->selection_red_mat : this->selection_mat);

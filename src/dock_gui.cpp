@@ -38,12 +38,26 @@
 #include "table/sprites.h"
 #include "table/strings.h"
 
+#ifdef WITH_GODOT
+#include "godot_3d_bridge.h"
+#endif
+
 #include "safeguards.h"
 
 static void ShowBuildDockStationPicker(Window *parent);
 static void ShowBuildDocksDepotPicker(Window *parent);
 
 static Axis _ship_depot_direction;
+
+Axis ResolveShipDepotAxis()
+{
+#ifdef WITH_GODOT
+	if (Godot3DIsEnabled()) {
+		return static_cast<Axis>(Godot3DMapScreenAxis(to_underlying(_ship_depot_direction)));
+	}
+#endif
+	return _ship_depot_direction;
+}
 
 void CcBuildDocks(Commands, const CommandCost &result, TileIndex tile)
 {
@@ -208,7 +222,7 @@ struct BuildDocksToolbarWindow : Window {
 				break;
 
 			case WID_DT_DEPOT: // Build depot button
-				Command<Commands::BuildShipDepot>::Post(STR_ERROR_CAN_T_BUILD_SHIP_DEPOT, CcBuildDocks, tile, _ship_depot_direction);
+				Command<Commands::BuildShipDepot>::Post(STR_ERROR_CAN_T_BUILD_SHIP_DEPOT, CcBuildDocks, tile, ResolveShipDepotAxis());
 				break;
 
 			case WID_DT_STATION: { // Build station button
@@ -518,9 +532,13 @@ static void ShowBuildDockStationPicker(Window *parent)
 
 struct BuildDocksDepotWindow : public PickerWindowBase {
 private:
-	static void UpdateDocksDirection()
+	Axis last_resolved_axis = Axis::Invalid;
+
+	void UpdateDocksDirection()
 	{
-		if (_ship_depot_direction != Axis::X) {
+		const Axis axis = ResolveShipDepotAxis();
+		this->last_resolved_axis = axis;
+		if (axis != Axis::X) {
 			SetTileSelectSize(1, 2);
 		} else {
 			SetTileSelectSize(2, 1);
@@ -532,7 +550,7 @@ public:
 	{
 		this->InitNested(TransportType::Water);
 		this->LowerWidget(WID_BDD_X + _ship_depot_direction);
-		UpdateDocksDirection();
+		this->UpdateDocksDirection();
 	}
 
 	void UpdateWidgetSize(WidgetID widget, Dimension &size, [[maybe_unused]] const Dimension &padding, [[maybe_unused]] Dimension &fill, [[maybe_unused]] Dimension &resize) override
@@ -579,9 +597,17 @@ public:
 				_ship_depot_direction = (widget == WID_BDD_X ? Axis::X : Axis::Y);
 				this->LowerWidget(WID_BDD_X + _ship_depot_direction);
 				SndClickBeep();
-				UpdateDocksDirection();
+				this->UpdateDocksDirection();
 				this->SetDirty();
 				break;
+		}
+	}
+
+	void OnRealtimeTick([[maybe_unused]] uint delta_ms) override
+	{
+		if (Axis cur = ResolveShipDepotAxis(); cur != this->last_resolved_axis) {
+			this->UpdateDocksDirection();
+			this->SetDirty();
 		}
 	}
 };

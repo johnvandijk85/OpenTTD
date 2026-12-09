@@ -174,7 +174,8 @@ struct Godot3DSelectionData {
 	int32_t red_tx = -1;
 	int32_t red_ty = -1;
 	uint8_t style = 0; ///< 0=none, 1=rect, 2=point, 3=line, 4=rail
-	int8_t depot_dir = -1; ///< -1=none, 0..3=DiagDirection for depot placement preview
+	int8_t depot_dir = -1; ///< -1=none, 0..3=DiagDirection for depot/bay-stop exit arrow preview
+	int8_t preview_axis = -1; ///< -1=none, 0=Axis::X, 1=Axis::Y for station/ship-depot orientation preview
 };
 
 struct Godot3DCoverageTile {
@@ -440,5 +441,6 @@ void Godot3DNotifyMapChanged();
 void Godot3DNotifyZoom(int32_t delta_steps);
 void Godot3DSetCameraYaw(float yaw_deg);
 uint8_t Godot3DMapScreenDiagDir(uint8_t screen_dir_2d);
+uint8_t Godot3DMapScreenAxis(uint8_t screen_axis_2d);
 
 #endif /* GODOT_3D_BRIDGE_H */

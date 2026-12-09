@@ -22,6 +22,7 @@ void InitializeSignalGui();
 DropDownList GetRailTypeDropDownList(bool for_replacement = false, bool all_option = false);
 void SetDefaultRailGui();
 DiagDirection ResolveRailDepotBuildDirection(TileIndex tile);
+Axis ResolveRailStationAxis();
 
 /** Settings for which signals are shown by the signal GUI. */
 enum SignalGUISettings : uint8_t {
