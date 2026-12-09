@@ -60,6 +60,7 @@ public:
 	godot::Array get_transport_samples() const;
 	godot::Array get_water_samples() const;
 	godot::Array get_text_effects() const;
+	godot::Dictionary get_tile_info(int tx, int ty) const;
 	bool is_world_ready() const { return this->meta.has_valid_map; }
 
 	const std::vector<Godot3DSubViewportData> &get_active_subviewports() const { return this->active_subviewports; }

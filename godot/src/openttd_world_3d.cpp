@@ -1799,6 +1799,166 @@ void AddDetailedTrees(MeshData &buildings, const Godot3DTileData &td, Godot3DCli
 
 #include "openttd_airport_3d.inl"
 
+void AddDetailedDepot(MeshData &terrain, MeshData &buildings, const Godot3DTileData &td, const Vector3 &tile_center)
+{
+	Color own_col = RgbToColor(td.owner_rgb);
+	Vector3 fdir = DiagDirToVec3(td.dir); // points OUT of depot doorway
+	Vector3 side = fdir.cross(Vector3(0, 1, 0)).normalized();
+	bool along_x = std::abs(fdir.x) > 0.5f;
+
+	auto add_local_box = [&](const Vector3 &origin, const Vector3 &ax_f, const Vector3 &ax_s,
+		float l0, float l1, float s0, float s1, float y0, float y1, const Color &col, float mat_id, float det)
+	{
+		Vector3 p000 = origin + ax_f * l0 + ax_s * s0 + Vector3(0, y0, 0);
+		Vector3 p100 = origin + ax_f * l1 + ax_s * s0 + Vector3(0, y0, 0);
+		Vector3 p101 = origin + ax_f * l1 + ax_s * s1 + Vector3(0, y0, 0);
+		Vector3 p001 = origin + ax_f * l0 + ax_s * s1 + Vector3(0, y0, 0);
+		Vector3 p010 = origin + ax_f * l0 + ax_s * s0 + Vector3(0, y1, 0);
+		Vector3 p110 = origin + ax_f * l1 + ax_s * s0 + Vector3(0, y1, 0);
+		Vector3 p111 = origin + ax_f * l1 + ax_s * s1 + Vector3(0, y1, 0);
+		Vector3 p011 = origin + ax_f * l0 + ax_s * s1 + Vector3(0, y1, 0);
+
+		float dl = std::abs(l1 - l0), ds = std::abs(s1 - s0), dy = std::abs(y1 - y0);
+		buildings.add_quad_facing(p010, p110, p111, p011, Vector3(0, 1, 0), col,
+			Vector2(0, 0), Vector2(dl, 0), Vector2(dl, ds), Vector2(0, ds), mat_id, det);
+		buildings.add_quad_facing(p000, p001, p101, p100, Vector3(0, -1, 0), ShadeCol(col, 0.72f),
+			Vector2(0, 0), Vector2(0, ds), Vector2(dl, ds), Vector2(dl, 0), mat_id, det);
+		buildings.add_quad_facing(p100, p101, p111, p110, ax_f, ShadeCol(col, 0.96f),
+			Vector2(0, 0), Vector2(ds, 0), Vector2(ds, dy), Vector2(0, dy), mat_id, det);
+		buildings.add_quad_facing(p001, p000, p010, p011, -ax_f, ShadeCol(col, 0.88f),
+			Vector2(0, 0), Vector2(ds, 0), Vector2(ds, dy), Vector2(0, dy), mat_id, det);
+		buildings.add_quad_facing(p001, p101, p111, p011, ax_s, ShadeCol(col, 0.94f),
+			Vector2(0, 0), Vector2(dl, 0), Vector2(dl, dy), Vector2(0, dy), mat_id, det);
+		buildings.add_quad_facing(p100, p000, p010, p110, -ax_s, ShadeCol(col, 0.90f),
+			Vector2(0, 0), Vector2(dl, 0), Vector2(dl, dy), Vector2(0, dy), mat_id, det);
+	};
+
+	if (td.water_kind == 3) {
+		// Open-front Ship Boathouse straddling the recessed water channel
+		Vector3 depot_base = tile_center + Vector3(0, kWaterSurfaceOffset - 0.02f, 0);
+		Color timber(0.56f, 0.42f, 0.28f);
+		Color pier_stone(0.46f, 0.46f, 0.45f);
+		Color roof_col = own_col.lerp(Color(0.28f, 0.36f, 0.46f), 0.45f);
+		// Side piers & walls extending below water bed
+		add_local_box(depot_base, fdir, side, -0.40f, 0.36f, -0.36f, -0.24f, -0.14f, 0.44f, pier_stone, 7.0f, 0.0f);
+		add_local_box(depot_base, fdir, side, -0.40f, 0.36f,  0.24f,  0.36f, -0.14f, 0.44f, pier_stone, 7.0f, 0.0f);
+		add_local_box(depot_base, fdir, side, -0.40f, 0.36f, -0.35f, -0.25f,  0.08f, 0.46f, timber, 4.0f, 0.8f);
+		add_local_box(depot_base, fdir, side, -0.40f, 0.36f,  0.25f,  0.35f,  0.08f, 0.46f, timber, 4.0f, 0.8f);
+		add_local_box(depot_base, fdir, side, -0.40f, -0.30f, -0.25f, 0.25f, 0.08f, 0.46f, timber, 4.0f, 0.8f);
+		add_local_box(depot_base, fdir, side,  0.26f,  0.36f, -0.25f, 0.25f, 0.36f, 0.46f, own_col, 2.0f, 0.8f);
+		Vector3 roof_c = depot_base - fdir * 0.02f + Vector3(0, 0.46f, 0);
+		buildings.add_pitched_roof(roof_c, along_x ? 0.82f : 0.78f, along_x ? 0.78f : 0.82f, 0.22f, along_x, roof_col, 2.0f, 0.8f, &timber, 4.0f, 0.8f);
+		return;
+	}
+
+	if (td.variant == 0) {
+		// Train Depot: open-front brick/steel locomotive engine shed with visible tracks running inside
+		Vector3 track_edge = tile_center + fdir * 0.50f;
+		Vector3 track_back = tile_center - fdir * 0.30f;
+		EmitRailAlongPolyline(terrain, buildings, {track_edge, track_back}, {side, side}, td.rail_type, false, false, true, false, 1.0f, 0.0f);
+
+		bool is_futuristic = (td.rail_type >= 2);
+		Color wall_c = is_futuristic ? Color(0.68f, 0.72f, 0.76f) : Color(0.58f, 0.28f, 0.22f);
+		float wall_mat = is_futuristic ? 5.0f : 0.0f;
+		float wall_det = is_futuristic ? 0.2f : 0.15f;
+		Color plinth_c = is_futuristic ? Color(0.42f, 0.45f, 0.50f) : Color(0.62f, 0.60f, 0.56f);
+		Color glass_c(0.18f, 0.32f, 0.48f);
+		Color interior_c(0.06f, 0.06f, 0.08f);
+		Color iron_c(0.16f, 0.17f, 0.20f);
+		Color wood_door_c = is_futuristic ? Color(0.38f, 0.44f, 0.52f) : Color(0.46f, 0.27f, 0.16f);
+		Color roof_c = own_col.lerp(is_futuristic ? Color(0.28f, 0.34f, 0.42f) : Color(0.32f, 0.24f, 0.22f), 0.48f);
+
+		// Side walls (open along center [-0.18..+0.18] for locomotives)
+		add_local_box(tile_center, fdir, side, -0.42f, 0.35f, -0.34f, -0.23f, 0.00f, 0.10f, plinth_c, 7.0f, 0.0f);
+		add_local_box(tile_center, fdir, side, -0.42f, 0.35f,  0.23f,  0.34f, 0.00f, 0.10f, plinth_c, 7.0f, 0.0f);
+		add_local_box(tile_center, fdir, side, -0.42f, 0.35f, -0.33f, -0.23f, 0.10f, 0.52f, wall_c, wall_mat, wall_det);
+		add_local_box(tile_center, fdir, side, -0.42f, 0.35f,  0.23f,  0.33f, 0.10f, 0.52f, wall_c, wall_mat, wall_det);
+
+		// Rear wall + dark interior liner so looking through the portal shows shed depth
+		add_local_box(tile_center, fdir, side, -0.42f, -0.34f, -0.23f, 0.23f, 0.00f, 0.52f, wall_c, wall_mat, wall_det);
+		add_local_box(tile_center, fdir, side, -0.34f, -0.32f, -0.22f, 0.22f, 0.02f, 0.43f, interior_c, 5.0f, 0.1f);
+		add_local_box(tile_center, fdir, side, -0.32f,  0.26f, -0.22f, 0.22f, 0.43f, 0.45f, interior_c, 5.0f, 0.1f);
+
+		// Front portal jamb piers & overhead lintel framing open 0.36w x 0.42h locomotive entrance
+		add_local_box(tile_center, fdir, side,  0.26f, 0.36f, -0.33f, -0.18f, 0.00f, 0.52f, wall_c, wall_mat, wall_det);
+		add_local_box(tile_center, fdir, side,  0.26f, 0.36f,  0.18f,  0.33f, 0.00f, 0.52f, wall_c, wall_mat, wall_det);
+		add_local_box(tile_center, fdir, side,  0.26f, 0.37f, -0.23f,  0.23f, 0.42f, 0.46f, plinth_c, 7.0f, 0.0f);
+		add_local_box(tile_center, fdir, side,  0.26f, 0.37f, -0.34f,  0.34f, 0.46f, 0.52f, own_col, 0.0f, 0.2f);
+
+		// Yellow/black safety clearance posts flanking the portal opening
+		add_local_box(tile_center, fdir, side, 0.35f, 0.38f, -0.19f, -0.165f, 0.00f, 0.38f, Color(0.95f, 0.78f, 0.16f), 5.0f, 0.8f);
+		add_local_box(tile_center, fdir, side, 0.35f, 0.38f,  0.165f, 0.19f, 0.00f, 0.38f, Color(0.95f, 0.78f, 0.16f), 5.0f, 0.8f);
+
+		// 3 industrial workshop windows along both side walls
+		for (int w = 0; w < 3; w++) {
+			float l0 = -0.28f + static_cast<float>(w) * 0.21f;
+			float l1 = l0 + 0.13f;
+			add_local_box(tile_center, fdir, side, l0, l1, -0.338f, -0.325f, 0.21f, 0.40f, glass_c, 6.0f, 0.2f);
+			add_local_box(tile_center, fdir, side, l0, l1,  0.325f,  0.338f, 0.21f, 0.40f, glass_c, 6.0f, 0.2f);
+			add_local_box(tile_center, fdir, side, l0 - 0.01f, l1 + 0.01f, -0.345f, -0.325f, 0.18f, 0.21f, plinth_c, 7.0f, 0.0f);
+			add_local_box(tile_center, fdir, side, l0 - 0.01f, l1 + 0.01f,  0.325f,  0.345f, 0.18f, 0.21f, plinth_c, 7.0f, 0.0f);
+		}
+
+		// Swung-open double doors angled outward beside the exit apron
+		float swing = 0.46f;
+		Vector3 d_l_f = (fdir * std::cos(swing) - side * std::sin(swing)).normalized();
+		Vector3 d_l_s = d_l_f.cross(Vector3(0, 1, 0)).normalized();
+		Vector3 hinge_l = tile_center + fdir * 0.365f - side * 0.185f;
+		add_local_box(hinge_l, d_l_f, d_l_s, 0.0f, 0.14f, -0.015f, 0.015f, 0.02f, 0.40f, wood_door_c, 4.0f, 0.8f);
+
+		Vector3 d_r_f = (fdir * std::cos(swing) + side * std::sin(swing)).normalized();
+		Vector3 d_r_s = d_r_f.cross(Vector3(0, 1, 0)).normalized();
+		Vector3 hinge_r = tile_center + fdir * 0.365f + side * 0.185f;
+		add_local_box(hinge_r, d_r_f, d_r_s, 0.0f, 0.14f, -0.015f, 0.015f, 0.02f, 0.40f, wood_door_c, 4.0f, 0.8f);
+
+		// Pitched engine-shed roof + raised clerestory smoke monitor
+		Vector3 shed_c = tile_center - fdir * 0.035f;
+		buildings.add_pitched_roof(shed_c + Vector3(0, 0.52f, 0),
+			along_x ? 0.84f : 0.72f, along_x ? 0.72f : 0.84f, 0.21f, along_x, roof_c, 2.0f, 0.8f, &wall_c, wall_mat, wall_det);
+		add_local_box(shed_c, fdir, side, -0.26f, 0.26f, -0.10f, 0.10f, 0.67f, 0.76f, iron_c, 5.0f, 0.8f);
+		buildings.add_pitched_roof(shed_c + Vector3(0, 0.76f, 0),
+			along_x ? 0.58f : 0.26f, along_x ? 0.26f : 0.58f, 0.07f, along_x, own_col, 2.0f, 0.8f);
+
+		// Smoke exhaust chimney for steam/diesel/electric rail sheds
+		if (!is_futuristic) {
+			Vector3 chim_c = tile_center - fdir * 0.26f + side * 0.20f;
+			buildings.add_box(chim_c + Vector3(0, 0.68f, 0), Vector3(0.11f, 0.34f, 0.11f), Color(0.44f, 0.22f, 0.18f), 0.0f, 0.15f);
+			buildings.add_prism_cone(chim_c + Vector3(0, 0.85f, 0), 0.048f, 0.038f, 0.18f, 8, iron_c, 5.0f, 0.8f);
+			buildings.add_prism_cone(chim_c + Vector3(0, 1.03f, 0), 0.055f, 0.055f, 0.025f, 8, iron_c, 5.0f, 0.8f);
+		}
+
+		// Trackside depot exit signal post + green clearance lamp beside front apron
+		Vector3 sig_p = tile_center + fdir * 0.44f - side * 0.26f;
+		buildings.add_box(sig_p + Vector3(0, 0.16f, 0), Vector3(0.03f, 0.32f, 0.03f), iron_c, 5.0f, 0.8f);
+		buildings.add_box(sig_p + Vector3(0, 0.30f, 0), Vector3(0.06f, 0.07f, 0.06f), Color(0.18f, 0.92f, 0.34f), 6.0f, 0.9f);
+	} else {
+		// Open-front Road / Tram Garage Depot with visible rolled-up shutter & apron road
+		Vector3 p_edge = tile_center + fdir * 0.50f;
+		Vector3 p_door = tile_center + fdir * 0.05f;
+		EmitRoadSegment3D(terrain, p_edge, p_door, td.has_tram, true, false, 0.0f);
+
+		Color wall_c(0.66f, 0.52f, 0.44f);
+		Color trim_c(0.54f, 0.53f, 0.50f);
+		Color shutter_c(0.42f, 0.46f, 0.52f);
+		Color interior_c(0.07f, 0.07f, 0.09f);
+		Color glass_c(0.20f, 0.34f, 0.50f);
+
+		add_local_box(tile_center, fdir, side, -0.38f, 0.30f, -0.33f, -0.23f, 0.00f, 0.46f, wall_c, 0.0f, 0.15f);
+		add_local_box(tile_center, fdir, side, -0.38f, 0.30f,  0.23f,  0.33f, 0.00f, 0.46f, wall_c, 0.0f, 0.15f);
+		add_local_box(tile_center, fdir, side, -0.38f, -0.30f, -0.23f,  0.23f, 0.00f, 0.46f, wall_c, 0.0f, 0.15f);
+		add_local_box(tile_center, fdir, side, -0.30f, -0.28f, -0.22f,  0.22f, 0.02f, 0.36f, interior_c, 5.0f, 0.1f);
+		add_local_box(tile_center, fdir, side,  0.22f,  0.31f, -0.23f,  0.23f, 0.34f, 0.42f, shutter_c, 2.0f, 0.8f);
+		add_local_box(tile_center, fdir, side,  0.22f,  0.31f, -0.34f,  0.34f, 0.42f, 0.46f, own_col, 0.0f, 0.2f);
+		add_local_box(tile_center, fdir, side, -0.18f,  0.14f, -0.338f, -0.325f, 0.20f, 0.35f, glass_c, 6.0f, 0.2f);
+		add_local_box(tile_center, fdir, side, -0.18f,  0.14f,  0.325f,  0.338f, 0.20f, 0.35f, glass_c, 6.0f, 0.2f);
+
+		Vector3 shed_c = tile_center - fdir * 0.04f;
+		buildings.add_pitched_roof(shed_c + Vector3(0, 0.46f, 0),
+			along_x ? 0.76f : 0.74f, along_x ? 0.74f : 0.76f, 0.20f, along_x,
+			own_col.lerp(Color(0.45f, 0.26f, 0.22f), 0.42f), 2.0f, 0.8f, &trim_c, 5.0f, 0.1f);
+	}
+}
+
 template <typename NeighborFn>
 void AddDetailedStation(MeshData &buildings, MeshData &terrain, const Godot3DTileData &td, const Vector3 &tile_center, int tx, int ty, const NeighborFn &get_neighbor)
 {
@@ -1936,6 +2096,7 @@ void OpenTTDWorld3D::_bind_methods()
 	ClassDB::bind_method(D_METHOD("get_transport_samples"), &OpenTTDWorld3D::get_transport_samples);
 	ClassDB::bind_method(D_METHOD("get_water_samples"), &OpenTTDWorld3D::get_water_samples);
 	ClassDB::bind_method(D_METHOD("get_text_effects"), &OpenTTDWorld3D::get_text_effects);
+	ClassDB::bind_method(D_METHOD("get_tile_info", "tx", "ty"), &OpenTTDWorld3D::get_tile_info);
 	ClassDB::bind_method(D_METHOD("is_world_ready"), &OpenTTDWorld3D::is_world_ready);
 	ClassDB::bind_method(D_METHOD("get_active_subviewport_count"), &OpenTTDWorld3D::get_active_subviewport_count);
 }
@@ -1997,12 +2158,14 @@ void OpenTTDWorld3D::SetupMaterials()
 	this->selection_mat.instantiate();
 	this->selection_mat->set_shading_mode(BaseMaterial3D::SHADING_MODE_UNSHADED);
 	this->selection_mat->set_transparency(BaseMaterial3D::TRANSPARENCY_ALPHA);
-	this->selection_mat->set_albedo(Color(1.0f, 0.92f, 0.25f, 0.72f));
+	this->selection_mat->set_flag(BaseMaterial3D::FLAG_ALBEDO_FROM_VERTEX_COLOR, true);
+	this->selection_mat->set_albedo(Color(1.0f, 1.0f, 1.0f, 0.82f));
 
 	this->selection_red_mat.instantiate();
 	this->selection_red_mat->set_shading_mode(BaseMaterial3D::SHADING_MODE_UNSHADED);
 	this->selection_red_mat->set_transparency(BaseMaterial3D::TRANSPARENCY_ALPHA);
-	this->selection_red_mat->set_albedo(Color(1.0f, 0.22f, 0.18f, 0.78f));
+	this->selection_red_mat->set_flag(BaseMaterial3D::FLAG_ALBEDO_FROM_VERTEX_COLOR, true);
+	this->selection_red_mat->set_albedo(Color(1.0f, 1.0f, 1.0f, 0.88f));
 }
 
 void OpenTTDWorld3D::SetupEnvironmentAndLights()
@@ -2298,6 +2461,7 @@ void OpenTTDWorld3D::UpdateCameraTransform(double delta)
 	this->cam_yaw_deg = std::fmod(this->cam_yaw_deg + diff * alpha + 360.0f, 360.0f);
 	this->cam_pitch_deg += (this->cam_pitch_goal_deg - this->cam_pitch_deg) * alpha;
 	this->cam_distance += (this->cam_distance_goal - this->cam_distance) * alpha;
+	Godot3DSetCameraYaw(this->cam_yaw_deg);
 
 	float yaw = this->cam_yaw_deg * kDegToRad;
 	float pitch = this->cam_pitch_deg * kDegToRad;
@@ -3056,27 +3220,9 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 				}
 			}
 
-			// Depots (Brick/stone engine shed + corrugated/tiled roof + ridge vent + dark portal + connecting track/road)
+			// Depots (Detailed locomotive engine shed, road/tram workshop, or ship boathouse)
 			if (td.tile_class == Godot3DTileClass::Depot) {
-				Color own_col = RgbToColor(td.owner_rgb);
-				Vector3 fdir = DiagDirToVec3(td.dir); // points OUT of depot doorway
-				bool along_x = std::abs(fdir.x) > 0.5f;
-				Color wall_c(0.68f, 0.52f, 0.44f);
-				Vector3 depot_base = (td.water_kind == 3) ? (tile_center + Vector3(0, kWaterSurfaceOffset - 0.02f, 0)) : tile_center;
-				buildings.add_box(depot_base + Vector3(0, 0.24f, 0), Vector3(0.68f, 0.48f, 0.68f), wall_c, 0.0f, 0.15f);
-				buildings.add_pitched_roof(depot_base + Vector3(0, 0.48f, 0), 0.74f, 0.74f, 0.22f, along_x, own_col.lerp(Color(0.50f, 0.26f, 0.22f), 0.4f), 2.0f, 0.8f, &wall_c, 0.0f, 0.15f);
-				buildings.add_box(depot_base + fdir * 0.35f + Vector3(0, 0.16f, 0), Vector3(along_x ? 0.06f : 0.38f, 0.32f, along_x ? 0.38f : 0.06f), Color(0.10f, 0.10f, 0.12f), 5.0f, 0.8f);
-
-				if (td.water_kind != 3) {
-					Vector3 d_side = fdir.cross(Vector3(0, 1, 0)).normalized();
-					Vector3 p_edge = tile_center + fdir * 0.5f;
-					Vector3 p_door = tile_center + fdir * 0.12f;
-					if (td.variant == 0) {
-						EmitRailAlongPolyline(terrain, buildings, {p_edge, p_door}, {d_side, d_side}, td.rail_type, false, false, true, false, 1.0f, 0.0f);
-					} else if (td.variant == 1) {
-						EmitRoadSegment3D(terrain, p_edge, p_door, td.has_tram, true, false, 0.0f);
-					}
-				}
+				AddDetailedDepot(terrain, buildings, td, tile_center);
 			}
 
 			// Stations
@@ -3353,6 +3499,22 @@ void OpenTTDWorld3D::UpdateSelectionHighlight()
 	}
 	if (sel.is_red && sel.red_tx >= 0 && sel.red_ty >= 0) {
 		add_tile_outline(sel.red_tx, sel.red_ty, red_col);
+	}
+	if (sel.depot_dir >= 0 && sel.depot_dir < 4) {
+		Vector3 fdir = DiagDirToVec3(static_cast<uint8_t>(sel.depot_dir));
+		Vector3 side = fdir.cross(Vector3(0, 1, 0)).normalized();
+		float cx = static_cast<float>(sel.pos_tx) + 0.5f;
+		float cz = static_cast<float>(sel.pos_ty) + 0.5f;
+		float cy = this->SampleHeightAt(cx, cz) + 0.12f;
+		float tip_x = cx + fdir.x * 0.72f;
+		float tip_z = cz + fdir.z * 0.72f;
+		float tip_y = this->SampleHeightAt(tip_x, tip_z) + 0.12f;
+		Vector3 shaft_s(cx - fdir.x * 0.10f, cy, cz - fdir.z * 0.10f);
+		Vector3 tip(tip_x, tip_y, tip_z);
+		Color arrow_col(0.20f, 0.96f, 0.45f);
+		m.add_beam(shaft_s, tip, 0.11f, 0.05f, arrow_col);
+		m.add_beam(tip, tip - fdir * 0.24f + side * 0.20f, 0.10f, 0.05f, arrow_col);
+		m.add_beam(tip, tip - fdir * 0.24f - side * 0.20f, 0.10f, 0.05f, arrow_col);
 	}
 
 	this->selection_mesh->set_material_override(sel.is_red ? this->selection_red_mat : this->selection_mat);
@@ -3920,4 +4082,45 @@ Array OpenTTDWorld3D::get_text_effects() const
 		arr.push_back(d);
 	}
 	return arr;
+}
+
+Dictionary OpenTTDWorld3D::get_tile_info(int tx, int ty) const
+{
+	Dictionary d;
+	Godot3DWorldMeta m{};
+	if (!Godot3DGetWorldMeta(m, false) || !m.has_valid_map) return d;
+	if (tx < 0 || ty < 0 || tx >= static_cast<int>(m.size_x) || ty >= static_cast<int>(m.size_y)) return d;
+
+	int cx = tx / CHUNK_SIZE;
+	int cy = ty / CHUNK_SIZE;
+	int lx = tx - cx * CHUNK_SIZE;
+	int ly = ty - cy * CHUNK_SIZE;
+	std::vector<Godot3DTileData> chunk_tiles;
+	Godot3DFillChunk(cx, cy, CHUNK_SIZE, chunk_tiles);
+	size_t idx = static_cast<size_t>(ly) * CHUNK_SIZE + lx;
+	if (idx >= chunk_tiles.size()) return d;
+
+	const Godot3DTileData &td = chunk_tiles[idx];
+	String tc_str = "other";
+	switch (td.tile_class) {
+		case Godot3DTileClass::Clear: tc_str = "clear"; break;
+		case Godot3DTileClass::Trees: tc_str = "trees"; break;
+		case Godot3DTileClass::Rail: tc_str = "rail"; break;
+		case Godot3DTileClass::Road: tc_str = "road"; break;
+		case Godot3DTileClass::Depot: tc_str = "depot"; break;
+		case Godot3DTileClass::Station: tc_str = "station"; break;
+		case Godot3DTileClass::Water: tc_str = "water"; break;
+		default: break;
+	}
+	d["tile_class"] = tc_str;
+	d["dir"] = static_cast<int64_t>(td.dir);
+	d["variant"] = static_cast<int64_t>(td.variant);
+	d["rail_bits"] = static_cast<int64_t>(td.rail_bits);
+	d["rail_type"] = static_cast<int64_t>(td.rail_type);
+	d["water_kind"] = static_cast<int64_t>(td.water_kind);
+	d["corner_n"] = static_cast<int64_t>(td.corner_n);
+	d["corner_w"] = static_cast<int64_t>(td.corner_w);
+	d["corner_e"] = static_cast<int64_t>(td.corner_e);
+	d["corner_s"] = static_cast<int64_t>(td.corner_s);
+	return d;
 }

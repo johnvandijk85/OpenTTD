@@ -12,6 +12,8 @@
 
 #include "rail_type.h"
 #include "dropdown_type.h"
+#include "tile_type.h"
+#include "direction_type.h"
 
 struct Window *ShowBuildRailToolbar(RailType railtype);
 void ReinitGuiAfterToggleElrail(bool disable);
@@ -19,6 +21,7 @@ void ResetSignalVariant(int32_t = 0);
 void InitializeSignalGui();
 DropDownList GetRailTypeDropDownList(bool for_replacement = false, bool all_option = false);
 void SetDefaultRailGui();
+DiagDirection ResolveRailDepotBuildDirection(TileIndex tile);
 
 /** Settings for which signals are shown by the signal GUI. */
 enum SignalGUISettings : uint8_t {

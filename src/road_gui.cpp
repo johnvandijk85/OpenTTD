@@ -44,10 +44,17 @@
 #include "newgrf_roadstop.h"
 #include "picker_gui.h"
 #include "timer/timer_game_calendar.h"
+#include "depot_func.h"
+#include "road_map.h"
+#include "tile_map.h"
 
 #include "widgets/road_widget.h"
 
 #include "table/strings.h"
+
+#ifdef WITH_GODOT
+#include "godot_3d_bridge.h"
+#endif
 
 #include "safeguards.h"
 
@@ -172,6 +179,36 @@ void ConnectRoadToStructure(TileIndex tile, DiagDirection direction)
 			Command<Commands::BuildRoad>::Post(tile, DiagDirToRoadBits(ReverseDiagDir(direction)), _cur_roadtype, {}, TownID::Invalid());
 		}
 	}
+}
+
+DiagDirection ResolveRoadDepotBuildDirection(TileIndex tile)
+{
+	DiagDirection dir = _road_depot_orientation;
+#ifdef WITH_GODOT
+	if (Godot3DIsEnabled()) {
+		dir = static_cast<DiagDirection>(Godot3DMapScreenDiagDir(to_underlying(_road_depot_orientation)));
+	}
+#endif
+	if (IsValidTile(tile) && !IsRoadDepotTile(tile)) {
+		Slope tileh = GetTileSlope(tile);
+		RoadTramType rtt = GetRoadTramType(_cur_roadtype);
+		auto score_dir = [&](DiagDirection d) -> int {
+			if (tileh != SLOPE_FLAT && (!_settings_game.construction.build_on_slopes || !CanBuildDepotByTileh(d, tileh))) return 0;
+			TileIndex adj = TileAddByDiagDir(tile, d);
+			if (!IsValidTile(adj) || DistanceManhattan(tile, adj) != 1) return 0;
+			if (IsNormalRoadTile(adj) && GetRoadBits(adj, rtt).Any()) return 1;
+			return 0;
+		};
+		if (score_dir(dir) == 0) {
+			for (DiagDirection cand : EnumRange(DiagDirection::End)) {
+				if (score_dir(cand) > 0) {
+					dir = cand;
+					break;
+				}
+			}
+		}
+	}
+	return dir;
 }
 
 void CcRoadDepot(Commands, const CommandCost &result, TileIndex tile, RoadType, DiagDirection dir)
@@ -696,7 +733,7 @@ struct BuildRoadToolbarWindow : Window {
 
 			case WID_ROT_DEPOT:
 				Command<Commands::BuildRoadDepot>::Post(GetRoadTypeInfo(this->roadtype)->strings.err_depot, CcRoadDepot,
-						tile, _cur_roadtype, _road_depot_orientation);
+						tile, _cur_roadtype, ResolveRoadDepotBuildDirection(tile));
 				break;
 
 			case WID_ROT_BUILD_WAYPOINT:

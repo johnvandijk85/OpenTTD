@@ -43,6 +43,10 @@
 #include "timer/timer.h"
 #include "timer/timer_game_calendar.h"
 #include "picker_gui.h"
+#include "depot_func.h"
+#include "rail.h"
+#include "rail_map.h"
+#include "tile_map.h"
 
 #include "station_map.h"
 #include "tunnelbridge_map.h"
@@ -50,6 +54,10 @@
 #include "widgets/rail_widget.h"
 
 #include "table/strings.h"
+
+#ifdef WITH_GODOT
+#include "godot_3d_bridge.h"
+#endif
 
 #include "safeguards.h"
 
@@ -119,13 +127,13 @@ static void GenericPlaceRail(TileIndex tile, Track track)
  * @param track Track to add
  * @see CcRailDepot()
  */
-static void PlaceExtraDepotRail(TileIndex tile, DiagDirection dir, Track track)
+static void PlaceExtraDepotRail(TileIndex tile, RailType railtype, DiagDirection dir, Track track)
 {
 	if (GetRailTileType(tile) == RailTileType::Depot) return;
 	if (GetRailTileType(tile) == RailTileType::Signals && !_settings_client.gui.auto_remove_signals) return;
 	if (!GetTrackBits(tile).Any(DiagdirReachesTracks(dir))) return;
 
-	Command<Commands::BuildRail>::Post(tile, _cur_railtype, track, _settings_client.gui.auto_remove_signals);
+	Command<Commands::BuildRail>::Post(tile, railtype, track, _settings_client.gui.auto_remove_signals);
 }
 
 /** Additional pieces of track to add at the entrance of a depot. */
@@ -142,7 +150,39 @@ static constexpr std::array<DiagDirectionIndexArray<DiagDirection>, 3> _place_de
 	{DiagDirection::NW, DiagDirection::NE, DiagDirection::NW, DiagDirection::NE}, // Third additional track
 }};
 
-void CcRailDepot(Commands, const CommandCost &result, TileIndex tile, RailType, DiagDirection dir)
+DiagDirection ResolveRailDepotBuildDirection(TileIndex tile)
+{
+	DiagDirection dir = _build_depot_direction;
+#ifdef WITH_GODOT
+	if (Godot3DIsEnabled()) {
+		dir = static_cast<DiagDirection>(Godot3DMapScreenDiagDir(to_underlying(_build_depot_direction)));
+	}
+#endif
+	if (IsValidTile(tile) && !IsRailDepotTile(tile)) {
+		Slope tileh = GetTileSlope(tile);
+		auto score_dir = [&](DiagDirection d) -> int {
+			if (tileh != SLOPE_FLAT && (!_settings_game.construction.build_on_slopes || !CanBuildDepotByTileh(d, tileh))) return 0;
+			TileIndex adj = TileAddByDiagDir(tile, d);
+			if (!IsValidTile(adj) || DistanceManhattan(tile, adj) != 1) return 0;
+			if (IsTileType(adj, TileType::Railway) && !IsRailDepot(adj) && IsCompatibleRail(GetRailType(adj), _cur_railtype)) return 2;
+			if (IsTileType(adj, TileType::Station) && IsRailStation(adj) && IsCompatibleRail(GetRailType(adj), _cur_railtype) && GetRailStationAxis(adj) == DiagDirToAxis(d)) return 1;
+			return 0;
+		};
+		if (score_dir(dir) == 0) {
+			int best_score = 0;
+			for (DiagDirection cand : EnumRange(DiagDirection::End)) {
+				int sc = score_dir(cand);
+				if (sc > best_score) {
+					best_score = sc;
+					dir = cand;
+				}
+			}
+		}
+	}
+	return dir;
+}
+
+void CcRailDepot(Commands, const CommandCost &result, TileIndex tile, RailType railtype, DiagDirection dir)
 {
 	if (result.Failed()) return;
 
@@ -150,16 +190,27 @@ void CcRailDepot(Commands, const CommandCost &result, TileIndex tile, RailType, 
 	if (!_settings_client.gui.persistent_buildingtools) ResetObjectToPlace();
 
 	tile += TileOffsByDiagDir(dir);
+	if (!IsValidTile(tile)) return;
 
 	if (IsTileType(tile, TileType::Railway)) {
-		PlaceExtraDepotRail(tile, _place_depot_extra_dir[0][dir], _place_depot_extra_track[0][dir]);
+		PlaceExtraDepotRail(tile, railtype, _place_depot_extra_dir[0][dir], _place_depot_extra_track[0][dir]);
 
 		/* Don't place the rail straight out of the depot of there is another depot across from it. */
 		Tile double_depot_tile = tile + TileOffsByDiagDir(dir);
 		bool is_double_depot = IsValidTile(double_depot_tile) && IsRailDepotTile(double_depot_tile);
-		if (!is_double_depot) PlaceExtraDepotRail(tile, _place_depot_extra_dir[1][dir], _place_depot_extra_track[1][dir]);
+		if (!is_double_depot) PlaceExtraDepotRail(tile, railtype, _place_depot_extra_dir[1][dir], _place_depot_extra_track[1][dir]);
 
-		PlaceExtraDepotRail(tile, _place_depot_extra_dir[2][dir], _place_depot_extra_track[2][dir]);
+		PlaceExtraDepotRail(tile, railtype, _place_depot_extra_dir[2][dir], _place_depot_extra_track[2][dir]);
+	} else {
+#ifdef WITH_GODOT
+		if (Godot3DIsEnabled() && (IsTileType(tile, TileType::Clear) || IsTileType(tile, TileType::Trees))) {
+			Tile double_depot_tile = tile + TileOffsByDiagDir(dir);
+			bool is_double_depot = IsValidTile(double_depot_tile) && IsRailDepotTile(double_depot_tile);
+			if (!is_double_depot) {
+				Command<Commands::BuildRail>::Post(tile, railtype, DiagDirToDiagTrack(dir), false);
+			}
+		}
+#endif
 	}
 }
 
@@ -712,7 +763,7 @@ struct BuildRailToolbarWindow : Window {
 				break;
 
 			case WID_RAT_BUILD_DEPOT:
-				Command<Commands::BuildRailDepot>::Post(STR_ERROR_CAN_T_BUILD_TRAIN_DEPOT, CcRailDepot, tile, _cur_railtype, _build_depot_direction);
+				Command<Commands::BuildRailDepot>::Post(STR_ERROR_CAN_T_BUILD_TRAIN_DEPOT, CcRailDepot, tile, _cur_railtype, ResolveRailDepotBuildDirection(tile));
 				break;
 
 			case WID_RAT_BUILD_WAYPOINT:

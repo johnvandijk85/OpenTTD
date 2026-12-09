@@ -40,10 +40,12 @@
 #include "object_map.h"
 #include "openttd.h"
 #include "palette_func.h"
+#include "rail_gui.h"
 #include "rail_map.h"
 #include "rev.h"
 #include "road.h"
 #include "road_func.h"
+#include "road_gui.h"
 #include "road_map.h"
 #include "saveload/saveload_func.h"
 #include "settings_type.h"
@@ -98,6 +100,7 @@ std::atomic<float> _godot_ui_scale{1.0f};
 std::atomic<uint32_t> _godot_3d_map_generation{1};
 std::atomic<bool> _godot_3d_camera_jump_pending{false};
 std::atomic<int32_t> _godot_3d_zoom_steps{0};
+std::atomic<float> _godot_3d_cam_yaw_deg{45.0f};
 
 struct Godot3DPickState {
 	std::mutex mutex;
@@ -1159,6 +1162,47 @@ void Godot3DNotifyZoom(int32_t delta_steps)
 	_godot_3d_zoom_steps.fetch_add(delta_steps);
 }
 
+void Godot3DSetCameraYaw(float yaw_deg)
+{
+	_godot_3d_cam_yaw_deg.store(yaw_deg, std::memory_order_relaxed);
+}
+
+uint8_t Godot3DMapScreenDiagDir(uint8_t screen_dir_2d)
+{
+	static constexpr float kScreenVecs[4][2] = {
+		{ 1.0f,  1.0f}, // 0 = NE (top-right in 2D picker)
+		{ 1.0f, -1.0f}, // 1 = SE (bottom-right in 2D picker)
+		{-1.0f, -1.0f}, // 2 = SW (bottom-left in 2D picker)
+		{-1.0f,  1.0f}, // 3 = NW (top-left in 2D picker)
+	};
+	static constexpr float kWorldDiagXZ[4][2] = {
+		{-1.0f,  0.0f}, // DiagDirection::NE = 0 (-X)
+		{ 0.0f,  1.0f}, // DiagDirection::SE = 1 (+Z)
+		{ 1.0f,  0.0f}, // DiagDirection::SW = 2 (+X)
+		{ 0.0f, -1.0f}, // DiagDirection::NW = 3 (-Z)
+	};
+	const float sx = kScreenVecs[screen_dir_2d & 3][0];
+	const float sy = kScreenVecs[screen_dir_2d & 3][1];
+	const float yaw_rad = _godot_3d_cam_yaw_deg.load(std::memory_order_relaxed) * (3.14159265f / 180.0f);
+	const float up_x = -std::sin(yaw_rad);
+	const float up_z = -std::cos(yaw_rad);
+	const float right_x = std::cos(yaw_rad);
+	const float right_z = -std::sin(yaw_rad);
+	const float wx = sx * right_x + sy * up_x;
+	const float wz = sx * right_z + sy * up_z;
+
+	uint8_t best_dir = 0;
+	float best_dot = -1e9f;
+	for (uint8_t d = 0; d < 4; d++) {
+		float dp = wx * kWorldDiagXZ[d][0] + wz * kWorldDiagXZ[d][1];
+		if (dp > best_dot) {
+			best_dot = dp;
+			best_dir = d;
+		}
+	}
+	return best_dir;
+}
+
 bool Godot3DGetWorldMeta(Godot3DWorldMeta &out, bool consume_jump)
 {
 	out = Godot3DWorldMeta{};
@@ -1400,6 +1444,16 @@ void Godot3DGetSelection(Godot3DSelectionData &out)
 		else if (base == HT_LINE) out.style = 3;
 		else if (base == HT_RAIL) out.style = 4;
 		else out.style = 1;
+
+		if (out.pos_tx >= 0 && out.pos_ty >= 0 &&
+		    static_cast<uint32_t>(out.pos_tx) < Map::SizeX() && static_cast<uint32_t>(out.pos_ty) < Map::SizeY()) {
+			TileIndex hover_tile = TileXY(static_cast<uint32_t>(out.pos_tx), static_cast<uint32_t>(out.pos_ty));
+			if (FindWindowById(WindowClass::BuildDepot, TransportType::Rail) != nullptr) {
+				out.depot_dir = static_cast<int8_t>(ResolveRailDepotBuildDirection(hover_tile));
+			} else if (FindWindowById(WindowClass::BuildDepot, TransportType::Road) != nullptr) {
+				out.depot_dir = static_cast<int8_t>(ResolveRoadDepotBuildDirection(hover_tile));
+			}
+		}
 	});
 }
 
