@@ -112,7 +112,9 @@ bool GetFontAAState()
 {
 	/* AA is only supported for 32 bpp */
 	if (BlitterFactory::GetCurrentBlitter()->GetScreenDepth() != 32) return false;
-
+#ifdef WITH_GODOT
+	if (Godot3DIsModernMenuEnabled()) return true;
+#endif
 	return _fcsettings.global_aa;
 }
 
@@ -170,8 +172,8 @@ uint GetFontCacheFontSize(FontSize fs)
 		if (Godot3DIsModernMenuEnabled()) {
 			switch (fs) {
 				case FontSize::Normal: return 11;
-				case FontSize::Small: return 8;
-				case FontSize::Large: return 17;
+				case FontSize::Small: return 9;
+				case FontSize::Large: return 16;
 				case FontSize::Monospace: return 11;
 				default: break;
 			}
@@ -224,12 +226,12 @@ static std::string GetFontCacheFontName(FontSize fs)
 {
 	const FontCacheSubSetting *settings = GetFontCacheSubSetting(fs);
 	if (!settings->font.empty()) return settings->font;
-	if (_fcsettings.prefer_sprite) return {};
 #if defined(WITH_GODOT) && defined(WITH_COCOA)
 	if (Godot3DIsModernMenuEnabled()) {
-		return (fs == FontSize::Monospace) ? "Menlo" : "Helvetica Neue";
+		return (fs == FontSize::Monospace) ? "__SYSTEM_MONO__" : "__SYSTEM_UI__";
 	}
 #endif
+	if (_fcsettings.prefer_sprite) return {};
 	return GetDefaultTruetypeFontFile(fs);
 }
 

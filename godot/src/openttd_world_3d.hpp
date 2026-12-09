@@ -16,7 +16,9 @@
 #include <godot_cpp/classes/shader_material.hpp>
 #include <godot_cpp/classes/standard_material3d.hpp>
 #include <godot_cpp/classes/sub_viewport.hpp>
+#include <godot_cpp/classes/system_font.hpp>
 #include <godot_cpp/classes/texture2d.hpp>
+#include <godot_cpp/classes/viewport.hpp>
 #include <godot_cpp/classes/viewport_texture.hpp>
 #include <godot_cpp/classes/world_environment.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
@@ -56,6 +58,7 @@ public:
 	godot::Dictionary get_stats() const;
 	godot::Array get_industries() const;
 	godot::Array get_transport_samples() const;
+	godot::Array get_text_effects() const;
 	bool is_world_ready() const { return this->meta.has_valid_map; }
 
 	const std::vector<Godot3DSubViewportData> &get_active_subviewports() const { return this->active_subviewports; }
@@ -146,12 +149,16 @@ private:
 	std::vector<Godot3DSubViewportData> active_subviewports;
 
 	godot::MeshInstance3D *selection_mesh = nullptr;
+	godot::Ref<godot::SystemFont> label_font;
+	godot::Ref<godot::SystemFont> text_effect_font;
 	std::vector<godot::Label *> label_pool;
+	std::vector<godot::Label *> text_effect_pool;
 
 	std::unordered_map<uint64_t, ChunkEntry> chunks;
 	std::unordered_map<int32_t, VehicleSmoothed> vehicle_smooth;
 	std::vector<Godot3DVehicleData> latest_vehicles;
 	std::vector<Godot3DLabelData> latest_labels;
+	std::vector<Godot3DTextEffectData> latest_text_effects;
 	Godot3DSelectionData last_selection{};
 	bool selection_dirty = true;
 	bool was_in_title_menu = false;

@@ -22,6 +22,11 @@
 struct TextEffect : public ViewportSign {
 	TextEffectMode mode; ///< Type of text effect.
 	uint8_t duration; ///< How long the text effect should stay, in ticks (applies only when mode == TextEffectMode::Rising)
+	uint8_t initial_duration = 0; ///< Original duration for normalizing rise animation progress.
+	int world_x = 0; ///< 3D map world X coordinate.
+	int world_y = 0; ///< 3D map world Y coordinate.
+	int world_z = 0; ///< 3D map world Z coordinate.
+	bool has_world_pos = false; ///< True when 3D world coordinates have been recorded.
 	EncodedString msg; ///< Encoded message for text effect.
 
 	/** Reset the text effect */
@@ -30,6 +35,8 @@ struct TextEffect : public ViewportSign {
 		this->MarkDirty();
 		this->width_normal = 0;
 		this->mode = TextEffectMode::Invalid;
+		this->initial_duration = 0;
+		this->has_world_pos = false;
 	}
 
 	inline bool IsValid() const { return this->mode != TextEffectMode::Invalid; }
@@ -54,7 +61,9 @@ TextEffectID AddTextEffect(EncodedString &&msg, int center, int y, uint8_t durat
 	/* Start defining this object */
 	te.msg = std::move(msg);
 	te.duration = duration;
+	te.initial_duration = duration;
 	te.mode = mode;
+	te.has_world_pos = false;
 
 	/* Make sure we only dirty the new area */
 	te.width_normal = 0;
@@ -85,6 +94,27 @@ void UpdateAllTextEffectVirtCoords()
 void RemoveTextEffect(TextEffectID te_id)
 {
 	_text_effects[te_id].Reset();
+}
+
+void SetTextEffectWorldPos(TextEffectID te_id, int x, int y, int z)
+{
+	if (te_id >= _text_effects.size()) return;
+	TextEffect &te = _text_effects[te_id];
+	if (!te.IsValid()) return;
+	te.world_x = x;
+	te.world_y = y;
+	te.world_z = z;
+	te.has_world_pos = true;
+}
+
+void ForEachActiveTextEffect(const std::function<void(int world_x, int world_y, int world_z, TextEffectMode mode, uint8_t duration, uint8_t initial_duration, const std::string &decoded)> &fn)
+{
+	if (!fn || IsTransparencySet(TransparencyOption::Text)) return;
+	for (const TextEffect &te : _text_effects) {
+		if (!te.IsValid() || !te.has_world_pos) continue;
+		if (te.mode == TextEffectMode::Static && !_settings_client.gui.loading_indicators) continue;
+		fn(te.world_x, te.world_y, te.world_z, te.mode, te.duration, te.initial_duration, te.msg.GetDecodedString());
+	}
 }
 
 /** Slowly move text effects upwards. */

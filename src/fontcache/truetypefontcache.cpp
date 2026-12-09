@@ -13,6 +13,9 @@
 #include "../core/bitmath_func.hpp"
 #include "../gfx_layout.h"
 #include "truetypefontcache.h"
+#ifdef WITH_GODOT
+#include "../godot_3d_bridge.h"
+#endif
 
 #include "../safeguards.h"
 
@@ -59,6 +62,9 @@ TrueTypeFontCache::GlyphEntry &TrueTypeFontCache::SetGlyphPtr(GlyphID key, Glyph
 
 bool TrueTypeFontCache::GetDrawGlyphShadow()
 {
+#ifdef WITH_GODOT
+	if (Godot3DIsModernMenuEnabled()) return false;
+#endif
 	return this->fs == FontSize::Normal && GetFontAAState();
 }
 

@@ -14,6 +14,9 @@
 #include "gfx_type.h"
 #include "strings_type.h"
 
+#include <functional>
+#include <string>
+
 /**
  * Text effect modes.
  */
@@ -33,6 +36,8 @@ void DrawTextEffects(DrawPixelInfo *dpi);
 void UpdateTextEffect(TextEffectID effect_id, EncodedString &&msg);
 void RemoveTextEffect(TextEffectID effect_id);
 void UpdateAllTextEffectVirtCoords();
+void SetTextEffectWorldPos(TextEffectID effect_id, int x, int y, int z);
+void ForEachActiveTextEffect(const std::function<void(int world_x, int world_y, int world_z, TextEffectMode mode, uint8_t duration, uint8_t initial_duration, const std::string &decoded)> &fn);
 
 /* misc_gui.cpp */
 TextEffectID ShowFillingPercent(int x, int y, int z, uint8_t percent, StringID colour);

@@ -205,9 +205,15 @@ public:
 	{
 		if (fonttype != FontType::TrueType) return nullptr;
 
-		/* Might be a font file name, try load it only when it looks like a path/font file. */
+		/* Handle system UI/mono font tokens, file paths, and PostScript or family names. */
 		CFAutoRelease<CTFontDescriptorRef> font_ref(nullptr);
-		if (font_name.find('/') != std::string::npos || font_name.find('.') != std::string::npos || FileExists(font_name)) {
+		if (font_name == "__SYSTEM_UI__" || font_name == "__SYSTEM_MONO__") {
+			CTFontUIFontType ui_type = (font_name == "__SYSTEM_MONO__") ? kCTFontUIFontUserFixedPitch : kCTFontUIFontSystem;
+			CFAutoRelease<CTFontRef> ui_font(CTFontCreateUIFontForLanguage(ui_type, 0.0, nullptr));
+			if (ui_font) {
+				font_ref.reset(CTFontCopyFontDescriptor(ui_font.get()));
+			}
+		} else if (font_name.find('/') != std::string::npos || font_name.find('.') != std::string::npos || FileExists(font_name)) {
 			font_ref.reset(LoadFontFromFile(font_name));
 			if (!font_ref) ShowInfo("Unable to load file '{}' for {} font, using default OS font selection instead", font_name, FontSizeToName(fs));
 		}
@@ -222,6 +228,16 @@ public:
 			CFAutoRelease<CTFontDescriptorRef> name_desc(CTFontDescriptorCreateWithNameAndSize(name.get(), 0.0));
 			CFAutoRelease<CFSetRef> mandatory_attribs(CFSetCreate(kCFAllocatorDefault, const_cast<const void **>(reinterpret_cast<const void * const *>(&kCTFontNameAttribute)), 1, &kCFTypeSetCallBacks));
 			CFAutoRelease<CFArrayRef> descs(CTFontDescriptorCreateMatchingFontDescriptors(name_desc.get(), mandatory_attribs.get()));
+
+			/* If PostScript/full name didn't match, try matching font family name (e.g. "Helvetica Neue", "Menlo"). */
+			if (!descs || CFArrayGetCount(descs.get()) == 0) {
+				const void *keys[] = { kCTFontFamilyNameAttribute };
+				const void *vals[] = { name.get() };
+				CFAutoRelease<CFDictionaryRef> family_attrs(CFDictionaryCreate(kCFAllocatorDefault, keys, vals, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks));
+				CFAutoRelease<CTFontDescriptorRef> family_desc(CTFontDescriptorCreateWithAttributes(family_attrs.get()));
+				CFAutoRelease<CFSetRef> family_mandatory(CFSetCreate(kCFAllocatorDefault, const_cast<const void **>(reinterpret_cast<const void * const *>(&kCTFontFamilyNameAttribute)), 1, &kCFTypeSetCallBacks));
+				descs.reset(CTFontDescriptorCreateMatchingFontDescriptors(family_desc.get(), family_mandatory.get()));
+			}
 
 			/* Assume the first result is the one we want. */
 			if (descs && CFArrayGetCount(descs.get()) > 0) {

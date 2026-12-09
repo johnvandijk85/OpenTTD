@@ -625,6 +625,9 @@ static int DrawLayoutLine(const ParagraphLayouter::Line &line, int y, int left, 
 			bool colour_has_shadow = !colour.flags.Test(ExtendedTextColourFlag::NoShade) && colour != TextColour::Black;
 			/* Update the last colour for the truncation ellipsis. */
 			last_colour = colour;
+#ifdef WITH_GODOT
+			if (do_shadow && Godot3DIsModernMenuEnabled()) continue;
+#endif
 			if (do_shadow && (!fc.GetDrawGlyphShadow() || !colour_has_shadow)) continue;
 			SetColourRemap(do_shadow ? TextColour::Black : colour);
 

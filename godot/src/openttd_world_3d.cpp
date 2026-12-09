@@ -7,6 +7,7 @@
 #include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/classes/shader.hpp>
 #include <godot_cpp/classes/sky.hpp>
+#include <godot_cpp/classes/text_server.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/packed_color_array.hpp>
 #include <godot_cpp/variant/packed_vector2_array.hpp>
@@ -1834,6 +1835,7 @@ void OpenTTDWorld3D::_bind_methods()
 	ClassDB::bind_method(D_METHOD("get_stats"), &OpenTTDWorld3D::get_stats);
 	ClassDB::bind_method(D_METHOD("get_industries"), &OpenTTDWorld3D::get_industries);
 	ClassDB::bind_method(D_METHOD("get_transport_samples"), &OpenTTDWorld3D::get_transport_samples);
+	ClassDB::bind_method(D_METHOD("get_text_effects"), &OpenTTDWorld3D::get_text_effects);
 	ClassDB::bind_method(D_METHOD("is_world_ready"), &OpenTTDWorld3D::is_world_ready);
 	ClassDB::bind_method(D_METHOD("get_active_subviewport_count"), &OpenTTDWorld3D::get_active_subviewport_count);
 }
@@ -2167,6 +2169,7 @@ void OpenTTDWorld3D::sync_from_openttd(double delta)
 		this->label_refresh_accum = 0.0;
 		Godot3DCollectLabels(this->latest_labels, 64);
 	}
+	Godot3DCollectTextEffects(this->latest_text_effects, 64);
 	this->UpdateFloatingLabels();
 
 	// Keep OpenTTD's SmallMap indicator & toolbar zoom state aligned with the 3D camera
@@ -3106,14 +3109,37 @@ void OpenTTDWorld3D::UpdateFloatingLabels()
 {
 	if (this->labels_layer == nullptr || this->camera == nullptr) return;
 
+	if (this->label_font.is_null()) {
+		this->label_font.instantiate();
+		PackedStringArray families;
+		families.push_back("SF Pro Text");
+		families.push_back("SF Pro Display");
+		families.push_back("Inter");
+		families.push_back("Helvetica Neue");
+		families.push_back("Arial");
+		families.push_back("DejaVu Sans");
+		this->label_font->set_font_names(families);
+		this->label_font->set_font_weight(600);
+		this->label_font->set_antialiasing(TextServer::FONT_ANTIALIASING_LCD);
+	}
+
+	float vp_h = 800.0f;
+	if (Viewport *vp = this->get_viewport(); vp != nullptr) {
+		float h = vp->get_visible_rect().size.y;
+		if (h > 10.0f) vp_h = h;
+	}
+	int label_px = std::clamp(static_cast<int>(std::round(13.0f * vp_h / 800.0f)), 13, 34);
+	int outline_px = std::clamp(static_cast<int>(std::round(3.0f * vp_h / 800.0f)), 3, 7);
+
 	size_t needed = this->latest_labels.size();
 	while (this->label_pool.size() < needed) {
 		Label *lbl = memnew(Label);
 		lbl->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+		lbl->add_theme_font_override("font", this->label_font);
 		lbl->add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85f));
 		lbl->add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9f));
-		lbl->add_theme_constant_override("outline_size", 3);
-		lbl->add_theme_font_size_override("font_size", 13);
+		lbl->add_theme_constant_override("outline_size", outline_px);
+		lbl->add_theme_font_size_override("font_size", label_px);
 		this->labels_layer->add_child(lbl);
 		this->label_pool.push_back(lbl);
 	}
@@ -3124,6 +3150,8 @@ void OpenTTDWorld3D::UpdateFloatingLabels()
 			lbl->set_visible(false);
 			continue;
 		}
+		lbl->add_theme_constant_override("outline_size", outline_px);
+		lbl->add_theme_font_size_override("font_size", label_px);
 		const Godot3DLabelData &ld = this->latest_labels[i];
 		Vector3 wpos(ld.gx, ld.gy, ld.gz);
 		if (this->camera->is_position_behind(wpos) || wpos.distance_squared_to(this->cam_target) > 3600.0f) {
@@ -3135,6 +3163,65 @@ void OpenTTDWorld3D::UpdateFloatingLabels()
 		Color c = RgbToColor(ld.colour_rgb);
 		if (ld.kind == Godot3DLabelData::Kind::Town) c = Color(1.0f, 0.98f, 0.85f);
 		lbl->add_theme_color_override("font_color", c);
+		Vector2 min_sz = lbl->get_minimum_size();
+		lbl->set_position(spos - Vector2(min_sz.x * 0.5f, min_sz.y * 0.5f));
+		lbl->set_visible(true);
+	}
+
+	if (this->text_effect_font.is_null()) {
+		this->text_effect_font.instantiate();
+		PackedStringArray families;
+		families.push_back("SF Pro Text");
+		families.push_back("SF Pro Display");
+		families.push_back("Inter");
+		families.push_back("Helvetica Neue");
+		families.push_back("Arial");
+		families.push_back("DejaVu Sans");
+		this->text_effect_font->set_font_names(families);
+		this->text_effect_font->set_font_weight(700);
+		this->text_effect_font->set_antialiasing(TextServer::FONT_ANTIALIASING_LCD);
+	}
+
+	int loading_px = std::clamp(static_cast<int>(std::round(14.0f * vp_h / 800.0f)), 14, 36);
+	int rising_px = std::clamp(static_cast<int>(std::round(16.0f * vp_h / 800.0f)), 16, 40);
+	int te_outline_px = std::clamp(static_cast<int>(std::round(4.0f * vp_h / 800.0f)), 3, 8);
+	size_t te_needed = this->latest_text_effects.size();
+	while (this->text_effect_pool.size() < te_needed) {
+		Label *lbl = memnew(Label);
+		lbl->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+		lbl->add_theme_font_override("font", this->text_effect_font);
+		lbl->add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.90f));
+		lbl->add_theme_color_override("font_outline_color", Color(0.02f, 0.04f, 0.08f, 0.95f));
+		lbl->add_theme_constant_override("outline_size", te_outline_px);
+		lbl->add_theme_font_size_override("font_size", loading_px);
+		this->labels_layer->add_child(lbl);
+		this->text_effect_pool.push_back(lbl);
+	}
+
+	for (size_t i = 0; i < this->text_effect_pool.size(); i++) {
+		Label *lbl = this->text_effect_pool[i];
+		if (i >= te_needed || this->cam_distance > 120.0f) {
+			lbl->set_visible(false);
+			continue;
+		}
+		const Godot3DTextEffectData &te = this->latest_text_effects[i];
+		Vector3 wpos(te.gx, te.gy, te.gz);
+		if (this->camera->is_position_behind(wpos) || wpos.distance_squared_to(this->cam_target) > 6400.0f) {
+			lbl->set_visible(false);
+			continue;
+		}
+		int px = (te.kind == Godot3DTextEffectData::Kind::Rising) ? rising_px : loading_px;
+		lbl->add_theme_constant_override("outline_size", te_outline_px);
+		lbl->add_theme_font_size_override("font_size", px);
+		Vector2 spos = this->camera->unproject_position(wpos);
+		lbl->set_text(String::utf8(te.text.c_str()));
+		Color c = RgbToColor(te.colour_rgb);
+		float alpha = (te.kind == Godot3DTextEffectData::Kind::Rising)
+			? std::clamp((1.0f - te.progress) / 0.30f, 0.0f, 1.0f)
+			: 1.0f;
+		c.a = alpha;
+		lbl->add_theme_color_override("font_color", c);
+		lbl->set_modulate(Color(1.0f, 1.0f, 1.0f, alpha));
 		Vector2 min_sz = lbl->get_minimum_size();
 		lbl->set_position(spos - Vector2(min_sz.x * 0.5f, min_sz.y * 0.5f));
 		lbl->set_visible(true);
@@ -3432,6 +3519,7 @@ Dictionary OpenTTDWorld3D::get_stats() const
 	d["chunks_rebuilt"] = static_cast<int64_t>(this->chunks_rebuilt_total);
 	d["vehicle_count"] = static_cast<int64_t>(this->latest_vehicles.size());
 	d["label_count"] = static_cast<int64_t>(this->latest_labels.size());
+	d["text_effect_count"] = static_cast<int64_t>(this->latest_text_effects.size());
 	d["map_size_x"] = static_cast<int64_t>(this->meta.size_x);
 	d["map_size_y"] = static_cast<int64_t>(this->meta.size_y);
 	d["climate"] = static_cast<int64_t>(this->meta.climate);
@@ -3471,6 +3559,23 @@ Array OpenTTDWorld3D::get_transport_samples() const
 		d["kind"] = String::utf8(s.kind.c_str());
 		d["tx"] = static_cast<int64_t>(s.tx);
 		d["ty"] = static_cast<int64_t>(s.ty);
+		arr.push_back(d);
+	}
+	return arr;
+}
+
+Array OpenTTDWorld3D::get_text_effects() const
+{
+	Array arr;
+	for (const Godot3DTextEffectData &te : this->latest_text_effects) {
+		Dictionary d;
+		d["kind"] = (te.kind == Godot3DTextEffectData::Kind::Rising) ? String("rising") : String("loading");
+		d["text"] = String::utf8(te.text.c_str());
+		d["gx"] = te.gx;
+		d["gy"] = te.gy;
+		d["gz"] = te.gz;
+		d["progress"] = te.progress;
+		d["colour_rgb"] = static_cast<int64_t>(te.colour_rgb);
 		arr.push_back(d);
 	}
 	return arr;

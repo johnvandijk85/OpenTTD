@@ -14,6 +14,7 @@ extends Control
 
 func _ready() -> void:
 	get_tree().set_auto_accept_quit(false)
+	_apply_modern_theme()
 	openttd.set_world_3d_node(world_3d)
 	openttd.set_hud_control(camera_hud)
 	main_menu.setup(openttd, world_3d)
@@ -32,6 +33,35 @@ func _ready() -> void:
 	if get_viewport() != null:
 		get_viewport().size_changed.connect(_sync_world_viewport_size)
 	_on_render_mode_changed(openttd.is_render_3d_mode())
+
+func _apply_modern_theme() -> void:
+	var families := PackedStringArray(["SF Pro Text", "SF Pro Display", "Inter", "Helvetica Neue", "Arial", "DejaVu Sans"])
+	var f := SystemFont.new()
+	f.font_names = families
+	f.font_weight = 400
+	f.antialiasing = TextServer.FONT_ANTIALIASING_LCD
+
+	var tip_sb := StyleBoxFlat.new()
+	tip_sb.bg_color = Color(0.055, 0.086, 0.137, 0.96)
+	tip_sb.border_width_left = 1
+	tip_sb.border_width_top = 1
+	tip_sb.border_width_right = 1
+	tip_sb.border_width_bottom = 1
+	tip_sb.border_color = Color(0.45, 0.78, 0.98, 0.55)
+	tip_sb.set_corner_radius_all(8)
+	tip_sb.content_margin_left = 10
+	tip_sb.content_margin_right = 10
+	tip_sb.content_margin_top = 6
+	tip_sb.content_margin_bottom = 6
+
+	var t := Theme.new()
+	t.default_font = f
+	t.default_font_size = 14
+	t.set_font("font", "TooltipLabel", f)
+	t.set_font_size("font_size", "TooltipLabel", 13)
+	t.set_color("font_color", "TooltipLabel", Color(0.94, 0.97, 1.0, 1.0))
+	t.set_stylebox("panel", "TooltipPanel", tip_sb)
+	theme = t
 
 func _process(_delta: float) -> void:
 	_sync_world_viewport_size()

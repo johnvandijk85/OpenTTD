@@ -53,6 +53,7 @@
 #include "statusbar_gui.h"
 #include "story_base.h"
 #include "strings_func.h"
+#include "texteff.hpp"
 #include "tile_map.h"
 #include "tilehighlight_func.h"
 #include "timer/timer_game_calendar.h"
@@ -1443,6 +1444,120 @@ void Godot3DCollectLabels(std::vector<Godot3DLabelData> &out, int max_labels)
 			l.text = si->name;
 			out.push_back(std::move(l));
 		}
+	});
+}
+
+static std::string FormatTextEffectText(const std::string &src, uint32_t &out_colour_rgb)
+{
+	out_colour_rgb = 0xFFFFFFu;
+	bool color_set = false;
+	std::string out;
+	out.reserve(src.size() + 8);
+	bool prev_arrow = false;
+
+	for (char32_t c : Utf8View(src)) {
+		if (c == SCC_GREEN) {
+			if (!color_set || out_colour_rgb == 0xFFFFFFu) out_colour_rgb = 0x4EE88Eu;
+			color_set = true;
+			prev_arrow = false;
+			continue;
+		}
+		if (c == SCC_RED) {
+			if (!color_set || out_colour_rgb == 0xFFFFFFu) out_colour_rgb = 0xFF5C66u;
+			color_set = true;
+			prev_arrow = false;
+			continue;
+		}
+		if (c == SCC_YELLOW) {
+			if (!color_set || out_colour_rgb == 0xFFFFFFu) out_colour_rgb = 0xFFD84Du;
+			color_set = true;
+			prev_arrow = false;
+			continue;
+		}
+		if (c == SCC_ORANGE) {
+			if (!color_set || out_colour_rgb == 0xFFFFFFu) out_colour_rgb = 0xFFA84Au;
+			color_set = true;
+			prev_arrow = false;
+			continue;
+		}
+		if (c == SCC_LTBLUE) {
+			if (!color_set || out_colour_rgb == 0xFFFFFFu) out_colour_rgb = 0x68D0FFu;
+			color_set = true;
+			prev_arrow = false;
+			continue;
+		}
+		if (c == SCC_WHITE) {
+			if (!color_set) out_colour_rgb = 0xFFFFFFu;
+			color_set = true;
+			prev_arrow = false;
+			continue;
+		}
+		if (c == SCC_UP_ARROW) {
+			if (!prev_arrow) out.push_back(' ');
+			out.append("\xE2\x96\xB2"); // U+25B2 ▲
+			prev_arrow = true;
+			continue;
+		}
+		if (c == SCC_DOWN_ARROW) {
+			if (!prev_arrow) out.push_back(' ');
+			out.append("\xE2\x96\xBC"); // U+25BC ▼
+			prev_arrow = true;
+			continue;
+		}
+		prev_arrow = false;
+
+		if (c == SCC_LESS_THAN) {
+			out.push_back('<');
+		} else if (c == SCC_GREATER_THAN) {
+			out.push_back('>');
+		} else if (c >= 0xE000 && c <= 0xF8FF) {
+			continue;
+		} else if (c == '\r' || c == '\n' || c == '\t') {
+			out.push_back(' ');
+		} else if (c < 0x80) {
+			out.push_back(static_cast<char>(c));
+		} else if (c < 0x800) {
+			out.push_back(static_cast<char>(0xC0 | (c >> 6)));
+			out.push_back(static_cast<char>(0x80 | (c & 0x3F)));
+		} else if (c < 0x10000) {
+			out.push_back(static_cast<char>(0xE0 | (c >> 12)));
+			out.push_back(static_cast<char>(0x80 | ((c >> 6) & 0x3F)));
+			out.push_back(static_cast<char>(0x80 | (c & 0x3F)));
+		} else if (c <= 0x10FFFF) {
+			out.push_back(static_cast<char>(0xF0 | (c >> 18)));
+			out.push_back(static_cast<char>(0x80 | ((c >> 12) & 0x3F)));
+			out.push_back(static_cast<char>(0x80 | ((c >> 6) & 0x3F)));
+			out.push_back(static_cast<char>(0x80 | (c & 0x3F)));
+		}
+	}
+	return out;
+}
+
+void Godot3DCollectTextEffects(std::vector<Godot3DTextEffectData> &out, int max_effects)
+{
+	out.clear();
+	if (max_effects <= 0) return;
+	GodotVideoWithStateLock([&]() {
+		if (Map::Size() == 0 || _game_mode == GameMode::Menu) return;
+		ForEachActiveTextEffect([&](int wx, int wy, int wz, TextEffectMode mode, uint8_t duration, uint8_t initial_duration, const std::string &decoded) {
+			if (static_cast<int>(out.size()) >= max_effects) return;
+			Godot3DTextEffectData d;
+			d.kind = (mode == TextEffectMode::Rising) ? Godot3DTextEffectData::Kind::Rising : Godot3DTextEffectData::Kind::Loading;
+			d.gx = static_cast<float>(wx) / static_cast<float>(TILE_SIZE);
+			d.gz = static_cast<float>(wy) / static_cast<float>(TILE_SIZE);
+			float base_gy = (static_cast<float>(wz) / static_cast<float>(TILE_HEIGHT)) * 0.5f;
+			if (mode == TextEffectMode::Rising) {
+				d.progress = (initial_duration > 0) ? std::clamp(1.0f - static_cast<float>(duration) / static_cast<float>(initial_duration), 0.0f, 1.0f) : 0.0f;
+				d.gy = base_gy + 0.9f + 1.8f * d.progress;
+			} else {
+				d.progress = 0.0f;
+				d.gy = base_gy + 0.25f;
+			}
+			d.text = FormatTextEffectText(decoded, d.colour_rgb);
+			if (!d.text.empty()) {
+				out.push_back(std::move(d));
+			}
+		});
 	});
 }
 

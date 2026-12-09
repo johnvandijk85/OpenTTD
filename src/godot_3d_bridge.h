@@ -190,6 +190,21 @@ struct Godot3DLabelData {
 	std::string text;
 };
 
+struct Godot3DTextEffectData {
+	enum class Kind : uint8_t {
+		Loading = 0, ///< Static loading/unloading percentage
+		Rising = 1,  ///< Rising income / cost / transfer / status popup
+	};
+
+	Kind kind = Kind::Loading;
+	float gx = 0.0f;
+	float gy = 0.0f;
+	float gz = 0.0f;
+	float progress = 0.0f; ///< 0.0..1.0 for Rising effects
+	uint32_t colour_rgb = 0xFFFFFFu;
+	std::string text;
+};
+
 struct Godot3DIndustryInfo {
 	uint16_t type = 0;
 	int32_t tx = 0;
@@ -395,6 +410,7 @@ void Godot3DFillChunkPadded(int cx, int cy, int chunk_size, int pad, std::vector
 void Godot3DCollectVehicles(std::vector<Godot3DVehicleData> &out);
 void Godot3DGetSelection(Godot3DSelectionData &out);
 void Godot3DCollectLabels(std::vector<Godot3DLabelData> &out, int max_labels = 128);
+void Godot3DCollectTextEffects(std::vector<Godot3DTextEffectData> &out, int max_effects = 64);
 void Godot3DCollectIndustries(std::vector<Godot3DIndustryInfo> &out);
 void Godot3DCollectTransportSamples(std::vector<Godot3DTransportSample> &out);
 bool Godot3DStartNewGame(int climate, uint32_t seed);
