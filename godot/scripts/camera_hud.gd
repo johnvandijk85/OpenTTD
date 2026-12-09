@@ -3,6 +3,7 @@ extends PanelContainer
 var openttd: OpenTTDGame = null
 var world_3d: OpenTTDWorld3D = null
 
+@onready var margin_container: MarginContainer = $Margin
 @onready var mode_btn: Button = $Margin/VBox/TopRow/ModeBtn
 @onready var rot_left_btn: Button = $Margin/VBox/TopRow/RotLeftBtn
 @onready var rot_right_btn: Button = $Margin/VBox/TopRow/RotRightBtn
@@ -12,8 +13,10 @@ var world_3d: OpenTTDWorld3D = null
 @onready var iso_btn: Button = $Margin/VBox/TopRow/IsoBtn
 @onready var top_btn: Button = $Margin/VBox/TopRow/TopBtn
 @onready var reset_btn: Button = $Margin/VBox/TopRow/ResetBtn
+@onready var minimize_btn: Button = $Margin/VBox/TopRow/MinimizeBtn
 @onready var angle_label: Label = $Margin/VBox/AngleLabel
 
+var _minimized: bool = false
 var _font_medium: SystemFont = null
 var _font_bold: SystemFont = null
 var _mode_sb_3d_normal: StyleBoxFlat = null
@@ -65,6 +68,39 @@ func _ready() -> void:
 		if world_3d != null:
 			world_3d.set_camera_preset("reset")
 	)
+	minimize_btn.pressed.connect(func() -> void:
+		set_minimized(not _minimized)
+	)
+	set_minimized(false)
+	call_deferred("_fit_to_content")
+
+func set_minimized(minimized: bool) -> void:
+	_minimized = minimized
+	for ctrl: Control in [mode_btn, rot_left_btn, rot_right_btn, zoom_out_btn, zoom_in_btn, low_btn, iso_btn, top_btn, reset_btn, angle_label]:
+		ctrl.visible = not _minimized
+	if _minimized:
+		minimize_btn.text = "▴ View"
+		minimize_btn.tooltip_text = "Expand View Options"
+		margin_container.add_theme_constant_override("margin_left", 5)
+		margin_container.add_theme_constant_override("margin_right", 5)
+	else:
+		minimize_btn.text = "▾"
+		minimize_btn.tooltip_text = "Minimize View Options"
+		margin_container.add_theme_constant_override("margin_left", 8)
+		margin_container.add_theme_constant_override("margin_right", 8)
+	_fit_to_content()
+	call_deferred("_fit_to_content")
+
+func is_minimized() -> bool:
+	return _minimized
+
+func _fit_to_content() -> void:
+	var sz := get_combined_minimum_size()
+	offset_right = -14.0
+	offset_bottom = -14.0
+	offset_left = -14.0 - sz.x
+	offset_top = -14.0 - sz.y
+	size = sz
 
 func _apply_modern_theme() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -123,7 +159,7 @@ func _apply_modern_theme() -> void:
 	_mode_sb_2d_normal = sb_norm
 	_mode_sb_2d_hover = sb_hov
 
-	for b in [mode_btn, rot_left_btn, rot_right_btn, zoom_out_btn, zoom_in_btn, low_btn, iso_btn, top_btn, reset_btn]:
+	for b in [mode_btn, rot_left_btn, rot_right_btn, zoom_out_btn, zoom_in_btn, low_btn, iso_btn, top_btn, reset_btn, minimize_btn]:
 		b.focus_mode = Control.FOCUS_NONE
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		b.add_theme_font_override("font", _font_medium)
@@ -142,6 +178,7 @@ func _apply_modern_theme() -> void:
 	angle_label.add_theme_font_override("font", _font_medium)
 	angle_label.add_theme_font_size_override("font_size", 12)
 	angle_label.add_theme_color_override("font_color", Color(0.68, 0.77, 0.88, 0.95))
+	minimize_btn.add_theme_color_override("font_color", Color(0.74, 0.84, 0.96, 0.96))
 
 func _process(_delta: float) -> void:
 	if openttd == null or world_3d == null:

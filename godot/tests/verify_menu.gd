@@ -230,7 +230,7 @@ func _process(_delta: float) -> bool:
 		var phys_sz := get_root().size
 		print("VIEWPORT_INFO: phys=", phys_sz, " logical=", game_toolbar.get_viewport_rect().size)
 		print("TOOLBAR_RECT: pos=", tb_panel.position, " size=", tb_panel.size)
-		if tb_panel.size.y > 76.0 or tb_panel.size.x > (vp_w - 4.0) or tb_panel.position.x < 4.0 or (tb_panel.position.x + tb_panel.size.x) > (vp_w - 4.0):
+		if tb_panel.size.y > 42.0 or tb_panel.size.x > (vp_w - 4.0) or tb_panel.position.x < 4.0 or (tb_panel.position.x + tb_panel.size.x) > (vp_w - 4.0):
 			_fail("Toolbar must sit centered on ONE single row inside viewport, got pos=%s size=%s vp_w=%s" % [str(tb_panel.position), str(tb_panel.size), str(vp_w)])
 			return true
 		_save_shot("04_ingame_modern_toolbar.png")
@@ -470,6 +470,32 @@ func _process(_delta: float) -> bool:
 
 	if stage == 26:
 		_save_shot("13_modern_industries_directory.png")
+		set_meta("camera_hud_expanded_w", camera_hud.size.x)
+		var min_btn := camera_hud.get_node("Margin/VBox/TopRow/MinimizeBtn") as Button
+		if min_btn == null:
+			_fail("Missing CameraHUD MinimizeBtn")
+			return true
+		min_btn.pressed.emit()
+		wait_frames = 3
+		stage = 27
+		return false
+
+	if stage == 27:
+		var exp_w := float(get_meta("camera_hud_expanded_w"))
+		if not camera_hud.is_minimized() or camera_hud.size.x >= 140.0 or camera_hud.size.x >= exp_w * 0.4:
+			_fail("CameraHUD should shrink cleanly when minimized: min=%s w=%s exp_w=%s" % [str(camera_hud.is_minimized()), str(camera_hud.size.x), str(exp_w)])
+			return true
+		_save_shot("14_minimized_camera_hud.png")
+		var min_btn := camera_hud.get_node("Margin/VBox/TopRow/MinimizeBtn") as Button
+		min_btn.pressed.emit()
+		wait_frames = 3
+		stage = 28
+		return false
+
+	if stage == 28:
+		if camera_hud.is_minimized() or camera_hud.size.x <= 360.0:
+			_fail("CameraHUD should expand cleanly when toggled back: min=%s w=%s" % [str(camera_hud.is_minimized()), str(camera_hud.size.x)])
+			return true
 		print("MENU_VERIFY_PASS")
 		openttd.stop_game()
 		quit(0)

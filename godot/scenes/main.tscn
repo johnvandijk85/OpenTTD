@@ -183,6 +183,11 @@ layout_mode = 2
 text = "Reset"
 tooltip_text = "Reset Camera Angle"
 
+[node name="MinimizeBtn" type="Button" parent="CameraHUD/Margin/VBox/TopRow"]
+layout_mode = 2
+text = "▾"
+tooltip_text = "Minimize View Options"
+
 [node name="AngleLabel" type="Label" parent="CameraHUD/Margin/VBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 11

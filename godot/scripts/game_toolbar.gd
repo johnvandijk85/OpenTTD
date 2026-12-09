@@ -161,14 +161,14 @@ func _init_fonts_and_styles() -> void:
 	_font_bold.font_weight = 700
 	_font_bold.antialiasing = TextServer.FONT_ANTIALIASING_LCD
 
-	_sb_norm = _make_sb(Color(0.11, 0.16, 0.24, 0.72), Color(0.68, 0.80, 0.96, 0.12), 12)
-	_sb_hov = _make_sb(Color(0.18, 0.26, 0.38, 0.94), Color(0.45, 0.78, 0.98, 0.55), 12)
-	_sb_prs = _make_sb(Color(0.08, 0.13, 0.20, 0.96), Color(0.45, 0.78, 0.98, 0.70), 12)
-	_sb_dis = _make_sb(Color(0.07, 0.10, 0.15, 0.35), Color(0.50, 0.60, 0.72, 0.06), 12)
+	_sb_norm = _make_sb(Color(0.11, 0.16, 0.24, 0.72), Color(0.68, 0.80, 0.96, 0.12), 6)
+	_sb_hov = _make_sb(Color(0.18, 0.26, 0.38, 0.94), Color(0.45, 0.78, 0.98, 0.55), 6)
+	_sb_prs = _make_sb(Color(0.08, 0.13, 0.20, 0.96), Color(0.45, 0.78, 0.98, 0.70), 6)
+	_sb_dis = _make_sb(Color(0.07, 0.10, 0.15, 0.35), Color(0.50, 0.60, 0.72, 0.06), 6)
 
-	_sb_active_amber = _make_sb(Color(0.80, 0.48, 0.08, 0.88), Color(0.98, 0.75, 0.28, 0.82), 12)
-	_sb_active_sky = _make_sb(Color(0.06, 0.52, 0.84, 0.90), Color(0.42, 0.84, 1.0, 0.82), 12)
-	_sb_open_dd = _make_sb(Color(0.10, 0.42, 0.70, 0.92), Color(0.45, 0.84, 1.0, 0.85), 12)
+	_sb_active_amber = _make_sb(Color(0.80, 0.48, 0.08, 0.88), Color(0.98, 0.75, 0.28, 0.82), 6)
+	_sb_active_sky = _make_sb(Color(0.06, 0.52, 0.84, 0.90), Color(0.42, 0.84, 1.0, 0.82), 6)
+	_sb_open_dd = _make_sb(Color(0.10, 0.42, 0.70, 0.92), Color(0.45, 0.84, 1.0, 0.85), 6)
 
 	_sb_chip_norm = _make_sb(Color(0.0, 0.0, 0.0, 0.0), Color(0.0, 0.0, 0.0, 0.0), 7, 8, 2, 8, 2)
 	_sb_chip_hov = _make_sb(Color(0.18, 0.26, 0.38, 0.82), Color(0.45, 0.78, 0.98, 0.42), 7, 8, 2, 8, 2)
@@ -212,30 +212,30 @@ func _build_toolbar_panel() -> void:
 	toolbar_panel.anchor_right = 0.0
 	toolbar_panel.anchor_top = 0.0
 	toolbar_panel.anchor_bottom = 0.0
-	toolbar_panel.position = Vector2(12.0, 10.0)
+	toolbar_panel.position = Vector2(12.0, 8.0)
 	toolbar_panel.grow_horizontal = Control.GROW_DIRECTION_END
 	toolbar_panel.grow_vertical = Control.GROW_DIRECTION_END
 
 	var panel_sb := StyleBoxFlat.new()
 	panel_sb.bg_color = Color(0.0, 0.0, 0.0, 0.0)
-	panel_sb.set_corner_radius_all(16)
+	panel_sb.set_corner_radius_all(10)
 	panel_sb.shadow_color = Color(0.0, 0.02, 0.06, 0.48)
-	panel_sb.shadow_size = 22
-	panel_sb.shadow_offset = Vector2(0.0, 6.0)
+	panel_sb.shadow_size = 14
+	panel_sb.shadow_offset = Vector2(0.0, 4.0)
 	toolbar_panel.add_theme_stylebox_override("panel", panel_sb)
 	add_child(toolbar_panel)
 
-	toolbar_glass = _create_glass_rect("ToolbarGlass", 16.0, Color(0.055, 0.085, 0.135, 0.86), Color(0.70, 0.84, 1.0, 0.22))
+	toolbar_glass = _create_glass_rect("ToolbarGlass", 10.0, Color(0.055, 0.085, 0.135, 0.86), Color(0.70, 0.84, 1.0, 0.22))
 	toolbar_panel.add_child(toolbar_glass)
 	toolbar_panel.resized.connect(_center_toolbar_panel)
 	toolbar_panel.minimum_size_changed.connect(_center_toolbar_panel)
 
 	toolbar_pad = MarginContainer.new()
 	toolbar_pad.name = "Pad"
-	toolbar_pad.add_theme_constant_override("margin_left", 10)
-	toolbar_pad.add_theme_constant_override("margin_right", 10)
-	toolbar_pad.add_theme_constant_override("margin_top", 7)
-	toolbar_pad.add_theme_constant_override("margin_bottom", 7)
+	toolbar_pad.add_theme_constant_override("margin_left", 6)
+	toolbar_pad.add_theme_constant_override("margin_right", 6)
+	toolbar_pad.add_theme_constant_override("margin_top", 4)
+	toolbar_pad.add_theme_constant_override("margin_bottom", 4)
 	toolbar_panel.add_child(toolbar_pad)
 
 	toolbar_row = HBoxContainer.new()
@@ -297,12 +297,12 @@ func _build_toolbar_panel() -> void:
 	_add_tb_btn(true, toolbar_row, WID_TE_DATE_BACKWARD, "minus", "Earlier Starting Year", silver)
 
 	_editor_date_pill = PanelContainer.new()
-	_editor_date_pill.add_theme_stylebox_override("panel", _make_sb(Color(0.10, 0.14, 0.22, 0.78), Color(0.68, 0.80, 0.96, 0.16), 10, 12, 0, 12, 0))
+	_editor_date_pill.add_theme_stylebox_override("panel", _make_sb(Color(0.10, 0.14, 0.22, 0.78), Color(0.68, 0.80, 0.96, 0.16), 6, 8, 0, 8, 0))
 	toolbar_row.add_child(_editor_date_pill)
 	_editor_date_lbl = Label.new()
 	_editor_date_lbl.text = "1st Jan 1950"
 	_editor_date_lbl.add_theme_font_override("font", _font_medium)
-	_editor_date_lbl.add_theme_font_size_override("font_size", 13)
+	_editor_date_lbl.add_theme_font_size_override("font_size", 11)
 	_editor_date_lbl.add_theme_color_override("font_color", Color(0.92, 0.95, 0.99, 1.0))
 	_editor_date_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_editor_date_pill.add_child(_editor_date_lbl)
@@ -326,7 +326,7 @@ func _build_toolbar_panel() -> void:
 
 func _add_tb_divider(is_editor: bool, target_row: HBoxContainer) -> void:
 	var d := ColorRect.new()
-	d.custom_minimum_size = Vector2(1.5, 34.0)
+	d.custom_minimum_size = Vector2(1.0, 16.0)
 	d.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	d.color = Color(0.72, 0.84, 1.0, 0.16)
@@ -339,7 +339,7 @@ func _add_tb_divider(is_editor: bool, target_row: HBoxContainer) -> void:
 func _add_tb_btn(is_editor: bool, target_row: HBoxContainer, widget_id: int, icon_id: String, tip: String, icon_col: Color) -> void:
 	var btn := Button.new()
 	btn.name = ("EdBtn_%d" if is_editor else "TbBtn_%d") % widget_id
-	btn.custom_minimum_size = Vector2(62.0, 56.0)
+	btn.custom_minimum_size = Vector2(24.0, 26.0)
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.tooltip_text = tip
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -354,11 +354,11 @@ func _add_tb_btn(is_editor: bool, target_row: HBoxContainer, widget_id: int, ico
 	ic.icon_name = icon_id
 	ic.icon_color = icon_col
 	ic.set_anchors_preset(Control.PRESET_CENTER)
-	ic.custom_minimum_size = Vector2(34, 34)
-	ic.offset_left = -17.0
-	ic.offset_top = -17.0
-	ic.offset_right = 17.0
-	ic.offset_bottom = 17.0
+	ic.custom_minimum_size = Vector2(14, 14)
+	ic.offset_left = -7.0
+	ic.offset_top = -7.0
+	ic.offset_right = 7.0
+	ic.offset_bottom = 7.0
 	btn.add_child(ic)
 
 	btn.pressed.connect(func() -> void:
@@ -556,7 +556,7 @@ func _center_toolbar_panel() -> void:
 		return
 	var min_sz := toolbar_panel.get_combined_minimum_size()
 	toolbar_panel.size = min_sz
-	toolbar_panel.position = Vector2(floor((vp_w - min_sz.x) * 0.5), 10.0)
+	toolbar_panel.position = Vector2(floor((vp_w - min_sz.x) * 0.5), 8.0)
 	_update_glass_size(toolbar_glass, toolbar_panel.size)
 
 func _update_responsive_button_sizes(is_editor: bool) -> void:
@@ -580,21 +580,21 @@ func _update_responsive_button_sizes(is_editor: bool) -> void:
 		return
 	_last_layout_sig = sig
 
-	var sep := 2 if vp_w < 1420.0 else 3
-	var pad_x := 8 if vp_w < 1360.0 else 10
+	var sep := 2
+	var pad_x := 6
 	toolbar_row.add_theme_constant_override("separation", sep)
 	toolbar_pad.add_theme_constant_override("margin_left", pad_x)
 	toolbar_pad.add_theme_constant_override("margin_right", pad_x)
 
 	var total_items := n_btns + n_divs + (1 if is_editor else 0)
-	var overhead := float(pad_x * 2) + float(maxi(0, total_items - 1) * sep) + float(n_divs) * 1.5
+	var overhead := float(pad_x * 2) + float(maxi(0, total_items - 1) * sep) + float(n_divs) * 1.0
 	if is_editor:
-		overhead += 132.0
+		overhead += 96.0
 
-	var avail_w := maxf(600.0, vp_w - 16.0)
-	var btn_w := clampf(floor((avail_w - overhead) / float(maxi(1, n_btns))), 34.0, 62.0)
-	var btn_h := clampf(round(btn_w * 1.18), 44.0, 56.0)
-	var icon_s := clampf(round(btn_w * 0.60), 22.0, 34.0)
+	var avail_w := maxf(360.0, vp_w - 16.0)
+	var btn_w := clampf(floor((avail_w - overhead) / float(maxi(1, n_btns))), 18.0, 24.0)
+	var btn_h := clampf(round(btn_w * 1.08), 22.0, 26.0)
+	var icon_s := clampf(round(btn_w * 0.58), 11.0, 14.0)
 	var half_icon := icon_s * 0.5
 
 	for w_id: int in map:
@@ -608,11 +608,11 @@ func _update_responsive_button_sizes(is_editor: bool) -> void:
 			ic.offset_right = half_icon
 			ic.offset_bottom = half_icon
 
-	var div_h := clampf(round(btn_h * 0.62), 26.0, 36.0)
+	var div_h := clampf(round(btn_h * 0.62), 14.0, 16.0)
 	for d in divs:
-		d.custom_minimum_size = Vector2(1.5, div_h)
+		d.custom_minimum_size = Vector2(1.0, div_h)
 	if _editor_date_pill != null:
-		_editor_date_pill.custom_minimum_size = Vector2(128.0, btn_h)
+		_editor_date_pill.custom_minimum_size = Vector2(96.0, btn_h)
 
 	_center_toolbar_panel()
 

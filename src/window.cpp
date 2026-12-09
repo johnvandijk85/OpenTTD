@@ -1688,7 +1688,12 @@ static bool IsGoodAutoPlace2(int left, int top, int width, int height, int toolb
  * @return Top-left coordinate of the new window
  */
 #ifdef WITH_GODOT
-static inline int ModernToolbarClearance()
+static inline int ModernTopToolbarClearance()
+{
+	return static_cast<int>(50.0f * Godot3DGetUIScale() + 0.5f);
+}
+
+static inline int ModernBottomBarClearance()
 {
 	return static_cast<int>(84.0f * Godot3DGetUIScale() + 0.5f);
 }
@@ -1704,7 +1709,7 @@ static Point GetAutoPlacePosition(int width, int height)
 	const Window *main_toolbar = FindWindowByClass(WindowClass::MainToolbar);
 	int toolbar_y = main_toolbar != nullptr ? main_toolbar->height : 0;
 #ifdef WITH_GODOT
-	if (Godot3DIsModernMenuEnabled()) toolbar_y = std::max(toolbar_y, ModernToolbarClearance());
+	if (Godot3DIsModernMenuEnabled()) toolbar_y = std::max(toolbar_y, ModernTopToolbarClearance());
 #endif
 	if (IsGoodAutoPlace1(rtl ? _screen.width - width : 0, toolbar_y, width, height, toolbar_y, pt)) return pt;
 
@@ -1771,7 +1776,7 @@ Point GetToolbarAlignedWindowPosition(int window_width)
 	assert(w != nullptr);
 	int top_y = w->top + w->height;
 #ifdef WITH_GODOT
-	if (Godot3DIsModernMenuEnabled()) top_y = std::max(top_y, ModernToolbarClearance());
+	if (Godot3DIsModernMenuEnabled()) top_y = std::max(top_y, ModernTopToolbarClearance());
 #endif
 	Point pt = { _current_text_dir == TD_RTL ? w->left : (w->left + w->width) - window_width, top_y };
 	return pt;
@@ -2228,7 +2233,7 @@ int GetMainViewTop()
 	Window *w = FindWindowById(WindowClass::MainToolbar, 0);
 	int top_y = (w == nullptr) ? 0 : w->top + w->height;
 #ifdef WITH_GODOT
-	if (w != nullptr && Godot3DIsModernMenuEnabled()) top_y = std::max(top_y, ModernToolbarClearance());
+	if (w != nullptr && Godot3DIsModernMenuEnabled()) top_y = std::max(top_y, ModernTopToolbarClearance());
 #endif
 	return top_y;
 }
@@ -2243,7 +2248,7 @@ int GetMainViewBottom()
 	Window *w = FindWindowById(WindowClass::Statusbar, 0);
 	int bottom_y = (w == nullptr) ? _screen.height : w->top;
 #ifdef WITH_GODOT
-	if (w != nullptr && Godot3DIsModernMenuEnabled()) bottom_y = std::min(bottom_y, std::max(0, _screen.height - ModernToolbarClearance()));
+	if (w != nullptr && Godot3DIsModernMenuEnabled()) bottom_y = std::min(bottom_y, std::max(0, _screen.height - ModernBottomBarClearance()));
 #endif
 	return bottom_y;
 }
