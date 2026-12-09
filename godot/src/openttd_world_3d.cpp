@@ -145,6 +145,29 @@ struct MeshData {
 		uv2s.push_back(tag); uv2s.push_back(tag); uv2s.push_back(tag);
 	}
 
+	void add_tri_smooth_uv2(const Vector3 &a, const Vector3 &b, const Vector3 &c,
+		const Vector3 &na, const Vector3 &nb, const Vector3 &nc,
+		const Vector3 &outward, const Color &col,
+		const Vector2 &uva, const Vector2 &uvb, const Vector2 &uvc,
+		const Vector2 &uv2a, const Vector2 &uv2b, const Vector2 &uv2c)
+	{
+		Vector3 fn = (c - a).cross(b - a);
+		float len = fn.length();
+		if (len < 1e-6f) return;
+		if (fn.dot(outward) < 0.0f) {
+			verts.push_back(a); verts.push_back(c); verts.push_back(b);
+			norms.push_back(na); norms.push_back(nc); norms.push_back(nb);
+			uvs.push_back(uva); uvs.push_back(uvc); uvs.push_back(uvb);
+			uv2s.push_back(uv2a); uv2s.push_back(uv2c); uv2s.push_back(uv2b);
+		} else {
+			verts.push_back(a); verts.push_back(b); verts.push_back(c);
+			norms.push_back(na); norms.push_back(nb); norms.push_back(nc);
+			uvs.push_back(uva); uvs.push_back(uvb); uvs.push_back(uvc);
+			uv2s.push_back(uv2a); uv2s.push_back(uv2b); uv2s.push_back(uv2c);
+		}
+		colors.push_back(col); colors.push_back(col); colors.push_back(col);
+	}
+
 	void add_quad_facing(const Vector3 &a, const Vector3 &b, const Vector3 &c, const Vector3 &d, const Vector3 &outward, const Color &col,
 		const Vector2 &uva = Vector2(0, 0), const Vector2 &uvb = Vector2(1, 0), const Vector2 &uvc = Vector2(1, 1), const Vector2 &uvd = Vector2(0, 1),
 		float mat_id = 0.0f, float detail_var = 0.0f)
@@ -572,6 +595,52 @@ float TerrainSurfaceHeight(const Godot3DTileData &td, float u, float v, bool use
 		}
 		return hs + (1.0f - cu) * (he - hs) + (1.0f - cv) * (hw - hs);
 	}
+}
+
+bool IsWaterSurfaceTile(const Godot3DTileData &td)
+{
+	if (td.tile_class == Godot3DTileClass::Water || td.tile_class == Godot3DTileClass::Coast) return true;
+	if (td.tile_class == Godot3DTileClass::Industry && td.extra_id == 5) return true;
+	if (td.tile_class == Godot3DTileClass::Depot && td.water_kind == 3) return true;
+	if (td.tile_class == Godot3DTileClass::Station &&
+	    (td.station_kind == Godot3DStationKind::Buoy || td.station_kind == Godot3DStationKind::Dock)) {
+		return true;
+	}
+	return false;
+}
+
+void GetWaterCornerHeights(const Godot3DTileData &td, float &wa, float &wb, float &wc_y, float &wd)
+{
+	if (td.tile_class == Godot3DTileClass::Coast ||
+	    (td.tile_class == Godot3DTileClass::Station && td.station_kind == Godot3DStationKind::Dock)) {
+		float wy = static_cast<float>(std::min({td.corner_n, td.corner_w, td.corner_e, td.corner_s})) * OpenTTDWorld3D::HEIGHT_SCALE + 0.08f;
+		wa = wy;
+		wb = wy;
+		wc_y = wy;
+		wd = wy;
+		return;
+	}
+	wa = static_cast<float>(td.corner_n) * OpenTTDWorld3D::HEIGHT_SCALE + 0.08f;
+	wb = static_cast<float>(td.corner_w) * OpenTTDWorld3D::HEIGHT_SCALE + 0.08f;
+	wc_y = static_cast<float>(td.corner_s) * OpenTTDWorld3D::HEIGHT_SCALE + 0.08f;
+	wd = static_cast<float>(td.corner_e) * OpenTTDWorld3D::HEIGHT_SCALE + 0.08f;
+}
+
+void ComputeWaterTileNormalAndFlow(const Godot3DTileData &td, Vector3 &out_norm, Vector2 &out_flow)
+{
+	float wa = 0.0f, wb = 0.0f, wc_y = 0.0f, wd = 0.0f;
+	GetWaterCornerHeights(td, wa, wb, wc_y, wd);
+	float dh_dx = ((wb - wa) + (wc_y - wd)) * 0.5f;
+	float dh_dz = ((wd - wa) + (wc_y - wb)) * 0.5f;
+	out_norm = Vector3(-dh_dx, 1.0f, -dh_dz).normalized();
+
+	Vector2 flow(-dh_dx / OpenTTDWorld3D::HEIGHT_SCALE, -dh_dz / OpenTTDWorld3D::HEIGHT_SCALE);
+	if (td.tile_class == Godot3DTileClass::Water && td.water_kind == 2) {
+		flow *= 0.45f; // Ship lock sluice current
+	}
+	float flen = flow.length();
+	if (flen > 1.5f) flow *= (1.5f / flen);
+	out_flow = flow;
 }
 
 Color ComputeGroundColor(const Godot3DTileData &td, Godot3DClimate climate, int tx, int ty)
@@ -1835,6 +1904,7 @@ void OpenTTDWorld3D::_bind_methods()
 	ClassDB::bind_method(D_METHOD("get_stats"), &OpenTTDWorld3D::get_stats);
 	ClassDB::bind_method(D_METHOD("get_industries"), &OpenTTDWorld3D::get_industries);
 	ClassDB::bind_method(D_METHOD("get_transport_samples"), &OpenTTDWorld3D::get_transport_samples);
+	ClassDB::bind_method(D_METHOD("get_water_samples"), &OpenTTDWorld3D::get_water_samples);
 	ClassDB::bind_method(D_METHOD("get_text_effects"), &OpenTTDWorld3D::get_text_effects);
 	ClassDB::bind_method(D_METHOD("is_world_ready"), &OpenTTDWorld3D::is_world_ready);
 	ClassDB::bind_method(D_METHOD("get_active_subviewport_count"), &OpenTTDWorld3D::get_active_subviewport_count);
@@ -2393,6 +2463,80 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 		else cn = Vector3(0.0f, 1.0f, 0.0f);
 	}
 
+	auto sample_water_corner = [&](int gx, int gy, float target_y, Vector3 &out_n, Vector2 &out_f) {
+		Vector3 norm_sum(0.0f, 0.0f, 0.0f);
+		Vector2 flow_sum(0.0f, 0.0f);
+		int count = 0;
+		const int offsets[4][3] = {
+			{gx - 1, gy - 1, 2}, // C corner
+			{gx,     gy - 1, 3}, // D corner
+			{gx - 1, gy,     1}, // B corner
+			{gx,     gy,     0}, // A corner
+		};
+		for (int i = 0; i < 4; i++) {
+			const Godot3DTileData &nt = get_padded(offsets[i][0], offsets[i][1]);
+			if (!IsWaterSurfaceTile(nt)) continue;
+			float nwa = 0.0f, nwb = 0.0f, nwc = 0.0f, nwd = 0.0f;
+			GetWaterCornerHeights(nt, nwa, nwb, nwc, nwd);
+			float corner_y = (offsets[i][2] == 0) ? nwa : (offsets[i][2] == 1 ? nwb : (offsets[i][2] == 2 ? nwc : nwd));
+			if (std::abs(corner_y - target_y) < 0.05f) {
+				Vector3 n_tile;
+				Vector2 f_tile;
+				ComputeWaterTileNormalAndFlow(nt, n_tile, f_tile);
+				norm_sum += n_tile;
+				flow_sum += f_tile;
+				count++;
+			}
+		}
+		if (count > 0) {
+			out_f = flow_sum / static_cast<float>(count);
+			out_n = (norm_sum.length_squared() > 1e-6f) ? norm_sum.normalized() : Vector3(0.0f, 1.0f, 0.0f);
+		} else {
+			out_f = Vector2(0.0f, 0.0f);
+			out_n = Vector3(0.0f, 1.0f, 0.0f);
+		}
+	};
+
+	auto emit_water_surface = [&](int lx, int ly, const Godot3DTileData &td, float x0, float x1, float z0, float z1, const Color &wc) {
+		float wa = 0.0f, wb = 0.0f, wc_y = 0.0f, wd = 0.0f;
+		GetWaterCornerHeights(td, wa, wb, wc_y, wd);
+		Vector3 tile_n;
+		Vector2 tile_f;
+		ComputeWaterTileNormalAndFlow(td, tile_n, tile_f);
+
+		Vector3 pA(x0, wa, z0);
+		Vector3 pB(x1, wb, z0);
+		Vector3 pC(x1, wc_y, z1);
+		Vector3 pD(x0, wd, z1);
+		Vector2 uvA(0.0f, 0.0f), uvB(1.0f, 0.0f), uvC(1.0f, 1.0f), uvD(0.0f, 1.0f);
+
+		Vector3 wnA, wnB, wnC, wnD;
+		Vector2 wfA, wfB, wfC, wfD;
+		sample_water_corner(lx,     ly,     wa,   wnA, wfA);
+		sample_water_corner(lx + 1, ly,     wb,   wnB, wfB);
+		sample_water_corner(lx + 1, ly + 1, wc_y, wnC, wfC);
+		sample_water_corner(lx,     ly + 1, wd,   wnD, wfD);
+
+		bool has_flow = (tile_f.length_squared() > 1e-4f || wfA.length_squared() > 1e-4f ||
+		                 wfB.length_squared() > 1e-4f || wfC.length_squared() > 1e-4f || wfD.length_squared() > 1e-4f);
+		if (has_flow) {
+			bool is_flat_corners = (std::abs(wa - wb) < 1e-4f && std::abs(wa - wc_y) < 1e-4f && std::abs(wa - wd) < 1e-4f);
+			float wm = is_flat_corners ? wa : (TerrainSurfaceHeight(td, 0.5f, 0.5f, false) + 0.08f);
+			Vector3 pM(x0 + 0.5f, wm, z0 + 0.5f);
+			Vector2 uvM(0.5f, 0.5f);
+			water.add_tri_smooth_uv2(pA, pB, pM, wnA, wnB, tile_n, Vector3(0, 1, 0), wc, uvA, uvB, uvM, wfA, wfB, tile_f);
+			water.add_tri_smooth_uv2(pB, pC, pM, wnB, wnC, tile_n, Vector3(0, 1, 0), wc, uvB, uvC, uvM, wfB, wfC, tile_f);
+			water.add_tri_smooth_uv2(pC, pD, pM, wnC, wnD, tile_n, Vector3(0, 1, 0), wc, uvC, uvD, uvM, wfC, wfD, tile_f);
+			water.add_tri_smooth_uv2(pD, pA, pM, wnD, wnA, tile_n, Vector3(0, 1, 0), wc, uvD, uvA, uvM, wfD, wfA, tile_f);
+		} else if (std::abs(wa - wc_y) < std::abs(wb - wd)) {
+			water.add_tri_smooth_uv2(pA, pB, pC, wnA, wnB, wnC, Vector3(0, 1, 0), wc, uvA, uvB, uvC, wfA, wfB, wfC);
+			water.add_tri_smooth_uv2(pA, pC, pD, wnA, wnC, wnD, Vector3(0, 1, 0), wc, uvA, uvC, uvD, wfA, wfC, wfD);
+		} else {
+			water.add_tri_smooth_uv2(pA, pB, pD, wnA, wnB, wnD, Vector3(0, 1, 0), wc, uvA, uvB, uvD, wfA, wfB, wfD);
+			water.add_tri_smooth_uv2(pB, pC, pD, wnB, wnC, wnD, Vector3(0, 1, 0), wc, uvB, uvC, uvD, wfB, wfC, wfD);
+		}
+	};
+
 	for (int ly = 0; ly < CHUNK_SIZE; ly++) {
 		int ty = base_ty + ly;
 		if (ty >= static_cast<int>(this->meta.size_y)) continue;
@@ -2441,17 +2585,21 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 			// Terrain surface & slope triangulation with explicit PBR mat_id
 			Color g_col = ComputeGroundColor(td, this->meta.climate, tx, ty);
 			if (is_plain_water || is_oil_rig) {
-				Color seabed(0.16f, 0.24f, 0.26f);
-				terrain.add_quad_facing(gA + Vector3(0, -0.06f, 0), gB + Vector3(0, -0.06f, 0), gC + Vector3(0, -0.06f, 0), gD + Vector3(0, -0.06f, 0),
-					Vector3(0, 1, 0), seabed, uvA, uvB, uvC, uvD, 8.0f, 0.0f);
+				Color seabed = (td.water_class == 2) ? Color(0.20f, 0.27f, 0.25f) : Color(0.16f, 0.24f, 0.26f);
+				if (std::abs(hn - hs) < std::abs(hw - he)) {
+					terrain.add_tri_facing(gA, gB, gC, Vector3(0, 1, 0), seabed, uvA, uvB, uvC, 8.0f, 0.0f);
+					terrain.add_tri_facing(gA, gC, gD, Vector3(0, 1, 0), seabed, uvA, uvC, uvD, 8.0f, 0.0f);
+				} else {
+					terrain.add_tri_facing(gA, gB, gD, Vector3(0, 1, 0), seabed, uvA, uvB, uvD, 8.0f, 0.0f);
+					terrain.add_tri_facing(gB, gC, gD, Vector3(0, 1, 0), seabed, uvB, uvC, uvD, 8.0f, 0.0f);
+				}
 			} else if (td.tile_class == Godot3DTileClass::Coast) {
 				Color sand(0.76f, 0.71f, 0.50f);
 				float t_mat = 4.0f, t_det = 1.0f;
 				if (td.ground_kind == 2) { sand = Color(0.48f, 0.46f, 0.43f); t_mat = 2.0f; t_det = 0.5f; }
 				terrain.add_tri_smooth(tA, tB, tC, nA, nB, nC, Vector3(0, 1, 0), sand, uvA, uvB, uvC, t_mat, t_det);
 				terrain.add_tri_smooth(tA, tC, tD, nA, nC, nD, Vector3(0, 1, 0), sand, uvA, uvC, uvD, t_mat, t_det);
-				float water_y = std::min({hn, hw, he, hs}) + 0.08f;
-				water.add_quad_facing(Vector3(x0, water_y, z0), Vector3(x1, water_y, z0), Vector3(x1, water_y, z1), Vector3(x0, water_y, z1), Vector3(0, 1, 0), Color(0.18f, 0.56f, 0.72f));
+				emit_water_surface(lx, ly, td, x0, x1, z0, z1, Color(0.18f, 0.56f, 0.72f));
 			} else {
 				Color surf_col = g_col;
 				float t_mat = 0.0f, t_det = 0.0f;
@@ -2599,18 +2747,21 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 			// Water surfaces (Sea, Canal, River, Locks, Ship Depots, Oil Rigs)
 			if (td.tile_class == Godot3DTileClass::Water || is_oil_rig || (td.tile_class == Godot3DTileClass::Depot && td.water_kind == 3) ||
 			    (td.tile_class == Godot3DTileClass::Station && (td.station_kind == Godot3DStationKind::Buoy || td.station_kind == Godot3DStationKind::Dock))) {
-				float wy = surf_mid_y + 0.08f;
 				Color wc(0.11f, 0.44f, 0.68f);
 				if (td.water_class == 1) wc = Color(0.14f, 0.50f, 0.72f); // Canal
 				else if (td.water_class == 2) wc = Color(0.16f, 0.56f, 0.74f); // River
-				water.add_quad_facing(Vector3(x0, wy, z0), Vector3(x1, wy, z0), Vector3(x1, wy, z1), Vector3(x0, wy, z1), Vector3(0, 1, 0), wc);
+				emit_water_surface(lx, ly, td, x0, x1, z0, z1, wc);
 
 				if (td.water_kind == 2) { // Ship Lock ashlar stone walls + dark wooden lock gate
 					Vector3 fdir = DiagDirToVec3(td.dir);
 					Vector3 side = fdir.cross(Vector3(0, 1, 0)).normalized();
 					Color lock_stone(0.56f, 0.55f, 0.52f);
-					buildings.add_box(tile_center + side * 0.42f + Vector3(0, 0.14f, 0), Vector3(0.14f, 0.28f, 0.14f) + Vector3(std::abs(fdir.x) * 0.8f, 0, std::abs(fdir.z) * 0.8f), lock_stone, 7.0f, 0.0f);
-					buildings.add_box(tile_center - side * 0.42f + Vector3(0, 0.14f, 0), Vector3(0.14f, 0.28f, 0.14f) + Vector3(std::abs(fdir.x) * 0.8f, 0, std::abs(fdir.z) * 0.8f), lock_stone, 7.0f, 0.0f);
+					float u0 = 0.5f - fdir.x * 0.47f, v0 = 0.5f - fdir.z * 0.47f;
+					float u1 = 0.5f + fdir.x * 0.47f, v1 = 0.5f + fdir.z * 0.47f;
+					Vector3 lp0(x0 + u0, TerrainSurfaceHeight(td, u0, v0, false), z0 + v0);
+					Vector3 lp1(x0 + u1, TerrainSurfaceHeight(td, u1, v1, false), z0 + v1);
+					AddExtrudedRibbon(buildings, {lp0 + side * 0.42f, lp1 + side * 0.42f}, {side, side}, 0.07f, 0.07f, 0.0f, 0.26f, lock_stone, ShadeCol(lock_stone, 0.90f), 7.0f, 0.0f, true, true);
+					AddExtrudedRibbon(buildings, {lp0 - side * 0.42f, lp1 - side * 0.42f}, {side, side}, 0.07f, 0.07f, 0.0f, 0.26f, lock_stone, ShadeCol(lock_stone, 0.90f), 7.0f, 0.0f, true, true);
 					buildings.add_box(tile_center + Vector3(0, 0.13f, 0), Vector3(0.06f + std::abs(side.x) * 0.68f, 0.22f, 0.06f + std::abs(side.z) * 0.68f), Color(0.32f, 0.22f, 0.14f), 4.0f, 0.8f);
 				}
 			}
@@ -3561,6 +3712,93 @@ Array OpenTTDWorld3D::get_transport_samples() const
 		d["ty"] = static_cast<int64_t>(s.ty);
 		arr.push_back(d);
 	}
+	return arr;
+}
+
+Array OpenTTDWorld3D::get_water_samples() const
+{
+	struct WaterSampleEntry {
+		String kind;
+		int32_t tx = 0;
+		int32_t ty = 0;
+		int h_min = 0;
+		int h_max = 0;
+		int neighbor_sloped_count = 0;
+	};
+	std::vector<WaterSampleEntry> sloped_rivers;
+	std::vector<WaterSampleEntry> flat_rivers;
+	std::vector<WaterSampleEntry> seas;
+
+	Godot3DWorldMeta m{};
+	if (!Godot3DGetWorldMeta(m, false) || !m.has_valid_map || m.size_x == 0 || m.size_y == 0) return Array();
+
+	int max_cx = static_cast<int>((m.size_x + CHUNK_SIZE - 1) / CHUNK_SIZE);
+	int max_cy = static_cast<int>((m.size_y + CHUNK_SIZE - 1) / CHUNK_SIZE);
+	constexpr int HALO = 1;
+	constexpr int PADDED = CHUNK_SIZE + 2 * HALO;
+	std::vector<Godot3DTileData> padded;
+
+	auto is_sloped_water = [](const Godot3DTileData &td) {
+		return td.tile_class == Godot3DTileClass::Water &&
+		       (td.corner_n != td.corner_w || td.corner_n != td.corner_e || td.corner_n != td.corner_s);
+	};
+
+	for (int cy = 0; cy < max_cy; cy++) {
+		for (int cx = 0; cx < max_cx; cx++) {
+			Godot3DFillChunkPadded(cx, cy, CHUNK_SIZE, HALO, padded);
+			if (padded.size() != static_cast<size_t>(PADDED * PADDED)) continue;
+			for (int ly = 0; ly < CHUNK_SIZE; ly++) {
+				int ty = cy * CHUNK_SIZE + ly;
+				if (ty <= 0 || ty + 1 >= static_cast<int>(m.size_y)) continue;
+				for (int lx = 0; lx < CHUNK_SIZE; lx++) {
+					int tx = cx * CHUNK_SIZE + lx;
+					if (tx <= 0 || tx + 1 >= static_cast<int>(m.size_x)) continue;
+					const Godot3DTileData &td = padded[static_cast<size_t>(ly + HALO) * PADDED + (lx + HALO)];
+					if (td.tile_class != Godot3DTileClass::Water) continue;
+					int h_min = std::min({td.corner_n, td.corner_w, td.corner_e, td.corner_s});
+					int h_max = std::max({td.corner_n, td.corner_w, td.corner_e, td.corner_s});
+					if (td.water_class == 2) {
+						if (h_max > h_min) {
+							int nbr_cnt = 0;
+							const int dirs[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+							for (int d = 0; d < 4; d++) {
+								const Godot3DTileData &nt = padded[static_cast<size_t>(ly + HALO + dirs[d][1]) * PADDED + (lx + HALO + dirs[d][0])];
+								if (nt.water_class == 2 && is_sloped_water(nt)) nbr_cnt++;
+							}
+							sloped_rivers.push_back(WaterSampleEntry{String("sloped_river"), tx, ty, h_min, h_max, nbr_cnt});
+						} else if (flat_rivers.size() < 8) {
+							flat_rivers.push_back(WaterSampleEntry{String("flat_river"), tx, ty, h_min, h_max, 0});
+						}
+					} else if (td.water_class == 0 && h_max == h_min && seas.size() < 8) {
+						seas.push_back(WaterSampleEntry{String("sea"), tx, ty, h_min, h_max, 0});
+					}
+				}
+			}
+		}
+	}
+
+	std::sort(sloped_rivers.begin(), sloped_rivers.end(), [](const WaterSampleEntry &a, const WaterSampleEntry &b) {
+		if (a.neighbor_sloped_count != b.neighbor_sloped_count) return a.neighbor_sloped_count > b.neighbor_sloped_count;
+		return (a.h_max - a.h_min) > (b.h_max - b.h_min);
+	});
+	if (sloped_rivers.size() > 24) sloped_rivers.resize(24);
+
+	Array arr;
+	auto append_list = [&](const std::vector<WaterSampleEntry> &list) {
+		for (const WaterSampleEntry &e : list) {
+			Dictionary d;
+			d["kind"] = e.kind;
+			d["tx"] = static_cast<int64_t>(e.tx);
+			d["ty"] = static_cast<int64_t>(e.ty);
+			d["h_min"] = static_cast<int64_t>(e.h_min);
+			d["h_max"] = static_cast<int64_t>(e.h_max);
+			d["neighbor_sloped_count"] = static_cast<int64_t>(e.neighbor_sloped_count);
+			arr.push_back(d);
+		}
+	};
+	append_list(sloped_rivers);
+	append_list(flat_rivers);
+	append_list(seas);
 	return arr;
 }
 
