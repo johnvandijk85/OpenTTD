@@ -1,6 +1,8 @@
 extends Control
 
-@onready var world_viewport_container: SubViewportContainer = $WorldViewportContainer
+@onready var world_viewport_container: Control = $WorldViewportContainer
+@onready var world_viewport: SubViewport = $WorldViewportContainer/WorldViewport
+@onready var world_display: TextureRect = $WorldViewportContainer/WorldDisplay
 @onready var world_3d: OpenTTDWorld3D = $WorldViewportContainer/WorldViewport/OpenTTDWorld3D
 @onready var openttd: OpenTTDGame = $OpenTTDGame
 @onready var main_menu: Control = $MainMenu
@@ -24,7 +26,31 @@ func _ready() -> void:
 	openttd.render_mode_changed.connect(_on_render_mode_changed)
 	openttd.game_exited.connect(_on_game_exited)
 	openttd.fatal_error.connect(_on_fatal_error)
+	if world_display != null and world_viewport != null:
+		world_display.texture = world_viewport.get_texture()
+	_sync_world_viewport_size()
+	if get_viewport() != null:
+		get_viewport().size_changed.connect(_sync_world_viewport_size)
 	_on_render_mode_changed(openttd.is_render_3d_mode())
+
+func _process(_delta: float) -> void:
+	_sync_world_viewport_size()
+
+func _sync_world_viewport_size() -> void:
+	if world_viewport == null:
+		return
+	var target := Vector2i.ZERO
+	var win := get_window()
+	if win != null and win.size.x >= 64 and win.size.y >= 64:
+		target = win.size
+	elif get_viewport() != null:
+		var r := Vector2i(get_viewport().get_visible_rect().size.round())
+		if r.x >= 64 and r.y >= 64:
+			target = r
+	if target.x >= 64 and target.y >= 64:
+		var clamped := Vector2i(clampi(target.x, 640, 3840), clampi(target.y, 480, 2160))
+		if world_viewport.size != clamped:
+			world_viewport.size = clamped
 
 func _on_render_mode_changed(is_3d: bool) -> void:
 	if world_viewport_container != null:

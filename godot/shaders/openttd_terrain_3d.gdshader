@@ -68,13 +68,17 @@ void fragment() {
 	vec2 bump = vec2(0.0);
 
 	vec2 wp = v_world_pos.xz;
+	float fw = max(max(fwidth(wp.x), fwidth(wp.y)), 0.001);
+	float nyq_mid = 1.0 - smoothstep(0.18, 0.45, fw);
+	float nyq_fine = 1.0 - smoothstep(0.05, 0.14, fw);
+	float nyq_ultra = 1.0 - smoothstep(0.015, 0.045, fw);
 	float n_macro = fbm(wp * 0.45);
-	float n_mid = fbm(wp * 2.4);
-	float n_fine = value_noise(wp * 14.0);
+	float n_mid = mix(0.5, fbm(wp * 2.4), nyq_mid);
+	float n_fine = mix(0.5, value_noise(wp * 14.0), nyq_fine);
 
 	if (mat_id == 0) {
 		// Natural Grass / Meadow / Roughland — continuous multi-scale meadow patches (zero tile grid seams)
-		float blades = value_noise(wp * 26.0);
+		float blades = mix(0.5, value_noise(wp * 26.0), nyq_ultra);
 		float n_region = fbm(wp * 0.14);
 		vec3 warm_grass = base_col * vec3(1.22, 1.12, 0.72);
 		vec3 deep_grass = base_col * vec3(0.70, 0.88, 0.68);
@@ -85,42 +89,44 @@ void fragment() {
 			float soil = smoothstep(0.55, 0.78, n_mid);
 			col = mix(col, vec3(0.14, 0.11, 0.07), soil * 0.55);
 		} else {
-			// Tiny meadow clover/wildflower flecks
+			// Smooth circular anti-aliased meadow clover/wildflower flecks (no pixel squares)
+			vec2 fuv = fract(wp * 11.0) - vec2(0.5);
 			float flower_cell = hash21(floor(wp * 11.0));
-			if (flower_cell > 0.965 && blades > 0.55) {
-				col = mix(col, vec3(0.55, 0.48, 0.16), 0.55);
-			}
+			float f_mask = step(0.965, flower_cell) * step(0.55, blades) * nyq_fine;
+			float circle = 1.0 - smoothstep(0.24 - fw * 11.0, 0.24 + fw * 11.0, length(fuv));
+			col = mix(col, vec3(0.55, 0.48, 0.16), 0.55 * f_mask * circle);
 		}
-		bump = noise_grad(wp * 12.0, 0.15) * 0.08 + noise_grad(wp * 2.5, 0.25) * 0.05;
+		bump = noise_grad(wp * 12.0, 0.15) * 0.08 * nyq_fine + noise_grad(wp * 2.5, 0.25) * 0.05 * nyq_mid;
 		rough = mix(0.86, 0.94, blades);
 	} else if (mat_id == 1) {
 		// Farm Fields with directional plowed furrows / crop rows
 		float coord = (v_detail < 0.4) ? (wp.x + wp.y * 0.35) : (wp.y - wp.x * 0.35);
-		float furrow = sin(coord * 28.0);
-		float df = cos(coord * 28.0);
+		float nyq_furrow = 1.0 - smoothstep(0.06, 0.18, fwidth(coord) * 4.5);
+		float furrow = sin(coord * 28.0) * nyq_furrow;
+		float df = cos(coord * 28.0) * nyq_furrow;
 		col = base_col * (0.86 + 0.22 * furrow + (n_fine - 0.5) * 0.12);
 		bump = (v_detail < 0.4) ? vec2(df, df * 0.35) * 0.14 : vec2(-df * 0.35, df) * 0.14;
 		rough = 0.88 - 0.10 * furrow;
 	} else if (mat_id == 2) {
 		// Rocky Ground: fractured granite & lichen patches
-		float crack = smoothstep(0.46, 0.54, n_mid);
+		float crack = mix(0.5, smoothstep(0.46, 0.54, n_mid), nyq_mid);
 		col = base_col * (0.72 + 0.42 * crack + (n_fine - 0.5) * 0.20);
 		float lichen = smoothstep(0.68, 0.82, n_macro);
 		col = mix(col, base_col * vec3(0.85, 1.15, 0.72), lichen * 0.35);
-		bump = noise_grad(wp * 7.5, 0.18) * 0.20 + noise_grad(wp * 2.2, 0.25) * 0.10;
+		bump = noise_grad(wp * 7.5, 0.18) * 0.20 * nyq_fine + noise_grad(wp * 2.2, 0.25) * 0.10 * nyq_mid;
 		rough = mix(0.68, 0.92, crack);
 	} else if (mat_id == 3) {
 		// Snow: wind-sculpted drifts & subtle frost sparkle
 		float drift = sin(wp.x * 3.8 + wp.y * 2.4 + n_mid * 3.0) * 0.5 + 0.5;
 		col = mix(base_col * vec3(0.86, 0.92, 1.02), base_col * 1.04, drift);
-		bump = noise_grad(wp * 3.0, 0.25) * 0.06;
+		bump = noise_grad(wp * 3.0, 0.25) * 0.06 * nyq_mid;
 		rough = 0.46;
 		spec = 0.65;
 	} else if (mat_id == 4) {
 		// Desert & Coastal Beach Sand
-		float ripple = sin(wp.x * 16.0 + wp.y * 10.0 + n_mid * 4.0) * 0.5 + 0.5;
+		float ripple = mix(0.5, sin(wp.x * 16.0 + wp.y * 10.0 + n_mid * 4.0) * 0.5 + 0.5, nyq_fine);
 		col = base_col * (0.90 + 0.16 * ripple + (n_fine - 0.5) * 0.10);
-		bump = vec2(cos(wp.x * 16.0), sin(wp.y * 10.0)) * 0.05 + noise_grad(wp * 14.0, 0.15) * 0.04;
+		bump = (vec2(cos(wp.x * 16.0), sin(wp.y * 10.0)) * 0.05 + noise_grad(wp * 14.0, 0.15) * 0.04) * nyq_fine;
 		if (v_detail > 0.5 && v_world_pos.y < 0.22) {
 			// Wet shoreline sand shimmer
 			float wet = smoothstep(0.22, 0.04, v_world_pos.y);
@@ -133,39 +139,45 @@ void fragment() {
 	} else if (mat_id == 5) {
 		// Urban Paving / Sidewalk Concrete / Cobblestones
 		float scale = (v_detail > 0.25) ? 6.0 : 3.0;
-		vec2 puv = fract(wp * scale);
-		float tile_rnd = hash21(floor(wp * scale));
+		vec2 puv_scaled = wp * scale;
+		vec2 puv = fract(puv_scaled);
+		float tile_rnd = hash21(floor(puv_scaled));
+		float fw_p = max(fwidth(puv_scaled.x), fwidth(puv_scaled.y));
 		float seam = min(min(puv.x, 1.0 - puv.x), min(puv.y, 1.0 - puv.y));
-		float mortar = smoothstep(0.0, 0.07, seam);
-		col = base_col * (0.88 + 0.20 * tile_rnd + (n_fine - 0.5) * 0.08) * mix(0.65, 1.0, mortar);
-		bump = (1.0 - mortar) * noise_grad(wp * scale * 2.0, 0.15) * 0.12 + noise_grad(wp * 12.0, 0.15) * 0.04;
+		float mortar = smoothstep(0.04 - fw_p, 0.04 + fw_p, seam);
+		float nyq_p = 1.0 - smoothstep(0.32, 0.82, fw_p);
+		mortar = mix(0.92, mortar, nyq_p);
+		col = base_col * (0.88 + 0.20 * mix(0.5, tile_rnd, nyq_p) + (n_fine - 0.5) * 0.08) * mix(0.65, 1.0, mortar);
+		bump = ((1.0 - mortar) * noise_grad(puv_scaled * 2.0, 0.15) * 0.12 + noise_grad(wp * 12.0, 0.15) * 0.04) * nyq_p;
 		rough = mix(0.92, 0.76, mortar);
 	} else if (mat_id == 6) {
 		// Asphalt Roads & Airport Tarmac
-		float agg = value_noise(wp * 42.0);
-		float wear = fbm(wp * 1.8);
+		float agg = mix(0.5, value_noise(wp * 42.0), nyq_ultra);
+		float wear = mix(0.5, fbm(wp * 1.8), nyq_mid);
 		col = base_col * (0.86 + 0.26 * agg) * (0.90 + 0.16 * wear);
-		bump = noise_grad(wp * 32.0, 0.12) * 0.09;
+		bump = noise_grad(wp * 32.0, 0.12) * 0.09 * nyq_ultra;
 		rough = 0.82;
 		spec = 0.42;
 	} else if (mat_id == 7) {
 		if (v_detail > 0.5) {
 			// Crushed Granite Rail Ballast
-			float pebble = value_noise(wp * 36.0);
+			float pebble = mix(0.5, value_noise(wp * 36.0), nyq_ultra);
 			col = base_col * (0.72 + 0.54 * pebble);
-			bump = noise_grad(wp * 28.0, 0.10) * 0.18;
+			bump = noise_grad(wp * 28.0, 0.10) * 0.18 * nyq_ultra;
 			rough = 0.90;
 		} else {
 			// Ashlar Stone Retaining Walls
 			vec2 suv = vec2(v_world_pos.x + v_world_pos.z, v_world_pos.y);
 			float row = floor(suv.y * 5.0);
-			vec2 block_id = vec2(floor(suv.x * 2.8 + mod(row, 2.0) * 0.5), row);
-			vec2 buv = fract(vec2(suv.x * 2.8 + mod(row, 2.0) * 0.5, suv.y * 5.0));
-			float brnd = hash21(block_id);
+			vec2 bcoord = vec2(suv.x * 2.8 + mod(row, 2.0) * 0.5, suv.y * 5.0);
+			vec2 buv = fract(bcoord);
+			float fw_b = max(fwidth(bcoord.x), fwidth(bcoord.y));
+			float brnd = hash21(floor(bcoord));
 			float seam = min(min(buv.x, 1.0 - buv.x), min(buv.y, 1.0 - buv.y));
-			float mortar = smoothstep(0.0, 0.08, seam);
-			col = base_col * (0.78 + 0.34 * brnd) * mix(0.55, 1.0, mortar);
-			bump = noise_grad(suv * 12.0, 0.12) * 0.14;
+			float nyq_b = 1.0 - smoothstep(0.32, 0.82, fw_b);
+			float mortar = mix(0.90, smoothstep(0.04 - fw_b, 0.04 + fw_b, seam), nyq_b);
+			col = base_col * (0.78 + 0.34 * mix(0.5, brnd, nyq_b)) * mix(0.55, 1.0, mortar);
+			bump = noise_grad(suv * 12.0, 0.12) * 0.14 * nyq_b;
 			rough = 0.88;
 		}
 	} else if (mat_id == 8) {
@@ -182,7 +194,7 @@ void fragment() {
 			spec = 0.92;
 		} else if (v_detail > 0.2) {
 			// Creosote Timber Sleepers
-			col = base_col * (0.82 + 0.30 * value_noise(wp * 24.0));
+			col = base_col * (0.82 + 0.30 * mix(0.5, value_noise(wp * 24.0), nyq_ultra));
 			rough = 0.88;
 		} else {
 			// Road Paint Stripes & Airport Markings
@@ -197,7 +209,7 @@ void fragment() {
 		vec3 rock_col = mix(vec3(0.11, 0.105, 0.095), vec3(0.22, 0.20, 0.18), strata) * (0.85 + 0.30 * n_fine);
 		float rock_blend = smoothstep(0.15, 0.40, slope) * 0.78;
 		col = mix(col, rock_col, rock_blend);
-		bump += noise_grad(wp * 9.0, 0.15) * rock_blend * 0.18;
+		bump += noise_grad(wp * 9.0, 0.15) * rock_blend * 0.18 * nyq_fine;
 		rough = mix(rough, 0.76, rock_blend);
 	}
 
@@ -205,7 +217,7 @@ void fragment() {
 	if (mat_id <= 4) {
 		vec2 tile_uv = fract(wp);
 		float edge_dist = min(min(tile_uv.x, 1.0 - tile_uv.x), min(tile_uv.y, 1.0 - tile_uv.y));
-		float grid_line = 1.0 - smoothstep(0.0, 0.022, edge_dist);
+		float grid_line = 1.0 - smoothstep(0.01 - fw, 0.022 + fw, edge_dist);
 		col *= 1.0 - grid_line * grid_strength * smoothstep(0.70, 0.95, up_factor);
 	}
 

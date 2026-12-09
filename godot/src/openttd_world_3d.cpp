@@ -152,6 +152,16 @@ struct MeshData {
 		add_tri_facing(a, c, d, outward, col, uva, uvc, uvd, mat_id, detail_var);
 	}
 
+	void add_quad_smooth(const Vector3 &a, const Vector3 &b, const Vector3 &c, const Vector3 &d,
+		const Vector3 &na, const Vector3 &nb, const Vector3 &nc, const Vector3 &nd,
+		const Vector3 &outward, const Color &col,
+		const Vector2 &uva = Vector2(0, 0), const Vector2 &uvb = Vector2(1, 0), const Vector2 &uvc = Vector2(1, 1), const Vector2 &uvd = Vector2(0, 1),
+		float mat_id = 0.0f, float detail_var = 0.0f)
+	{
+		add_tri_smooth(a, b, c, na, nb, nc, outward, col, uva, uvb, uvc, mat_id, detail_var);
+		add_tri_smooth(a, c, d, na, nc, nd, outward, col, uva, uvc, uvd, mat_id, detail_var);
+	}
+
 	void add_box(const Vector3 &center, const Vector3 &size, const Color &col, float mat_id = 0.0f, float detail_var = 0.0f)
 	{
 		Vector3 h = size * 0.5f;
@@ -225,10 +235,13 @@ struct MeshData {
 	void add_prism_cone(const Vector3 &center_base, float radius_b, float radius_t, float height, int sides, const Color &col,
 		float mat_id = 0.0f, float detail_var = 0.0f, float rot_offset = 0.0f)
 	{
+		bool smooth = (sides >= 6);
+		int segs = smooth ? std::max(sides, 12) : std::max(sides, 3);
 		float circ = 2.0f * kPi * std::max(radius_b, 0.05f);
-		for (int i = 0; i < sides; i++) {
-			float f0 = static_cast<float>(i) / static_cast<float>(sides);
-			float f1 = static_cast<float>(i + 1) / static_cast<float>(sides);
+		float slope_y = (radius_b - radius_t) / std::max(height, 0.01f);
+		for (int i = 0; i < segs; i++) {
+			float f0 = static_cast<float>(i) / static_cast<float>(segs);
+			float f1 = static_cast<float>(i + 1) / static_cast<float>(segs);
 			float a0 = rot_offset + 2.0f * kPi * f0;
 			float a1 = rot_offset + 2.0f * kPi * f1;
 			float c0 = std::cos(a0), s0 = std::sin(a0);
@@ -236,15 +249,28 @@ struct MeshData {
 			Vector3 b0(center_base.x + c0 * radius_b, center_base.y, center_base.z + s0 * radius_b);
 			Vector3 b1(center_base.x + c1 * radius_b, center_base.y, center_base.z + s1 * radius_b);
 			Vector3 out((c0 + c1) * 0.5f, 0.35f, (s0 + s1) * 0.5f);
+			Vector3 n0 = Vector3(c0, slope_y, s0).normalized();
+			Vector3 n1 = Vector3(c1, slope_y, s1).normalized();
 			if (radius_t <= 0.002f) {
 				Vector3 tip(center_base.x, center_base.y + height, center_base.z);
-				add_tri_facing(b0, b1, tip, out, col,
-					Vector2(f0 * circ, 0), Vector2(f1 * circ, 0), Vector2((f0 + f1) * 0.5f * circ, height), mat_id, detail_var);
+				if (smooth) {
+					Vector3 nt = (n0 + n1 + Vector3(0.0f, 0.8f, 0.0f)).normalized();
+					add_tri_smooth(b0, b1, tip, n0, n1, nt, out, col,
+						Vector2(f0 * circ, 0), Vector2(f1 * circ, 0), Vector2((f0 + f1) * 0.5f * circ, height), mat_id, detail_var);
+				} else {
+					add_tri_facing(b0, b1, tip, out, col,
+						Vector2(f0 * circ, 0), Vector2(f1 * circ, 0), Vector2((f0 + f1) * 0.5f * circ, height), mat_id, detail_var);
+				}
 			} else {
 				Vector3 t0(center_base.x + c0 * radius_t, center_base.y + height, center_base.z + s0 * radius_t);
 				Vector3 t1(center_base.x + c1 * radius_t, center_base.y + height, center_base.z + s1 * radius_t);
-				add_quad_facing(b0, b1, t1, t0, out, col,
-					Vector2(f0 * circ, 0), Vector2(f1 * circ, 0), Vector2(f1 * circ, height), Vector2(f0 * circ, height), mat_id, detail_var);
+				if (smooth) {
+					add_quad_smooth(b0, b1, t1, t0, n0, n1, n1, n0, out, col,
+						Vector2(f0 * circ, 0), Vector2(f1 * circ, 0), Vector2(f1 * circ, height), Vector2(f0 * circ, height), mat_id, detail_var);
+				} else {
+					add_quad_facing(b0, b1, t1, t0, out, col,
+						Vector2(f0 * circ, 0), Vector2(f1 * circ, 0), Vector2(f1 * circ, height), Vector2(f0 * circ, height), mat_id, detail_var);
+				}
 				Vector3 top_c(center_base.x, center_base.y + height, center_base.z);
 				add_tri_facing(top_c, t1, t0, Vector3(0, 1, 0), ShadeCol(col, 1.04f),
 					Vector2(0.5f, 0.5f), Vector2(0.5f + c1 * 0.5f, 0.5f + s1 * 0.5f), Vector2(0.5f + c0 * 0.5f, 0.5f + s0 * 0.5f), mat_id, detail_var);
@@ -255,32 +281,47 @@ struct MeshData {
 	void add_foliage_cluster(const Vector3 &center, float rx, float ry, float rz, int sides, const Color &col,
 		float mat_id = 3.0f, float detail_var = 0.0f, float rot_offset = 0.0f)
 	{
-		// Organic 3-ring oblate spheroid canopy (dark underside -> sunlit crown top)
+		// Smooth organic 3-ring oblate spheroid canopy (dark underside -> sunlit crown top)
+		int segs = std::max(sides, 12);
 		float r_bot = 0.65f, r_mid = 1.0f, r_top = 0.68f;
 		float y_bot = -0.68f * ry, y_lo = -0.18f * ry, y_hi = 0.34f * ry, y_tip = ry;
 		Vector3 bot_c(center.x, center.y - ry * 0.85f, center.z);
 		Vector3 top_c(center.x, center.y + y_tip, center.z);
+		float inv_rx = 1.0f / std::max(rx, 0.01f);
+		float inv_ry = 1.0f / std::max(ry, 0.01f);
+		float inv_rz = 1.0f / std::max(rz, 0.01f);
+		auto smooth_n = [&](const Vector3 &p) -> Vector3 {
+			Vector3 d = p - center;
+			return Vector3(d.x * inv_rx, d.y * inv_ry, d.z * inv_rz).normalized();
+		};
+		Vector3 n_bot(0.0f, -1.0f, 0.0f);
+		Vector3 n_top(0.0f,  1.0f, 0.0f);
 
-		for (int i = 0; i < sides; i++) {
-			float a0 = rot_offset + (2.0f * kPi * static_cast<float>(i)) / static_cast<float>(sides);
-			float a1 = rot_offset + (2.0f * kPi * static_cast<float>(i + 1)) / static_cast<float>(sides);
+		for (int i = 0; i < segs; i++) {
+			float a0 = rot_offset + (2.0f * kPi * static_cast<float>(i)) / static_cast<float>(segs);
+			float a1 = rot_offset + (2.0f * kPi * static_cast<float>(i + 1)) / static_cast<float>(segs);
 			float c0 = std::cos(a0), s0 = std::sin(a0);
 			float c1 = std::cos(a1), s1 = std::sin(a1);
-			float rm = (static_cast<float>(i % 2) * 0.14f + 0.93f); // subtle leaf irregularity
+			float rm0 = (static_cast<float>(i % 2) * 0.10f + 0.95f);
+			float rm1 = (static_cast<float>((i + 1) % 2) * 0.10f + 0.95f);
 			Vector3 b0(center.x + c0 * rx * r_bot, center.y + y_bot, center.z + s0 * rz * r_bot);
 			Vector3 b1(center.x + c1 * rx * r_bot, center.y + y_bot, center.z + s1 * rz * r_bot);
-			Vector3 m0(center.x + c0 * rx * r_mid * rm, center.y + y_lo, center.z + s0 * rz * r_mid * rm);
-			Vector3 m1(center.x + c1 * rx * r_mid, center.y + y_lo, center.z + s1 * rz * r_mid);
+			Vector3 m0(center.x + c0 * rx * r_mid * rm0, center.y + y_lo, center.z + s0 * rz * r_mid * rm0);
+			Vector3 m1(center.x + c1 * rx * r_mid * rm1, center.y + y_lo, center.z + s1 * rz * r_mid * rm1);
 			Vector3 t0(center.x + c0 * rx * r_top, center.y + y_hi, center.z + s0 * rz * r_top);
 			Vector3 t1(center.x + c1 * rx * r_top, center.y + y_hi, center.z + s1 * rz * r_top);
+
+			Vector3 nb0 = smooth_n(b0), nb1 = smooth_n(b1);
+			Vector3 nm0 = smooth_n(m0), nm1 = smooth_n(m1);
+			Vector3 nt0 = smooth_n(t0), nt1 = smooth_n(t1);
 
 			Vector3 out_m((c0 + c1) * 0.5f, 0.12f, (s0 + s1) * 0.5f);
 			Vector3 out_t((c0 + c1) * 0.5f, 0.72f, (s0 + s1) * 0.5f);
 
-			add_tri_facing(bot_c, b0, b1, Vector3(0, -1, 0), ShadeCol(col, 0.72f), Vector2(0, 0), Vector2(0.3f, 0), Vector2(0.3f, 0.3f), mat_id, detail_var);
-			add_quad_facing(b0, b1, m1, m0, Vector3(out_m.x, -0.35f, out_m.z), ShadeCol(col, 0.85f), Vector2(0, 0), Vector2(0.4f, 0), Vector2(0.4f, 0.3f), Vector2(0, 0.3f), mat_id, detail_var);
-			add_quad_facing(m0, m1, t1, t0, out_m, col, Vector2(0, 0.3f), Vector2(0.4f, 0.3f), Vector2(0.4f, 0.7f), Vector2(0, 0.7f), mat_id, detail_var);
-			add_tri_facing(t0, t1, top_c, out_t, ShadeCol(col, 1.12f), Vector2(0, 0.7f), Vector2(0.4f, 0.7f), Vector2(0.2f, 1.0f), mat_id, detail_var);
+			add_tri_smooth(bot_c, b0, b1, n_bot, nb0, nb1, Vector3(0, -1, 0), ShadeCol(col, 0.72f), Vector2(0, 0), Vector2(0.3f, 0), Vector2(0.3f, 0.3f), mat_id, detail_var);
+			add_quad_smooth(b0, b1, m1, m0, nb0, nb1, nm1, nm0, Vector3(out_m.x, -0.35f, out_m.z), ShadeCol(col, 0.85f), Vector2(0, 0), Vector2(0.4f, 0), Vector2(0.4f, 0.3f), Vector2(0, 0.3f), mat_id, detail_var);
+			add_quad_smooth(m0, m1, t1, t0, nm0, nm1, nt1, nt0, out_m, col, Vector2(0, 0.3f), Vector2(0.4f, 0.3f), Vector2(0.4f, 0.7f), Vector2(0, 0.7f), mat_id, detail_var);
+			add_tri_smooth(t0, t1, top_c, nt0, nt1, n_top, out_t, ShadeCol(col, 1.12f), Vector2(0, 0.7f), Vector2(0.4f, 0.7f), Vector2(0.2f, 1.0f), mat_id, detail_var);
 		}
 	}
 
@@ -325,8 +366,8 @@ struct MeshData {
 	{
 		// Axle bar
 		add_box(center, Vector3(track_w, radius * 0.35f, radius * 0.35f), hub_col, hub_mat, 0.0f);
-		// Left & Right 8-sided wheels perpendicular to X
-		const int sides = 8;
+		// Left & Right 14-sided smooth wheels perpendicular to X
+		const int sides = 14;
 		float half_w = track_w * 0.5f;
 		for (int side_sign = -1; side_sign <= 1; side_sign += 2) {
 			float x_in = static_cast<float>(side_sign) * (half_w - tire_w);
@@ -338,16 +379,20 @@ struct MeshData {
 			for (int i = 0; i < sides; i++) {
 				float a0 = (2.0f * kPi * static_cast<float>(i)) / static_cast<float>(sides);
 				float a1 = (2.0f * kPi * static_cast<float>(i + 1)) / static_cast<float>(sides);
-				float cy0 = std::cos(a0) * radius, cz0 = std::sin(a0) * radius;
-				float cy1 = std::cos(a1) * radius, cz1 = std::sin(a1) * radius;
+				float ca0 = std::cos(a0), sa0 = std::sin(a0);
+				float ca1 = std::cos(a1), sa1 = std::sin(a1);
+				float cy0 = ca0 * radius, cz0 = sa0 * radius;
+				float cy1 = ca1 * radius, cz1 = sa1 * radius;
 
 				Vector3 o0(center.x + x_out, center.y + cy0, center.z + cz0);
 				Vector3 o1(center.x + x_out, center.y + cy1, center.z + cz1);
 				Vector3 i0(center.x + x_in, center.y + cy0, center.z + cz0);
 				Vector3 i1(center.x + x_in, center.y + cy1, center.z + cz1);
-				Vector3 rad_out(0.0f, std::cos(a0) + std::cos(a1), std::sin(a0) + std::sin(a1));
+				Vector3 rn0(0.0f, ca0, sa0);
+				Vector3 rn1(0.0f, ca1, sa1);
+				Vector3 rad_out(0.0f, ca0 + ca1, sa0 + sa1);
 
-				add_quad_facing(o0, o1, i1, i0, rad_out, tire_col, Vector2(0, 0), Vector2(0.1f, 0), Vector2(0.1f, tire_w), Vector2(0, tire_w), tire_mat, 0.0f);
+				add_quad_smooth(o0, o1, i1, i0, rn0, rn1, rn1, rn0, rad_out, tire_col, Vector2(0, 0), Vector2(0.1f, 0), Vector2(0.1f, tire_w), Vector2(0, tire_w), tire_mat, 0.0f);
 				// Outer rim / hubcap
 				Vector3 h0(center.x + x_out + cap_n.x * 0.002f, center.y + cy0 * 0.58f, center.z + cz0 * 0.58f);
 				Vector3 h1(center.x + x_out + cap_n.x * 0.002f, center.y + cy1 * 0.58f, center.z + cz1 * 0.58f);
@@ -395,17 +440,20 @@ struct MeshData {
 		Color cc = (cap_col != nullptr) ? *cap_col : ShadeCol(side_col, 0.92f);
 		float cm = (cap_col != nullptr) ? cap_mat : side_mat;
 		float cd = (cap_col != nullptr) ? cap_det : side_det;
+		int segs = std::max(sides, 12);
 		float circ = 2.0f * kPi * radius;
 
-		for (int i = 0; i < sides; i++) {
-			float f0 = static_cast<float>(i) / static_cast<float>(sides);
-			float f1 = static_cast<float>(i + 1) / static_cast<float>(sides);
+		for (int i = 0; i < segs; i++) {
+			float f0 = static_cast<float>(i) / static_cast<float>(segs);
+			float f1 = static_cast<float>(i + 1) / static_cast<float>(segs);
 			float a0 = 2.0f * kPi * f0;
 			float a1 = 2.0f * kPi * f1;
 			Vector3 r0 = u_ax * (std::cos(a0) * radius) + v_ax * (std::sin(a0) * radius);
 			Vector3 r1 = u_ax * (std::cos(a1) * radius) + v_ax * (std::sin(a1) * radius);
-			Vector3 out = (r0 + r1).normalized();
-			add_quad_facing(p0 + r0, p0 + r1, p1 + r1, p1 + r0, out, side_col,
+			Vector3 n0 = r0.normalized();
+			Vector3 n1 = r1.normalized();
+			Vector3 out = (n0 + n1).normalized();
+			add_quad_smooth(p0 + r0, p0 + r1, p1 + r1, p1 + r0, n0, n1, n1, n0, out, side_col,
 				Vector2(f0 * circ, 0), Vector2(f1 * circ, 0), Vector2(f1 * circ, len), Vector2(f0 * circ, len), side_mat, side_det);
 			add_tri_facing(p0, p0 + r1, p0 + r0, -dir, ShadeCol(cc, 0.90f),
 				Vector2(0.5f, 0.5f), Vector2(0.5f + std::cos(a1) * 0.4f, 0.5f + std::sin(a1) * 0.4f), Vector2(0.5f + std::cos(a0) * 0.4f, 0.5f + std::sin(a0) * 0.4f), cm, cd);
@@ -417,15 +465,16 @@ struct MeshData {
 	void add_sphere_tank(const Vector3 &center, float rx, float ry, float rz, int sides,
 		const Color &col, float mat_id = 5.0f, float detail_var = 0.8f)
 	{
-		const int rings = 4;
+		const int rings = 7;
+		int segs = std::max(sides, 14);
 		for (int r = 0; r < rings; r++) {
 			float p0 = -0.5f * kPi + kPi * static_cast<float>(r) / static_cast<float>(rings);
 			float p1 = -0.5f * kPi + kPi * static_cast<float>(r + 1) / static_cast<float>(rings);
 			float cp0 = std::cos(p0), sp0 = std::sin(p0);
 			float cp1 = std::cos(p1), sp1 = std::sin(p1);
-			for (int s = 0; s < sides; s++) {
-				float f0 = static_cast<float>(s) / static_cast<float>(sides);
-				float f1 = static_cast<float>(s + 1) / static_cast<float>(sides);
+			for (int s = 0; s < segs; s++) {
+				float f0 = static_cast<float>(s) / static_cast<float>(segs);
+				float f1 = static_cast<float>(s + 1) / static_cast<float>(segs);
 				float a0 = 2.0f * kPi * f0;
 				float a1 = 2.0f * kPi * f1;
 				float ca0 = std::cos(a0), sa0 = std::sin(a0);
@@ -1875,10 +1924,10 @@ void OpenTTDWorld3D::SetupEnvironmentAndLights()
 	this->env_res->set_tonemapper(Environment::TONE_MAPPER_ACES);
 	this->env_res->set_tonemap_exposure(0.96f);
 	this->env_res->set_ssao_enabled(true);
-	this->env_res->set_ssao_radius(0.85f);
-	this->env_res->set_ssao_intensity(1.55f);
-	this->env_res->set_ssao_power(1.40f);
-	this->env_res->set_ssao_detail(0.60f);
+	this->env_res->set_ssao_radius(0.65f);
+	this->env_res->set_ssao_intensity(1.35f);
+	this->env_res->set_ssao_power(1.30f);
+	this->env_res->set_ssao_detail(0.70f);
 	this->env_res->set_glow_enabled(true);
 	this->env_res->set_glow_intensity(0.32f);
 	this->env_res->set_glow_normalized(true);
@@ -1899,7 +1948,13 @@ void OpenTTDWorld3D::SetupEnvironmentAndLights()
 	this->sun_light->set_shadow(true);
 	this->sun_light->set_shadow_mode(DirectionalLight3D::SHADOW_PARALLEL_4_SPLITS);
 	this->sun_light->set_blend_splits(true);
-	this->sun_light->set_param(Light3D::PARAM_SHADOW_MAX_DISTANCE, 180.0f);
+	this->sun_light->set_param(Light3D::PARAM_SHADOW_MAX_DISTANCE, 135.0f);
+	this->sun_light->set_param(Light3D::PARAM_SHADOW_SPLIT_1_OFFSET, 0.08f);
+	this->sun_light->set_param(Light3D::PARAM_SHADOW_SPLIT_2_OFFSET, 0.22f);
+	this->sun_light->set_param(Light3D::PARAM_SHADOW_SPLIT_3_OFFSET, 0.50f);
+	this->sun_light->set_param(Light3D::PARAM_SHADOW_BLUR, 1.4f);
+	this->sun_light->set_param(Light3D::PARAM_SHADOW_BIAS, 0.03f);
+	this->sun_light->set_param(Light3D::PARAM_SHADOW_NORMAL_BIAS, 1.15f);
 	this->add_child(this->sun_light);
 
 	this->fill_light = memnew(DirectionalLight3D);
@@ -1987,7 +2042,9 @@ void OpenTTDWorld3D::SetupSubViewports()
 		sv->set_name(String("EmbeddedVP_") + String::num_int64(i + 1));
 		sv->set_world_3d(shared_world);
 		sv->set_size(Vector2i(192, 128));
-		sv->set_msaa_3d(Viewport::MSAA_2X);
+		sv->set_msaa_3d(Viewport::MSAA_4X);
+		sv->set_screen_space_aa(Viewport::SCREEN_SPACE_AA_FXAA);
+		sv->set_use_debanding(true);
 		sv->set_handle_input_locally(false);
 		sv->set_update_mode(SubViewport::UPDATE_DISABLED);
 		this->add_child(sv);

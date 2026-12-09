@@ -21,6 +21,10 @@ void vertex() {
 void fragment() {
 	float t = TIME;
 	vec2 p = v_world_pos.xz;
+	float fw = max(max(fwidth(p.x), fwidth(p.y)), 0.001);
+	float nyq4 = 1.0 - smoothstep(0.08, 0.22, fw);
+	float nyq5 = 1.0 - smoothstep(0.05, 0.15, fw);
+	float bump_fade = 1.0 - smoothstep(0.18, 0.55, fw);
 
 	// 5 non-axis-aligned angled wave swells (avoids checkerboard patterns)
 	vec2 d1 = vec2(0.956, 0.292);
@@ -35,12 +39,12 @@ void fragment() {
 	float p4 = dot(p, d4) * 23.0 - t * 3.6;
 	float p5 = dot(p, d5) * 34.0 + t * 4.2;
 
-	float h = sin(p1) * 0.34 + sin(p2) * 0.26 + sin(p3) * 0.20 + sin(p4) * 0.12 + sin(p5) * 0.08;
-	vec2 grad = d1 * cos(p1) * 0.34
-	          + d2 * cos(p2) * 0.32
-	          + d3 * cos(p3) * 0.28
-	          + d4 * cos(p4) * 0.20
-	          + d5 * cos(p5) * 0.14;
+	float h = sin(p1) * 0.34 + sin(p2) * 0.26 + sin(p3) * 0.20 + sin(p4) * 0.12 * nyq4 + sin(p5) * 0.08 * nyq5;
+	vec2 grad = (d1 * cos(p1) * 0.34
+	           + d2 * cos(p2) * 0.32
+	           + d3 * cos(p3) * 0.28
+	           + d4 * cos(p4) * 0.20 * nyq4
+	           + d5 * cos(p5) * 0.14 * nyq5) * bump_fade;
 
 	// Transform wave world normal into VIEW SPACE for Godot 4
 	vec3 w_norm = normalize(vec3(-grad.x * wave_strength, 1.0, -grad.y * wave_strength));

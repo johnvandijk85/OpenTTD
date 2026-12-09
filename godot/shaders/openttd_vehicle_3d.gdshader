@@ -47,17 +47,24 @@ void fragment() {
 	vec3 emit = vec3(0.0);
 
 	if (mat_id == 0) {
-		// Glossy Painted Coachwork + subtle panel seam lines
-		vec2 puv = fract(v_uv * 10.0);
-		float seam = min(min(puv.x, 1.0 - puv.x), min(puv.y, 1.0 - puv.y));
-		float line = smoothstep(0.0, 0.05, seam);
+		// Glossy Painted Coachwork + subtle anti-aliased panel seam lines
+		vec2 p_uv = v_uv * 10.0;
+		vec2 puv = fract(p_uv);
+		vec2 fw = max(fwidth(p_uv), vec2(0.001));
+		vec2 seam = min(puv, 1.0 - puv);
+		float lx = smoothstep(0.02 - fw.x, 0.02 + fw.x, seam.x);
+		float ly = smoothstep(0.02 - fw.y, 0.02 + fw.y, seam.y);
+		float nyq = 1.0 - smoothstep(0.32, 0.85, max(fw.x, fw.y));
+		float line = mix(1.0, lx * ly, nyq);
 		albedo *= mix(0.78, 1.0, line);
 		rough = 0.22;
 		metal = 0.26;
 		spec = 0.78;
 	} else if (mat_id == 1) {
 		// Brushed Steel / Chrome / Wheels / Railings / Engine Nacelles
-		float brushed = value_noise(v_uv * 60.0) - 0.5;
+		float fw_b = fwidth(v_uv.x * 60.0) + fwidth(v_uv.y * 60.0);
+		float nyq = 1.0 - smoothstep(0.35, 0.90, fw_b);
+		float brushed = (value_noise(v_uv * 60.0) - 0.5) * nyq;
 		albedo *= 1.0 + brushed * 0.08;
 		metal = 0.82;
 		rough = 0.26;
@@ -69,7 +76,9 @@ void fragment() {
 		spec = 0.96;
 	} else if (mat_id == 3) {
 		// Matte Rubber Tires / Dark Iron Underframe / Coal Heaps
-		float grit = value_noise(v_uv * 48.0) - 0.5;
+		float fw_g = fwidth(v_uv.x * 48.0) + fwidth(v_uv.y * 48.0);
+		float nyq = 1.0 - smoothstep(0.35, 0.90, fw_g);
+		float grit = (value_noise(v_uv * 48.0) - 0.5) * nyq;
 		albedo *= 1.0 + grit * 0.16;
 		bump = vec2(grit * 0.10, grit * 0.10);
 		rough = 0.88;
@@ -77,9 +86,12 @@ void fragment() {
 		spec = 0.22;
 	} else if (mat_id == 4) {
 		// Corrugated Shipping Containers / Wood Timber / Canvas
-		float rib = sin(v_uv.x * 75.0);
+		float phase = v_uv.x * 75.0;
+		float fw_r = fwidth(phase) / 6.283185;
+		float nyq = 1.0 - smoothstep(0.28, 0.78, fw_r);
+		float rib = sin(phase) * nyq;
 		albedo *= 0.90 + 0.12 * rib;
-		bump = vec2(cos(v_uv.x * 75.0) * 0.14, 0.0);
+		bump = vec2(cos(phase) * 0.14 * nyq, 0.0);
 		rough = 0.54;
 		metal = 0.22;
 		spec = 0.55;

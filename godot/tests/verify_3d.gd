@@ -166,7 +166,7 @@ func _process(_delta: float) -> bool:
 		wheel_out.button_index = MOUSE_BUTTON_WHEEL_DOWN
 		wheel_out.pressed = true
 		wheel_out.factor = 1.0
-		wheel_out.position = Vector2(200, 300)
+		wheel_out.position = Vector2(root.size) * Vector2(0.72, 0.50)
 		Input.parse_input_event(wheel_out)
 		Input.flush_buffered_events()
 		var dist_wheel_out: float = float(world_3d.get_camera_angles()["distance_goal"])
