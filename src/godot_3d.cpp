@@ -58,6 +58,7 @@
 #include "texteff.hpp"
 #include "tile_map.h"
 #include "tilehighlight_func.h"
+#include "transparency.h"
 #include "timer/timer_game_calendar.h"
 #include "timer/timer_game_tick.h"
 #include "town.h"
@@ -112,6 +113,9 @@ struct Godot3DPickState {
 	int32_t world_x = 0;
 	int32_t world_y = 0;
 	int32_t vehicle_id = -1;
+	bool label_valid = false;
+	Godot3DLabelData::Kind label_kind = Godot3DLabelData::Kind::Town;
+	int32_t label_id = -1;
 } _pick_state;
 
 struct Godot3DSubViewportTable {
@@ -1735,40 +1739,59 @@ void Godot3DCollectLabels(std::vector<Godot3DLabelData> &out, int max_labels)
 	if (max_labels <= 0) return;
 	GodotVideoWithStateLock([&]() {
 		if (Map::Size() == 0 || _game_mode == GameMode::Menu) return;
-		for (const Town *t : Town::Iterate()) {
-			if (static_cast<int>(out.size()) >= max_labels) break;
-			if (!IsValidTile(t->xy)) continue;
-			Godot3DLabelData l;
-			l.kind = Godot3DLabelData::Kind::Town;
-			l.gx = static_cast<float>(TileX(t->xy)) + 0.5f;
-			l.gz = static_cast<float>(TileY(t->xy)) + 0.5f;
-			l.gy = static_cast<float>(TileHeight(t->xy)) * 0.5f + 2.0f;
-			l.colour_rgb = 0xFFFFFFu;
-			l.text = t->GetCachedName();
-			out.push_back(std::move(l));
+		bool show_towns = _display_opt.Test(DisplayOption::ShowTownNames);
+		bool show_stations = _display_opt.Test(DisplayOption::ShowStationNames) && !IsInvisibilitySet(TransparencyOption::Signs);
+		bool show_waypoints = _display_opt.Test(DisplayOption::ShowWaypointNames) && !IsInvisibilitySet(TransparencyOption::Signs);
+		bool show_signs = _display_opt.Test(DisplayOption::ShowSigns) && !IsInvisibilitySet(TransparencyOption::Signs);
+		bool show_competitors = _display_opt.Test(DisplayOption::ShowCompetitorSigns);
+
+		if (show_towns) {
+			for (const Town *t : Town::Iterate()) {
+				if (static_cast<int>(out.size()) >= max_labels) break;
+				if (!IsValidTile(t->xy)) continue;
+				Godot3DLabelData l;
+				l.kind = Godot3DLabelData::Kind::Town;
+				l.entity_id = static_cast<int32_t>(t->index.base());
+				l.gx = static_cast<float>(TileX(t->xy)) + 0.5f;
+				l.gz = static_cast<float>(TileY(t->xy)) + 0.5f;
+				l.gy = static_cast<float>(TileHeight(t->xy)) * 0.5f + 2.0f;
+				l.colour_rgb = 0xFFFFFFu;
+				l.text = t->GetCachedName();
+				out.push_back(std::move(l));
+			}
 		}
-		for (const Station *st : Station::Iterate()) {
-			if (static_cast<int>(out.size()) >= max_labels) break;
-			if (!IsValidTile(st->xy)) continue;
-			Godot3DLabelData l;
-			l.kind = Godot3DLabelData::Kind::Station;
-			l.gx = static_cast<float>(TileX(st->xy)) + 0.5f;
-			l.gz = static_cast<float>(TileY(st->xy)) + 0.5f;
-			l.gy = static_cast<float>(TileHeight(st->xy)) * 0.5f + 1.5f;
-			l.colour_rgb = GetOwnerColorRGB(st->owner);
-			l.text = st->GetCachedName();
-			out.push_back(std::move(l));
+		if (show_stations || show_waypoints) {
+			for (const BaseStation *st : BaseStation::Iterate()) {
+				if (static_cast<int>(out.size()) >= max_labels) break;
+				if (!IsValidTile(st->xy)) continue;
+				bool is_station = Station::IsExpected(st);
+				if (is_station ? !show_stations : !show_waypoints) continue;
+				if (!show_competitors && _local_company != st->owner && st->owner != OWNER_NONE) continue;
+				Godot3DLabelData l;
+				l.kind = Godot3DLabelData::Kind::Station;
+				l.entity_id = static_cast<int32_t>(st->index.base());
+				l.gx = static_cast<float>(TileX(st->xy)) + 0.5f;
+				l.gz = static_cast<float>(TileY(st->xy)) + 0.5f;
+				l.gy = static_cast<float>(TileHeight(st->xy)) * 0.5f + 1.5f;
+				l.colour_rgb = GetOwnerColorRGB(st->owner);
+				l.text = st->GetCachedName();
+				out.push_back(std::move(l));
+			}
 		}
-		for (const Sign *si : Sign::Iterate()) {
-			if (static_cast<int>(out.size()) >= max_labels) break;
-			Godot3DLabelData l;
-			l.kind = Godot3DLabelData::Kind::Sign;
-			l.gx = static_cast<float>(si->x) / static_cast<float>(TILE_SIZE);
-			l.gz = static_cast<float>(si->y) / static_cast<float>(TILE_SIZE);
-			l.gy = (static_cast<float>(si->z) / static_cast<float>(TILE_HEIGHT)) * 0.5f + 1.2f;
-			l.colour_rgb = GetOwnerColorRGB(si->owner);
-			l.text = si->name;
-			out.push_back(std::move(l));
+		if (show_signs) {
+			for (const Sign *si : Sign::Iterate()) {
+				if (static_cast<int>(out.size()) >= max_labels) break;
+				if (!show_competitors && _local_company != si->owner && si->owner != OWNER_DEITY) continue;
+				Godot3DLabelData l;
+				l.kind = Godot3DLabelData::Kind::Sign;
+				l.entity_id = static_cast<int32_t>(si->index.base());
+				l.gx = static_cast<float>(si->x) / static_cast<float>(TILE_SIZE);
+				l.gz = static_cast<float>(si->y) / static_cast<float>(TILE_SIZE);
+				l.gy = (static_cast<float>(si->z) / static_cast<float>(TILE_HEIGHT)) * 0.5f + 1.2f;
+				l.colour_rgb = GetOwnerColorRGB(si->owner);
+				l.text = si->name;
+				out.push_back(std::move(l));
+			}
 		}
 	});
 }
@@ -1908,6 +1931,41 @@ bool Godot3DGetPick(int32_t &tx, int32_t &ty, int32_t &world_x, int32_t &world_y
 	world_y = _pick_state.world_y;
 	vehicle_id = _pick_state.vehicle_id;
 	return true;
+}
+
+void Godot3DSetPickLabel(bool valid, Godot3DLabelData::Kind kind, int32_t entity_id)
+{
+	std::lock_guard<std::mutex> lock(_pick_state.mutex);
+	_pick_state.label_valid = valid;
+	_pick_state.label_kind = kind;
+	_pick_state.label_id = entity_id;
+}
+
+bool Godot3DGetPickLabel(Godot3DLabelData::Kind &kind, int32_t &entity_id)
+{
+	std::lock_guard<std::mutex> lock(_pick_state.mutex);
+	if (!_pick_state.label_valid || _pick_state.label_id < 0) return false;
+	kind = _pick_state.label_kind;
+	entity_id = _pick_state.label_id;
+	return true;
+}
+
+bool Godot3DIsTownViewOpen(int32_t town_id)
+{
+	bool open = false;
+	GodotVideoWithStateLock([&]() {
+		if (town_id >= 0) {
+			open = (FindWindowById(WindowClass::TownView, town_id) != nullptr);
+		} else {
+			for (const Window *w : Window::Iterate()) {
+				if (w->window_class == WindowClass::TownView) {
+					open = true;
+					break;
+				}
+			}
+		}
+	});
+	return open;
 }
 
 bool Godot3DIsPointOverUI(int screen_x, int screen_y)

@@ -1990,6 +1990,8 @@ void OpenTTDWorld3D::_bind_methods()
 	ClassDB::bind_method(D_METHOD("jump_to_tile", "tx", "ty"), &OpenTTDWorld3D::jump_to_tile);
 	ClassDB::bind_method(D_METHOD("get_camera_angles"), &OpenTTDWorld3D::get_camera_angles);
 	ClassDB::bind_method(D_METHOD("raycast_screen", "screen_pos"), &OpenTTDWorld3D::raycast_screen);
+	ClassDB::bind_method(D_METHOD("get_visible_labels"), &OpenTTDWorld3D::get_visible_labels);
+	ClassDB::bind_method(D_METHOD("is_town_view_open", "town_id"), &OpenTTDWorld3D::is_town_view_open, DEFVAL(-1));
 	ClassDB::bind_method(D_METHOD("get_stats"), &OpenTTDWorld3D::get_stats);
 	ClassDB::bind_method(D_METHOD("get_industries"), &OpenTTDWorld3D::get_industries);
 	ClassDB::bind_method(D_METHOD("get_transport_samples"), &OpenTTDWorld3D::get_transport_samples);
@@ -2345,7 +2347,7 @@ void OpenTTDWorld3D::sync_from_openttd(double delta)
 	this->label_refresh_accum += delta;
 	if (this->label_refresh_accum >= 0.25 || map_reset) {
 		this->label_refresh_accum = 0.0;
-		Godot3DCollectLabels(this->latest_labels, 64);
+		Godot3DCollectLabels(this->latest_labels, 512);
 	}
 	Godot3DCollectTextEffects(this->latest_text_effects, 64);
 	this->UpdateFloatingLabels();
@@ -3545,9 +3547,31 @@ void OpenTTDWorld3D::UpdateSelectionHighlight()
 	}
 }
 
+static const char *LabelKindToString(Godot3DLabelData::Kind kind)
+{
+	switch (kind) {
+		case Godot3DLabelData::Kind::Town: return "town";
+		case Godot3DLabelData::Kind::Station: return "station";
+		case Godot3DLabelData::Kind::Industry: return "industry";
+		case Godot3DLabelData::Kind::Sign: return "sign";
+	}
+	return "town";
+}
+
+static int LabelHitPriority(Godot3DLabelData::Kind kind)
+{
+	switch (kind) {
+		case Godot3DLabelData::Kind::Station: return 3;
+		case Godot3DLabelData::Kind::Town: return 2;
+		case Godot3DLabelData::Kind::Sign: return 1;
+		default: return 0;
+	}
+}
+
 void OpenTTDWorld3D::UpdateFloatingLabels()
 {
 	if (this->labels_layer == nullptr || this->camera == nullptr) return;
+	this->visible_label_hits.clear();
 
 	if (this->label_font.is_null()) {
 		this->label_font.instantiate();
@@ -3563,49 +3587,79 @@ void OpenTTDWorld3D::UpdateFloatingLabels()
 		this->label_font->set_antialiasing(TextServer::FONT_ANTIALIASING_LCD);
 	}
 
-	float vp_h = 800.0f;
+	Rect2 vp_rect(0.0f, 0.0f, 1280.0f, 800.0f);
 	if (Viewport *vp = this->get_viewport(); vp != nullptr) {
-		float h = vp->get_visible_rect().size.y;
-		if (h > 10.0f) vp_h = h;
+		Rect2 r = vp->get_visible_rect();
+		if (r.size.x > 10.0f && r.size.y > 10.0f) {
+			vp_rect = r;
+		}
 	}
+	float vp_h = vp_rect.size.y;
 	int label_px = std::clamp(static_cast<int>(std::round(13.0f * vp_h / 800.0f)), 13, 34);
 	int outline_px = std::clamp(static_cast<int>(std::round(3.0f * vp_h / 800.0f)), 3, 7);
 
-	size_t needed = this->latest_labels.size();
-	while (this->label_pool.size() < needed) {
-		Label *lbl = memnew(Label);
-		lbl->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
-		lbl->add_theme_font_override("font", this->label_font);
-		lbl->add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85f));
-		lbl->add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9f));
-		lbl->add_theme_constant_override("outline_size", outline_px);
-		lbl->add_theme_font_size_override("font_size", label_px);
-		this->labels_layer->add_child(lbl);
-		this->label_pool.push_back(lbl);
+	auto acquire_label = [&](size_t idx) -> Label * {
+		while (this->label_pool.size() <= idx) {
+			Label *lbl = memnew(Label);
+			lbl->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+			lbl->add_theme_font_override("font", this->label_font);
+			lbl->add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85f));
+			lbl->add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9f));
+			lbl->add_theme_constant_override("outline_size", outline_px);
+			lbl->add_theme_font_size_override("font_size", label_px);
+			this->labels_layer->add_child(lbl);
+			this->label_pool.push_back(lbl);
+		}
+		return this->label_pool[idx];
+	};
+
+	size_t pool_idx = 0;
+	if (this->cam_distance <= 85.0f) {
+		for (const Godot3DLabelData &ld : this->latest_labels) {
+			Vector3 wpos(ld.gx, ld.gy, ld.gz);
+			if (this->camera->is_position_behind(wpos)) continue;
+			float dist_sq = wpos.distance_squared_to(this->cam_target);
+			if (dist_sq > 3600.0f) continue;
+
+			Vector2 spos = this->camera->unproject_position(wpos);
+			Label *lbl = acquire_label(pool_idx);
+			lbl->add_theme_constant_override("outline_size", outline_px);
+			lbl->add_theme_font_size_override("font_size", label_px);
+			lbl->set_text(String::utf8(ld.text.c_str()));
+			Vector2 min_sz = lbl->get_minimum_size();
+			Vector2 pos = spos - Vector2(min_sz.x * 0.5f, min_sz.y * 0.5f);
+			Rect2 label_rect(pos, min_sz);
+			if (!vp_rect.intersects(label_rect.grow(12.0f))) {
+				continue;
+			}
+
+			Color c = (ld.kind == Godot3DLabelData::Kind::Town) ? Color(1.0f, 0.98f, 0.85f) : RgbToColor(ld.colour_rgb);
+			bool is_hovered = this->hovered_label_valid && ld.kind == this->hovered_label_kind && ld.entity_id == this->hovered_label_id;
+			if (is_hovered) {
+				c = (ld.kind == Godot3DLabelData::Kind::Town)
+					? Color(1.0f, 0.92f, 0.45f)
+					: c.lerp(Color(1.0f, 0.96f, 0.65f), 0.55f);
+			}
+			lbl->add_theme_color_override("font_color", c);
+			lbl->set_position(pos);
+			lbl->set_size(min_sz);
+			lbl->set_visible(true);
+			pool_idx++;
+
+			if (ld.entity_id >= 0) {
+				VisibleLabelHit hit;
+				hit.rect = label_rect.grow_individual(6.0f, 4.0f, 6.0f, 4.0f);
+				hit.kind = ld.kind;
+				hit.entity_id = ld.entity_id;
+				hit.cam_dist_sq = dist_sq;
+				hit.text = ld.text;
+				this->visible_label_hits.push_back(std::move(hit));
+			}
+		}
 	}
 
-	for (size_t i = 0; i < this->label_pool.size(); i++) {
-		Label *lbl = this->label_pool[i];
-		if (i >= needed || this->cam_distance > 85.0f) {
-			lbl->set_visible(false);
-			continue;
-		}
-		lbl->add_theme_constant_override("outline_size", outline_px);
-		lbl->add_theme_font_size_override("font_size", label_px);
-		const Godot3DLabelData &ld = this->latest_labels[i];
-		Vector3 wpos(ld.gx, ld.gy, ld.gz);
-		if (this->camera->is_position_behind(wpos) || wpos.distance_squared_to(this->cam_target) > 3600.0f) {
-			lbl->set_visible(false);
-			continue;
-		}
-		Vector2 spos = this->camera->unproject_position(wpos);
-		lbl->set_text(String::utf8(ld.text.c_str()));
-		Color c = RgbToColor(ld.colour_rgb);
-		if (ld.kind == Godot3DLabelData::Kind::Town) c = Color(1.0f, 0.98f, 0.85f);
-		lbl->add_theme_color_override("font_color", c);
-		Vector2 min_sz = lbl->get_minimum_size();
-		lbl->set_position(spos - Vector2(min_sz.x * 0.5f, min_sz.y * 0.5f));
-		lbl->set_visible(true);
+	for (size_t i = pool_idx; i < this->label_pool.size(); i++) {
+		this->label_pool[i]->set_visible(false);
 	}
 
 	if (this->text_effect_font.is_null()) {
@@ -3822,10 +3876,40 @@ Dictionary OpenTTDWorld3D::raycast_screen(const Vector2 &screen_pos)
 	res["world_x"] = -1;
 	res["world_y"] = -1;
 	res["vehicle_id"] = -1;
+	res["label_hit"] = false;
+	res["label_kind"] = String("");
+	res["label_id"] = -1;
 
 	if (this->camera == nullptr || !this->meta.has_valid_map) {
+		this->clear_label_hover();
 		Godot3DSetPick(false, -1, -1, -1, -1, -1);
 		return res;
+	}
+
+	bool hit_label = false;
+	Godot3DLabelData::Kind hit_kind = Godot3DLabelData::Kind::Town;
+	int32_t hit_id = -1;
+	int best_prio = -1;
+	float best_dist_sq = 1e30f;
+	for (const VisibleLabelHit &lh : this->visible_label_hits) {
+		if (!lh.rect.has_point(screen_pos)) continue;
+		int prio = LabelHitPriority(lh.kind);
+		if (!hit_label || prio > best_prio || (prio == best_prio && lh.cam_dist_sq < best_dist_sq)) {
+			hit_label = true;
+			hit_kind = lh.kind;
+			hit_id = lh.entity_id;
+			best_prio = prio;
+			best_dist_sq = lh.cam_dist_sq;
+		}
+	}
+	this->hovered_label_valid = hit_label;
+	this->hovered_label_kind = hit_kind;
+	this->hovered_label_id = hit_id;
+	Godot3DSetPickLabel(hit_label, hit_kind, hit_id);
+	if (hit_label) {
+		res["label_hit"] = true;
+		res["label_kind"] = String::utf8(LabelKindToString(hit_kind));
+		res["label_id"] = static_cast<int64_t>(hit_id);
 	}
 
 	Vector3 origin = this->camera->project_ray_origin(screen_pos);
@@ -4180,4 +4264,34 @@ Dictionary OpenTTDWorld3D::get_tile_info(int tx, int ty) const
 	d["corner_e"] = static_cast<int64_t>(td.corner_e);
 	d["corner_s"] = static_cast<int64_t>(td.corner_s);
 	return d;
+}
+
+void OpenTTDWorld3D::clear_label_hover()
+{
+	this->hovered_label_valid = false;
+	this->hovered_label_kind = Godot3DLabelData::Kind::Town;
+	this->hovered_label_id = -1;
+	Godot3DSetPickLabel(false, Godot3DLabelData::Kind::Town, -1);
+}
+
+Array OpenTTDWorld3D::get_visible_labels() const
+{
+	Array arr;
+	for (const VisibleLabelHit &lh : this->visible_label_hits) {
+		Dictionary d;
+		d["kind"] = String::utf8(LabelKindToString(lh.kind));
+		d["id"] = static_cast<int64_t>(lh.entity_id);
+		d["text"] = String::utf8(lh.text.c_str());
+		d["rect"] = lh.rect;
+		Vector2 c = lh.rect.get_center();
+		d["cx"] = c.x;
+		d["cy"] = c.y;
+		arr.push_back(d);
+	}
+	return arr;
+}
+
+bool OpenTTDWorld3D::is_town_view_open(int town_id) const
+{
+	return Godot3DIsTownViewOpen(static_cast<int32_t>(town_id));
 }

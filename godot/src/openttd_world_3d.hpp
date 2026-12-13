@@ -22,11 +22,13 @@
 #include <godot_cpp/classes/viewport_texture.hpp>
 #include <godot_cpp/classes/world_environment.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/rect2.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
 #include <array>
 #include <cstdint>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -55,6 +57,9 @@ public:
 
 	godot::Dictionary get_camera_angles() const;
 	godot::Dictionary raycast_screen(const godot::Vector2 &screen_pos);
+	void clear_label_hover();
+	godot::Array get_visible_labels() const;
+	bool is_town_view_open(int town_id = -1) const;
 	godot::Dictionary get_stats() const;
 	godot::Array get_industries() const;
 	godot::Array get_transport_samples() const;
@@ -96,6 +101,14 @@ private:
 		godot::Camera3D *cam = nullptr;
 		godot::Vector3 smooth_target;
 		bool has_smooth = false;
+	};
+
+	struct VisibleLabelHit {
+		godot::Rect2 rect;
+		Godot3DLabelData::Kind kind = Godot3DLabelData::Kind::Town;
+		int32_t entity_id = -1;
+		float cam_dist_sq = 0.0f;
+		std::string text;
 	};
 
 	static uint64_t MakeChunkKey(int cx, int cy);
@@ -166,7 +179,11 @@ private:
 	std::unordered_map<int32_t, VehicleSmoothed> vehicle_smooth;
 	std::vector<Godot3DVehicleData> latest_vehicles;
 	std::vector<Godot3DLabelData> latest_labels;
+	std::vector<VisibleLabelHit> visible_label_hits;
 	std::vector<Godot3DTextEffectData> latest_text_effects;
+	bool hovered_label_valid = false;
+	Godot3DLabelData::Kind hovered_label_kind = Godot3DLabelData::Kind::Town;
+	int32_t hovered_label_id = -1;
 	Godot3DSelectionData last_selection{};
 	bool selection_dirty = true;
 	bool was_in_title_menu = false;

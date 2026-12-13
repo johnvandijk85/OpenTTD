@@ -756,6 +756,7 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 			}
 
 			if (over_ui_ctrl || this->modern_menu_active) {
+				this->world_3d->clear_label_hover();
 				this->update_mouse_mode(true);
 				return;
 			}
@@ -763,6 +764,8 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 
 			if (!Godot3DIsPointOverUI(fb_pos.x, fb_pos.y)) {
 				this->world_3d->raycast_screen(to_subvp_pos(mpos));
+			} else {
+				this->world_3d->clear_label_hover();
 			}
 		} else if (over_ui_ctrl || this->modern_menu_active) {
 			this->update_mouse_mode(true);

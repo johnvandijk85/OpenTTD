@@ -2547,6 +2547,9 @@ bool HandleViewportClicked(const Viewport &vp, int x, int y)
 	bool skip_2d_sign_check = false;
 #ifdef WITH_GODOT
 	bool use_3d_pick = false;
+	bool has_3d_label = false;
+	Godot3DLabelData::Kind pick_label_kind = Godot3DLabelData::Kind::Town;
+	int32_t pick_label_id = -1;
 	if (Godot3DIsEnabled()) {
 		const Window *mw = GetMainWindow();
 		if (mw != nullptr && mw->viewport.get() == &vp) {
@@ -2560,6 +2563,7 @@ bool HandleViewportClicked(const Viewport &vp, int x, int y)
 			if (Godot3DGetPick(tx, ty, wx, wy, vid) && vid >= 0) {
 				v = Vehicle::GetIfValid(static_cast<VehicleID>(vid));
 			}
+			has_3d_label = Godot3DGetPickLabel(pick_label_kind, pick_label_id) && pick_label_id >= 0;
 		}
 	}
 	if (!use_3d_pick) {
@@ -2578,6 +2582,43 @@ bool HandleViewportClicked(const Viewport &vp, int x, int y)
 		PlaceObject();
 		return true;
 	}
+
+#ifdef WITH_GODOT
+	if (has_3d_label) {
+		switch (pick_label_kind) {
+			case Godot3DLabelData::Kind::Town: {
+				Town *t = Town::GetIfValid(static_cast<TownID>(pick_label_id));
+				if (t != nullptr) {
+					ShowTownViewWindow(t->index);
+					return true;
+				}
+				break;
+			}
+			case Godot3DLabelData::Kind::Station: {
+				BaseStation *st = BaseStation::GetIfValid(static_cast<StationID>(pick_label_id));
+				if (st != nullptr) {
+					if (Station::IsExpected(st)) {
+						ShowStationViewWindow(st->index);
+					} else {
+						ShowWaypointWindow(Waypoint::From(st));
+					}
+					return true;
+				}
+				break;
+			}
+			case Godot3DLabelData::Kind::Sign: {
+				Sign *si = Sign::GetIfValid(static_cast<SignID>(pick_label_id));
+				if (si != nullptr) {
+					HandleClickOnSign(si);
+					return true;
+				}
+				break;
+			}
+			default:
+				break;
+		}
+	}
+#endif
 
 	if (!skip_2d_sign_check && CheckClickOnViewportSign(vp, x, y)) return true;
 	bool result = CheckClickOnLandscape(vp, x, y);

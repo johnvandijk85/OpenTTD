@@ -307,6 +307,7 @@ struct Godot3DLabelData {
 	};
 
 	Kind kind = Kind::Town;
+	int32_t entity_id = -1;
 	float gx = 0.0f;
 	float gy = 0.0f;
 	float gz = 0.0f;
@@ -553,6 +554,9 @@ bool Godot3DStartNewGame(int climate, uint32_t seed);
 
 void Godot3DSetPick(bool valid, int32_t tx, int32_t ty, int32_t world_x, int32_t world_y, int32_t vehicle_id);
 bool Godot3DGetPick(int32_t &tx, int32_t &ty, int32_t &world_x, int32_t &world_y, int32_t &vehicle_id);
+void Godot3DSetPickLabel(bool valid, Godot3DLabelData::Kind kind, int32_t entity_id);
+bool Godot3DGetPickLabel(Godot3DLabelData::Kind &kind, int32_t &entity_id);
+bool Godot3DIsTownViewOpen(int32_t town_id = -1);
 bool Godot3DIsPointOverUI(int screen_x, int screen_y);
 void Godot3DSyncViewportFocus(float gx, float gz, float distance = 32.0f);
 
