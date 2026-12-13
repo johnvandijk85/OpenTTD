@@ -306,10 +306,23 @@ void PopulateTileData(uint32_t tx, uint32_t ty, Godot3DTileData &out)
 
 	auto [f_slope, f_base_z] = GetFoundationSlope(tile);
 	if (!IsTileType(tile, TileType::Clear) && !IsTileType(tile, TileType::Trees) && !IsTileType(tile, TileType::Water)) {
-		uint8_t fn = static_cast<uint8_t>(std::clamp(f_base_z + GetSlopeZInCorner(f_slope, Corner::N), 0, 255));
-		uint8_t fw = static_cast<uint8_t>(std::clamp(f_base_z + GetSlopeZInCorner(f_slope, Corner::W), 0, 255));
-		uint8_t fe = static_cast<uint8_t>(std::clamp(f_base_z + GetSlopeZInCorner(f_slope, Corner::E), 0, 255));
-		uint8_t fs = static_cast<uint8_t>(std::clamp(f_base_z + GetSlopeZInCorner(f_slope, Corner::S), 0, 255));
+		Slope base_slope = RemoveHalftileSlope(f_slope);
+		int fn_z = f_base_z + GetSlopeZInCorner(base_slope, Corner::N);
+		int fw_z = f_base_z + GetSlopeZInCorner(base_slope, Corner::W);
+		int fe_z = f_base_z + GetSlopeZInCorner(base_slope, Corner::E);
+		int fs_z = f_base_z + GetSlopeZInCorner(base_slope, Corner::S);
+		if (IsHalftileSlope(f_slope)) {
+			Corner opp = OppositeCorner(GetHalftileSlopeCorner(f_slope));
+			int top_z = f_base_z + GetSlopeMaxZ(base_slope);
+			if (opp != Corner::N) fn_z = std::max(fn_z, top_z);
+			if (opp != Corner::W) fw_z = std::max(fw_z, top_z);
+			if (opp != Corner::E) fe_z = std::max(fe_z, top_z);
+			if (opp != Corner::S) fs_z = std::max(fs_z, top_z);
+		}
+		uint8_t fn = static_cast<uint8_t>(std::clamp(fn_z, 0, 255));
+		uint8_t fw = static_cast<uint8_t>(std::clamp(fw_z, 0, 255));
+		uint8_t fe = static_cast<uint8_t>(std::clamp(fe_z, 0, 255));
+		uint8_t fs = static_cast<uint8_t>(std::clamp(fs_z, 0, 255));
 		if (fn != out.corner_n || fw != out.corner_w || fe != out.corner_e || fs != out.corner_s) {
 			out.foundation_type = (f_slope == SLOPE_FLAT) ? 1 : 2;
 			out.f_n = fn;
