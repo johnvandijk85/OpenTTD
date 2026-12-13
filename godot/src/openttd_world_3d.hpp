@@ -58,6 +58,7 @@ public:
 	godot::Dictionary get_stats() const;
 	godot::Array get_industries() const;
 	godot::Array get_transport_samples() const;
+	godot::Array get_house_samples() const;
 	godot::Array get_water_samples() const;
 	godot::Array get_text_effects() const;
 	godot::Dictionary get_tile_info(int tx, int ty) const;

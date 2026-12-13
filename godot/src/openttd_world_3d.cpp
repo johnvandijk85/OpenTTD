@@ -1631,108 +1631,7 @@ void BuildVehicleMeshes(
 	}
 }
 
-void AddHouseArchitecture(MeshData &buildings, MeshData &terrain, const Godot3DTileData &td, Godot3DClimate climate,
-	const Vector3 &tile_center, int tx, int ty, float x0, float z0)
-{
-	uint32_t rnd = HashTileCoord(tx, ty);
-
-	// Construction stages: concrete pad + timber/steel scaffolding frame + tower crane
-	if (td.construction_stage < 3) {
-		float h = 0.24f + 0.18f * static_cast<float>(td.construction_stage);
-		buildings.add_box(tile_center + Vector3(0, 0.03f, 0), Vector3(0.68f, 0.06f, 0.68f), Color(0.55f, 0.55f, 0.54f), 5.0f, 0.1f);
-		if (td.construction_stage >= 1) {
-			Color core_col(0.66f, 0.58f, 0.46f);
-			buildings.add_box(tile_center + Vector3(0, h * 0.5f, 0), Vector3(0.46f, h, 0.46f), core_col, 0.0f, 0.4f);
-			Color scaf(0.76f, 0.62f, 0.28f);
-			for (int cx = -1; cx <= 1; cx += 2) {
-				for (int cz = -1; cz <= 1; cz += 2) {
-					buildings.add_box(tile_center + Vector3(cx * 0.28f, (h + 0.16f) * 0.5f, cz * 0.28f), Vector3(0.03f, h + 0.16f, 0.03f), scaf, 5.0f, 0.8f);
-				}
-			}
-			buildings.add_beam(tile_center + Vector3(-0.28f, h + 0.14f, -0.28f), tile_center + Vector3(0.28f, h + 0.14f, -0.28f), 0.025f, 0.025f, scaf, 5.0f, 0.8f);
-			buildings.add_beam(tile_center + Vector3(-0.28f, h + 0.14f,  0.28f), tile_center + Vector3(0.28f, h + 0.14f,  0.28f), 0.025f, 0.025f, scaf, 5.0f, 0.8f);
-		}
-		return;
-	}
-
-	uint32_t kind = (td.extra_id + (rnd & 0xFF)) % 6;
-	float bw = 0.56f + ((rnd >> 8) & 3) * 0.06f;
-	float bd = 0.56f + ((rnd >> 10) & 3) * 0.06f;
-	bool ridge_x = ((rnd & 1) != 0);
-
-	static const Color kWallPalettes[6] = {
-		Color(0.64f, 0.34f, 0.27f), // classic red-terracotta brick
-		Color(0.76f, 0.69f, 0.56f), // warm Bath limestone stucco
-		Color(0.62f, 0.48f, 0.36f), // warm weathered sandstone
-		Color(0.46f, 0.48f, 0.52f), // charcoal slate-stone commercial
-		Color(0.32f, 0.46f, 0.58f), // deep teal-cobalt tower glass
-		Color(0.74f, 0.62f, 0.42f), // ochre heritage stucco
-	};
-	Color wcol = kWallPalettes[td.extra_id % 6];
-	Color plinth_col(0.44f, 0.43f, 0.41f);
-	Color roof_terra(0.56f, 0.27f, 0.20f);
-	Color roof_slate(0.27f, 0.30f, 0.36f);
-	Color roof_copper(0.28f, 0.45f, 0.40f);
-	Color roof_brown(0.40f, 0.31f, 0.24f);
-	Color rcol = ((kind % 2) == 0) ? (((rnd >> 4) & 1) ? roof_terra : roof_brown) : roof_slate;
-	float roof_det = ((kind % 2) == 0) ? 0.15f : 0.52f;
-	float wall_det = ((td.extra_id % 6) == 0 || (td.extra_id % 6) == 2) ? 0.15f : 0.48f;
-
-	// Stone foundation plinth on every house
-	buildings.add_box(tile_center + Vector3(0, 0.04f, 0), Vector3(bw + 0.04f, 0.08f, bd + 0.04f), plinth_col, 7.0f, 0.0f);
-
-	if (kind <= 1) {
-		// Suburban Cottage / Townhouse: ground garden bush + masonry house + overhanging roof + brick chimney + front awning
-		float bh = 0.46f + (kind * 0.22f);
-		buildings.add_box(tile_center + Vector3(0, 0.08f + bh * 0.5f, 0), Vector3(bw, bh, bd), wcol, 0.0f, wall_det);
-		buildings.add_pitched_roof(tile_center + Vector3(0, 0.08f + bh, 0), bw + 0.07f, bd + 0.07f, 0.22f, ridge_x, rcol, 2.0f, roof_det, &wcol, 0.0f, wall_det);
-		// Brick chimney + terracotta pot
-		buildings.add_box(tile_center + Vector3(bw * 0.26f, 0.08f + bh + 0.14f, -bd * 0.20f), Vector3(0.09f, 0.24f, 0.09f), Color(0.62f, 0.32f, 0.24f), 0.0f, 0.15f);
-		buildings.add_prism_cone(tile_center + Vector3(bw * 0.26f, 0.08f + bh + 0.26f, -bd * 0.20f), 0.032f, 0.026f, 0.05f, 6, Color(0.74f, 0.38f, 0.24f), 2.0f, 0.15f);
-		// Front entrance canopy / awning
-		buildings.add_box(tile_center + Vector3(0, 0.24f, bd * 0.5f + 0.04f), Vector3(bw * 0.45f, 0.035f, 0.09f), rcol, 2.0f, roof_det);
-		// Small yard garden bush
-		Color bush = (climate == Godot3DClimate::Tropic) ? Color(0.18f, 0.52f, 0.18f) : Color(0.20f, 0.46f, 0.18f);
-		buildings.add_foliage_cluster(Vector3(x0 + 0.14f, BilinearHeight(td, 0.14f, 0.14f, true) + 0.08f, z0 + 0.14f), 0.11f, 0.09f, 0.11f, 6, bush, 3.0f);
-		buildings.add_foliage_cluster(Vector3(x0 + 0.86f, BilinearHeight(td, 0.86f, 0.86f, true) + 0.07f, z0 + 0.86f), 0.09f, 0.08f, 0.09f, 6, ShadeCol(bush, 0.92f), 3.0f);
-	} else if (kind <= 3) {
-		// European Apartment Block / Civic Midrise: shopfront podium + cornice + stepped upper block + dormers/rooftop units
-		float bh = 0.82f + ((kind - 2) * 0.28f);
-		// Ground floor darker stone shopfront
-		buildings.add_box(tile_center + Vector3(0, 0.08f + 0.12f, 0), Vector3(bw + 0.02f, 0.24f, bd + 0.02f), ShadeCol(plinth_col, 1.08f), 0.0f, 0.45f);
-		// Stone belt cornice
-		buildings.add_box(tile_center + Vector3(0, 0.32f, 0), Vector3(bw + 0.05f, 0.03f, bd + 0.05f), Color(0.84f, 0.82f, 0.78f), 7.0f, 0.0f);
-		// Main upper brick/limestone tower shaft
-		buildings.add_box(tile_center + Vector3(0, 0.335f + (bh - 0.24f) * 0.5f, 0), Vector3(bw, bh - 0.24f, bd), wcol, 0.0f, wall_det);
-		// Roof cornice + roof + skylight dormer
-		float top_y = 0.08f + bh;
-		buildings.add_box(tile_center + Vector3(0, top_y, 0), Vector3(bw + 0.05f, 0.04f, bd + 0.05f), Color(0.82f, 0.80f, 0.76f), 7.0f, 0.0f);
-		buildings.add_pitched_roof(tile_center + Vector3(0, top_y + 0.02f, 0), bw + 0.04f, bd + 0.04f, 0.20f, ridge_x, (kind == 3) ? roof_copper : roof_slate, 2.0f, 0.52f, &wcol, 0.0f, wall_det);
-		buildings.add_box(tile_center + Vector3(-bw * 0.18f, top_y + 0.10f, bd * 0.26f), Vector3(0.14f, 0.11f, 0.12f), wcol, 0.0f, wall_det);
-	} else {
-		// Modern Glass Skyscraper / Art-Deco Tower: stone podium + curtain-wall glass shaft + setback crown + rooftop HVAC
-		float bh = 1.25f + ((rnd >> 12) & 3) * 0.26f;
-		// Only ~40% of highrises are glass curtain-wall; rest are limestone / bronze / brick midrises for varied skylines
-		bool glass_tower = ((td.extra_id + (rnd >> 3)) % 5) < 2;
-		float t_mat = glass_tower ? 1.0f : 0.0f;
-		float t_det = glass_tower ? (0.15f + 0.25f * static_cast<float>(td.extra_id % 3)) : 0.48f;
-		// Stone lobby podium
-		buildings.add_box(tile_center + Vector3(0, 0.08f + 0.13f, 0), Vector3(bw + 0.03f, 0.26f, bd + 0.03f), Color(0.52f, 0.53f, 0.55f), 7.0f, 0.0f);
-		// Main shaft
-		float h1 = bh * 0.72f;
-		buildings.add_box(tile_center + Vector3(0, 0.34f + h1 * 0.5f, 0), Vector3(bw * 0.94f, h1, bd * 0.94f), wcol, t_mat, t_det);
-		// Upper setback tier
-		float h2 = bh * 0.28f;
-		float y2 = 0.34f + h1;
-		buildings.add_box(tile_center + Vector3(0, y2 + 0.015f, 0), Vector3(bw * 0.98f, 0.03f, bd * 0.98f), Color(0.72f, 0.74f, 0.78f), 5.0f, 0.8f);
-		buildings.add_box(tile_center + Vector3(0, y2 + 0.03f + h2 * 0.5f, 0), Vector3(bw * 0.76f, h2, bd * 0.76f), ShadeCol(wcol, 1.04f), t_mat, t_det);
-		// Rooftop mechanical penthouse + antenna spire
-		float y_roof = y2 + 0.03f + h2;
-		buildings.add_box(tile_center + Vector3(0, y_roof + 0.06f, 0), Vector3(bw * 0.42f, 0.12f, bd * 0.42f), Color(0.68f, 0.70f, 0.74f), 5.0f, 0.1f);
-		buildings.add_prism_cone(tile_center + Vector3(0, y_roof + 0.12f, 0), 0.018f, 0.004f, 0.26f, 6, Color(0.84f, 0.86f, 0.90f), 5.0f, 0.8f);
-	}
-	(void)terrain;
-}
+#include "openttd_houses_3d.inl"
 
 void AddDetailedTrees(MeshData &buildings, const Godot3DTileData &td, Godot3DClimate climate, int tx, int ty, float x0, float z0)
 {
@@ -2094,6 +1993,7 @@ void OpenTTDWorld3D::_bind_methods()
 	ClassDB::bind_method(D_METHOD("get_stats"), &OpenTTDWorld3D::get_stats);
 	ClassDB::bind_method(D_METHOD("get_industries"), &OpenTTDWorld3D::get_industries);
 	ClassDB::bind_method(D_METHOD("get_transport_samples"), &OpenTTDWorld3D::get_transport_samples);
+	ClassDB::bind_method(D_METHOD("get_house_samples"), &OpenTTDWorld3D::get_house_samples);
 	ClassDB::bind_method(D_METHOD("get_water_samples"), &OpenTTDWorld3D::get_water_samples);
 	ClassDB::bind_method(D_METHOD("get_text_effects"), &OpenTTDWorld3D::get_text_effects);
 	ClassDB::bind_method(D_METHOD("get_tile_info", "tx", "ty"), &OpenTTDWorld3D::get_tile_info);
@@ -2900,13 +2800,17 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 						t_mat = 5.0f; t_det = 0.0f;
 					}
 				} else if (td.tile_class == Godot3DTileClass::House) {
-					uint32_t hk = (td.extra_id + (rnd & 0xFF)) % 6;
-					if (hk <= 1) {
-						// Residential suburban cottages sit on lush green lawns instead of bare gray concrete
+					Godot3DHouseKind hk = static_cast<Godot3DHouseKind>(td.variant);
+					if (hk == Godot3DHouseKind::Park || hk == Godot3DHouseKind::OldHouse ||
+					    hk == Godot3DHouseKind::SuburbanHouse || hk == Godot3DHouseKind::Church ||
+					    hk == Godot3DHouseKind::ToylandSpecial) {
+						// Residential yards, parks, cottages & churchyards sit on natural climate ground
 						surf_col = g_col;
-						t_mat = 0.0f; t_det = 0.0f;
+						if (td.ground_kind == 4) { t_mat = 3.0f; t_det = 0.0f; }
+						else if (td.ground_kind == 5) { t_mat = 4.0f; t_det = 0.0f; }
+						else { t_mat = 0.0f; t_det = 0.0f; }
 					} else {
-						surf_col = Color(0.46f, 0.46f, 0.44f);
+						surf_col = Color(0.47f, 0.47f, 0.45f);
 						t_mat = 5.0f; t_det = 0.5f;
 					}
 				} else if (td.tile_class == Godot3DTileClass::Industry) {
@@ -3250,7 +3154,10 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 
 			// Town Houses
 			if (td.tile_class == Godot3DTileClass::House) {
-				AddHouseArchitecture(buildings, terrain, td, this->meta.climate, tile_center, tx, ty, x0, z0);
+				auto h_nbr = [&](int dx, int dy) -> const Godot3DTileData & {
+					return get_padded(lx + dx, ly + dy);
+				};
+				AddHouseArchitecture(buildings, terrain, td, this->meta.climate, tile_center, tx, ty, x0, z0, h_nbr);
 			}
 
 			// Industries
@@ -4056,6 +3963,7 @@ Dictionary OpenTTDWorld3D::get_stats() const
 	d["map_size_x"] = static_cast<int64_t>(this->meta.size_x);
 	d["map_size_y"] = static_cast<int64_t>(this->meta.size_y);
 	d["climate"] = static_cast<int64_t>(this->meta.climate);
+	d["calendar_year"] = static_cast<int64_t>(this->meta.calendar_year);
 	d["world_ready"] = this->meta.has_valid_map;
 	d["yaw"] = this->cam_yaw_deg;
 	d["pitch"] = this->cam_pitch_deg;
@@ -4093,6 +4001,25 @@ Array OpenTTDWorld3D::get_transport_samples() const
 		d["kind"] = String::utf8(s.kind.c_str());
 		d["tx"] = static_cast<int64_t>(s.tx);
 		d["ty"] = static_cast<int64_t>(s.ty);
+		arr.push_back(d);
+	}
+	return arr;
+}
+
+Array OpenTTDWorld3D::get_house_samples() const
+{
+	Array arr;
+	std::vector<Godot3DHouseSample> list;
+	Godot3DCollectHouseSamples(list);
+	for (const Godot3DHouseSample &s : list) {
+		Dictionary d;
+		d["kind"] = String::utf8(s.kind.c_str());
+		d["tx"] = static_cast<int64_t>(s.tx);
+		d["ty"] = static_cast<int64_t>(s.ty);
+		d["era"] = static_cast<int64_t>(s.era);
+		d["style"] = static_cast<int64_t>(s.style);
+		d["house_id"] = static_cast<int64_t>(s.house_id);
+		d["design"] = static_cast<int64_t>(s.design);
 		arr.push_back(d);
 	}
 	return arr;
@@ -4227,10 +4154,22 @@ Dictionary OpenTTDWorld3D::get_tile_info(int tx, int ty) const
 		case Godot3DTileClass::Road: tc_str = "road"; break;
 		case Godot3DTileClass::Depot: tc_str = "depot"; break;
 		case Godot3DTileClass::Station: tc_str = "station"; break;
+		case Godot3DTileClass::House: tc_str = "house"; break;
 		case Godot3DTileClass::Water: tc_str = "water"; break;
 		default: break;
 	}
 	d["tile_class"] = tc_str;
+	if (td.tile_class == Godot3DTileClass::House) {
+		Godot3DHouseKind hk = static_cast<Godot3DHouseKind>(td.variant);
+		int sub_x = td.dir & 1;
+		int sub_y = (td.dir >> 1) & 1;
+		uint8_t design = Godot3DSelectHouseDesign(hk, td.extra_id, td.house_era, td.house_style, tx - sub_x, ty - sub_y);
+		d["house_kind"] = String::utf8(Godot3DHouseKindName(hk));
+		d["house_era"] = static_cast<int64_t>(td.house_era);
+		d["house_style"] = static_cast<int64_t>(td.house_style);
+		d["house_id"] = static_cast<int64_t>(td.extra_id);
+		d["house_design"] = static_cast<int64_t>(design);
+	}
 	d["dir"] = static_cast<int64_t>(td.dir);
 	d["variant"] = static_cast<int64_t>(td.variant);
 	d["rail_bits"] = static_cast<int64_t>(td.rail_bits);

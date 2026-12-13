@@ -51,6 +51,117 @@ enum class Godot3DStationKind : uint8_t {
 	RoadWaypoint,
 };
 
+enum class Godot3DHouseKind : uint8_t {
+	SuburbanHouse = 0,
+	OldHouse,
+	TownHouse,
+	Flats,
+	ShopsAndOffices,
+	OfficeMedium,
+	OfficeTall,
+	OfficeWide,
+	Hotel,
+	Cinema,
+	Theatre,
+	Church,
+	Stadium,
+	ShoppingMall,
+	Warehouse,
+	Park,
+	Fountain,
+	Statue,
+	ToylandSpecial,
+};
+
+inline uint8_t Godot3DHouseVariantCount(Godot3DHouseKind kind)
+{
+	switch (kind) {
+		case Godot3DHouseKind::SuburbanHouse:   return 12;
+		case Godot3DHouseKind::OldHouse:        return 10;
+		case Godot3DHouseKind::TownHouse:       return 10;
+		case Godot3DHouseKind::ShopsAndOffices: return 8;
+		case Godot3DHouseKind::Flats:           return 8;
+		case Godot3DHouseKind::OfficeTall:      return 8;
+		case Godot3DHouseKind::OfficeMedium:    return 6;
+		case Godot3DHouseKind::OfficeWide:
+		case Godot3DHouseKind::Hotel:
+		case Godot3DHouseKind::Cinema:
+		case Godot3DHouseKind::Theatre:
+		case Godot3DHouseKind::Church:
+		case Godot3DHouseKind::Warehouse:
+		case Godot3DHouseKind::Park:
+		case Godot3DHouseKind::ToylandSpecial:  return 4;
+		case Godot3DHouseKind::ShoppingMall:
+		case Godot3DHouseKind::Fountain:
+		case Godot3DHouseKind::Statue:          return 3;
+		case Godot3DHouseKind::Stadium:         return 2;
+		default:                                return 4;
+	}
+}
+
+inline uint8_t Godot3DSelectHouseDesign(Godot3DHouseKind kind, uint16_t north_hid, uint8_t era, uint8_t style, int north_tx, int north_ty)
+{
+	uint32_t h = (static_cast<uint32_t>(style) * 2654435761u) ^
+	             (static_cast<uint32_t>(north_tx) * 374761393u) ^
+	             (static_cast<uint32_t>(north_ty) * 668265263u) ^
+	             (static_cast<uint32_t>(north_hid) * 2246822519u);
+	h ^= (h >> 13);
+	h *= 1274126177u;
+	h ^= (h >> 16);
+
+	if (kind == Godot3DHouseKind::Stadium) {
+		uint32_t selector = static_cast<uint32_t>(style) ^ static_cast<uint32_t>(north_tx * 7 + north_ty * 13);
+		if (era == 0) return static_cast<uint8_t>(selector & 1U);
+		if (era == 1) {
+			if (north_hid == 0x20) return (selector & 1U) ? 2 : 1;
+			return static_cast<uint8_t>(selector & 1U);
+		}
+		if (era == 2) {
+			if (north_hid == 0x20) return (selector & 1U) ? 3 : 2;
+			return ((selector & 1U) == 0) ? 0 : 2;
+		}
+		if (north_hid == 0x20) return ((selector & 3U) == 0) ? 2 : 3;
+		return (selector & 1U) ? 3 : 2;
+	}
+	if (kind == Godot3DHouseKind::OfficeTall && (north_hid == 0x04 || north_hid == 0x05)) {
+		return 5;
+	}
+	if (kind == Godot3DHouseKind::ToylandSpecial) {
+		if (north_hid == 0x66) return 0;
+		if (north_hid == 0x67) return 1;
+		if (north_hid == 0x6C) return 2;
+		if (north_hid == 0x6D) return 3;
+	}
+	uint8_t count = Godot3DHouseVariantCount(kind);
+	return static_cast<uint8_t>(h % count);
+}
+
+inline const char *Godot3DHouseKindName(Godot3DHouseKind kind)
+{
+	switch (kind) {
+		case Godot3DHouseKind::SuburbanHouse:   return "suburban_house";
+		case Godot3DHouseKind::OldHouse:        return "old_house";
+		case Godot3DHouseKind::TownHouse:       return "town_house";
+		case Godot3DHouseKind::Flats:           return "flats";
+		case Godot3DHouseKind::ShopsAndOffices: return "shops_and_offices";
+		case Godot3DHouseKind::OfficeMedium:    return "office_medium";
+		case Godot3DHouseKind::OfficeTall:      return "office_tall";
+		case Godot3DHouseKind::OfficeWide:      return "office_wide";
+		case Godot3DHouseKind::Hotel:           return "hotel";
+		case Godot3DHouseKind::Cinema:          return "cinema";
+		case Godot3DHouseKind::Theatre:         return "theatre";
+		case Godot3DHouseKind::Church:          return "church";
+		case Godot3DHouseKind::Stadium:         return "stadium";
+		case Godot3DHouseKind::ShoppingMall:    return "shopping_mall";
+		case Godot3DHouseKind::Warehouse:       return "warehouse";
+		case Godot3DHouseKind::Park:            return "park";
+		case Godot3DHouseKind::Fountain:        return "fountain";
+		case Godot3DHouseKind::Statue:          return "statue";
+		case Godot3DHouseKind::ToylandSpecial:  return "toyland_special";
+		default:                                return "suburban_house";
+	}
+}
+
 struct Godot3DWorldMeta {
 	uint32_t size_x = 0;
 	uint32_t size_y = 0;
@@ -58,6 +169,7 @@ struct Godot3DWorldMeta {
 	Godot3DClimate climate = Godot3DClimate::Temperate;
 	uint8_t snow_line_height = 255;
 	uint32_t tick_counter = 0;
+	int32_t calendar_year = 1950;
 	bool has_valid_map = false;
 	bool camera_jump_pending = false;
 	float jump_target_gx = 0.0f;
@@ -113,6 +225,8 @@ struct Godot3DTileData {
 	uint8_t tree_type = 0;
 	uint8_t construction_stage = 3;
 	uint8_t lock_part = 0;
+	uint8_t house_era = 0;   ///< 0=pre-1955, 1=1955-1974, 2=1975-1999, 3=2000+
+	uint8_t house_style = 0; ///< Synchronized random bits across multi-tile buildings
 	uint16_t extra_id = 0;
 	uint32_t owner_rgb = 0x909090u;
 };
@@ -228,6 +342,16 @@ struct Godot3DTransportSample {
 	std::string kind;
 	int32_t tx = 0;
 	int32_t ty = 0;
+};
+
+struct Godot3DHouseSample {
+	std::string kind;
+	int32_t tx = 0;
+	int32_t ty = 0;
+	uint8_t era = 0;
+	uint8_t style = 0;
+	uint16_t house_id = 0;
+	uint8_t design = 0;
 };
 
 enum class Godot3DMenuAction : uint8_t {
@@ -424,6 +548,7 @@ void Godot3DCollectLabels(std::vector<Godot3DLabelData> &out, int max_labels = 1
 void Godot3DCollectTextEffects(std::vector<Godot3DTextEffectData> &out, int max_effects = 64);
 void Godot3DCollectIndustries(std::vector<Godot3DIndustryInfo> &out);
 void Godot3DCollectTransportSamples(std::vector<Godot3DTransportSample> &out);
+void Godot3DCollectHouseSamples(std::vector<Godot3DHouseSample> &out);
 bool Godot3DStartNewGame(int climate, uint32_t seed);
 
 void Godot3DSetPick(bool valid, int32_t tx, int32_t ty, int32_t world_x, int32_t world_y, int32_t vehicle_id);

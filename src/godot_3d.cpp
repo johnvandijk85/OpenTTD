@@ -186,6 +186,92 @@ uint8_t CanonicalizeIndustryGfx(IndustryGfx gfx)
 	}
 }
 
+Godot3DHouseKind ClassifyHouseKind(HouseID north_hid)
+{
+	const HouseSpec *hs = HouseSpec::Get(north_hid);
+	if (hs->building_flags.Test(BuildingFlag::IsStadium)) return Godot3DHouseKind::Stadium;
+	if (hs->building_flags.Test(BuildingFlag::IsChurch)) return Godot3DHouseKind::Church;
+
+	HouseID hid = north_hid;
+	if (hid >= NEW_HOUSE_OFFSET && hs->grf_prop.subst_id != INVALID_HOUSE_ID) {
+		hid = hs->grf_prop.subst_id;
+	}
+
+	switch (hid) {
+		case 0x14: case 0x20: return Godot3DHouseKind::Stadium;
+		case 0x03: case 0x3C: case 0x3D: case 0x53: case 0x5B: return Godot3DHouseKind::Church;
+		case 0x28: return Godot3DHouseKind::ShoppingMall;
+		case 0x07: case 0x42: case 0x44: return Godot3DHouseKind::Hotel;
+		case 0x27: return Godot3DHouseKind::Cinema;
+		case 0x1F: return Godot3DHouseKind::Theatre;
+		case 0x12: return Godot3DHouseKind::Warehouse;
+		case 0x09: case 0x6B: return Godot3DHouseKind::Statue;
+		case 0x0A: return Godot3DHouseKind::Fountain;
+		case 0x0B: case 0x0C: return Godot3DHouseKind::Park;
+		case 0x00: case 0x04: case 0x05: case 0x1C:
+		case 0x32: case 0x33: case 0x34: case 0x35: case 0x36: case 0x37:
+		case 0x48: case 0x49: case 0x5A: case 0x62: case 0x65: case 0x6A:
+			return Godot3DHouseKind::OfficeTall;
+		case 0x4A: case 0x4C: case 0x57:
+			return Godot3DHouseKind::OfficeWide;
+		case 0x01: case 0x0D: case 0x11: case 0x13: case 0x24:
+			return Godot3DHouseKind::OfficeMedium;
+		case 0x0E: case 0x0F: case 0x10: case 0x1D: case 0x1E:
+		case 0x3A: case 0x3B: case 0x40: case 0x41: case 0x46: case 0x47:
+		case 0x68: case 0x69:
+			return Godot3DHouseKind::ShopsAndOffices;
+		case 0x02: case 0x1B: case 0x2C: case 0x2D: case 0x52: case 0x55: case 0x56: case 0x59:
+			return Godot3DHouseKind::Flats;
+		case 0x06: return Godot3DHouseKind::TownHouse;
+		case 0x18: case 0x19: return Godot3DHouseKind::OldHouse;
+		case 0x66: case 0x67: case 0x6C: case 0x6D: return Godot3DHouseKind::ToylandSpecial;
+		case 0x1A: case 0x25: case 0x26: case 0x2E: case 0x2F: case 0x30: case 0x31:
+		case 0x38: case 0x39: case 0x3E: case 0x3F: case 0x4E: case 0x4F: case 0x50:
+		case 0x51: case 0x54: case 0x5C: case 0x5D: case 0x5E: case 0x5F: case 0x60:
+		case 0x61: case 0x63:
+			return Godot3DHouseKind::SuburbanHouse;
+		default:
+			break;
+	}
+
+	if (hs->building_flags.Test(BuildingFlag::Size2x2)) return Godot3DHouseKind::ShoppingMall;
+	if (hs->building_flags.Test(BuildingFlag::Size1x2)) return Godot3DHouseKind::Hotel;
+	if (hs->building_flags.Test(BuildingFlag::Size2x1)) return Godot3DHouseKind::OfficeWide;
+	if (hs->population >= 150) return Godot3DHouseKind::OfficeTall;
+	if (hs->population >= 80) return Godot3DHouseKind::OfficeMedium;
+	if (hs->population >= 35) return Godot3DHouseKind::Flats;
+	return Godot3DHouseKind::SuburbanHouse;
+}
+
+uint8_t ComputeHouseEra(Tile north_tile, const HouseSpec *hs)
+{
+	int age = GetHouseAge(north_tile).base();
+	int built_year = (age >= 255) ? 1950 : (TimerGameCalendar::year.base() - age);
+	if (hs != nullptr) {
+		int min_y = hs->min_year.base();
+		int max_y = hs->max_year.base();
+		if (min_y > 0 && built_year < min_y) built_year = min_y;
+		if (max_y < 5000 && built_year > max_y) built_year = max_y;
+	}
+	if (built_year < 1955) return 0;
+	if (built_year < 1975) return 1;
+	if (built_year < 2000) return 2;
+	return 3;
+}
+
+Tile ResolveHouseNorthTile(Tile tile, HouseID &north_hid)
+{
+	north_hid = GetHouseType(tile);
+	TileIndexDiff off = GetHouseNorthPart(north_hid);
+	if (off == 0) return tile;
+	TileIndex nt = static_cast<TileIndex>(tile) + off;
+	if (!IsValidTile(nt) || !IsTileType(nt, TileType::House)) {
+		north_hid = GetHouseType(tile);
+		return tile;
+	}
+	return Tile(nt);
+}
+
 void PopulateTileData(uint32_t tx, uint32_t ty, Godot3DTileData &out)
 {
 	out = Godot3DTileData{};
@@ -431,12 +517,25 @@ void PopulateTileData(uint32_t tx, uint32_t ty, Godot3DTileData &out)
 			break;
 		}
 
-		case TileType::House:
+		case TileType::House: {
 			out.tile_class = Godot3DTileClass::House;
-			out.extra_id = static_cast<uint16_t>(GetHouseType(tile));
+			HouseID north_hid = 0;
+			Tile north_tile = ResolveHouseNorthTile(tile, north_hid);
+			int dx = static_cast<int>(TileX(tile)) - static_cast<int>(TileX(north_tile));
+			int dy = static_cast<int>(TileY(tile)) - static_cast<int>(TileY(north_tile));
+			out.dir = static_cast<uint8_t>((dx & 1) | ((dy & 1) << 1));
+			out.extra_id = static_cast<uint16_t>(north_hid);
+			out.variant = static_cast<uint8_t>(ClassifyHouseKind(north_hid));
+			out.house_era = ComputeHouseEra(north_tile, HouseSpec::Get(north_hid));
+			out.house_style = GetHouseRandomBits(north_tile);
 			out.construction_stage = static_cast<uint8_t>(GetHouseBuildingStage(tile));
-			out.variant = 0;
+			if (_settings_game.game_creation.landscape == LandscapeType::Arctic && GetTileZ(tile) >= GetSnowLine()) {
+				out.ground_kind = 4;
+			} else if (_settings_game.game_creation.landscape == LandscapeType::Tropic && GetTropicZone(tile) == TropicZone::Desert) {
+				out.ground_kind = 5;
+			}
 			break;
+		}
 
 		case TileType::Industry:
 			out.tile_class = Godot3DTileClass::Industry;
@@ -585,10 +684,15 @@ uint64_t HashTile(uint32_t tx, uint32_t ty)
 			}
 			break;
 		}
-		case TileType::House:
+		case TileType::House: {
+			HouseID north_hid = 0;
+			Tile north_tile = ResolveHouseNorthTile(tile, north_hid);
 			h = Fnv1aMix(h, GetHouseType(tile));
 			h = Fnv1aMix(h, GetHouseBuildingStage(tile));
+			h = Fnv1aMix(h, GetHouseRandomBits(north_tile));
+			h = Fnv1aMix(h, ComputeHouseEra(north_tile, HouseSpec::Get(north_hid)));
 			break;
+		}
 		case TileType::Industry:
 			h = Fnv1aMix(h, GetIndustryType(tile));
 			h = Fnv1aMix(h, GetIndustryIndex(tile).base());
@@ -1228,6 +1332,7 @@ bool Godot3DGetWorldMeta(Godot3DWorldMeta &out, bool consume_jump)
 		out.climate = static_cast<Godot3DClimate>(std::clamp<int>(static_cast<int>(_settings_game.game_creation.landscape), 0, 3));
 		out.snow_line_height = (out.climate == Godot3DClimate::Arctic) ? GetSnowLine() : 255;
 		out.tick_counter = static_cast<uint32_t>(TimerGameTick::counter);
+		out.calendar_year = TimerGameCalendar::year.base();
 
 		const Window *mw = GetMainWindow();
 		if (mw != nullptr && mw->viewport != nullptr) {
@@ -2135,6 +2240,57 @@ void Godot3DCollectTransportSamples(std::vector<Godot3DTransportSample> &out)
 						else if (btt == TransportType::Road) add_sample("road_tunnel", static_cast<int32_t>(tx), static_cast<int32_t>(ty), 2);
 					}
 				}
+			}
+		}
+	});
+}
+
+void Godot3DCollectHouseSamples(std::vector<Godot3DHouseSample> &out)
+{
+	out.clear();
+	GodotVideoWithStateLock([&]() {
+		if (Map::Size() == 0) return;
+		uint32_t sx = Map::SizeX();
+		uint32_t sy = Map::SizeY();
+
+		std::array<int, 24> kind_counts{};
+		std::array<uint32_t, 24> seen_masks{};
+
+		for (uint32_t ty = 1; ty + 1 < sy; ty++) {
+			for (uint32_t tx = 1; tx + 1 < sx; tx++) {
+				Tile tile = TileXY(tx, ty);
+				if (!IsTileType(tile, TileType::House)) continue;
+
+				HouseID north_hid = 0;
+				Tile north_tile = ResolveHouseNorthTile(tile, north_hid);
+				if (static_cast<TileIndex>(north_tile) != static_cast<TileIndex>(tile)) continue;
+
+				Godot3DHouseKind hk = ClassifyHouseKind(north_hid);
+				uint8_t era = ComputeHouseEra(tile, HouseSpec::Get(north_hid));
+				uint8_t style = GetHouseRandomBits(tile);
+				uint8_t design = Godot3DSelectHouseDesign(hk, static_cast<uint16_t>(north_hid), era, style, static_cast<int>(tx), static_cast<int>(ty));
+
+				size_t kidx = static_cast<size_t>(hk);
+				int cap = (hk == Godot3DHouseKind::SuburbanHouse || hk == Godot3DHouseKind::OldHouse ||
+				           hk == Godot3DHouseKind::TownHouse || hk == Godot3DHouseKind::ShopsAndOffices ||
+				           hk == Godot3DHouseKind::Flats || hk == Godot3DHouseKind::OfficeTall ||
+				           hk == Godot3DHouseKind::OfficeMedium) ? 14 : 6;
+				uint32_t bit = 1u << (design & 31U);
+				bool is_new_design = (seen_masks[kidx] & bit) == 0;
+				if (!is_new_design && kind_counts[kidx] >= cap) continue;
+				if (kind_counts[kidx] >= 24) continue;
+				seen_masks[kidx] |= bit;
+				kind_counts[kidx]++;
+
+				Godot3DHouseSample hs;
+				hs.kind = Godot3DHouseKindName(hk);
+				hs.tx = static_cast<int32_t>(tx);
+				hs.ty = static_cast<int32_t>(ty);
+				hs.era = era;
+				hs.style = style;
+				hs.house_id = static_cast<uint16_t>(north_hid);
+				hs.design = design;
+				out.push_back(std::move(hs));
 			}
 		}
 	});
