@@ -399,6 +399,23 @@ inline uint16_t TownTicksToGameTicks(uint16_t ticks)
 	return (std::min(ticks, MAX_TOWN_GROWTH_TICKS) + 1) * Ticks::TOWN_GROWTH_TICKS - 1;
 }
 
+/** Summary of transport and economic activity driving town growth. */
+struct TownGrowthActivity {
+	uint32_t passenger_volume = 0;      ///< Monthly passenger & mail cargo transported/accepted by the town.
+	uint32_t industrial_volume = 0;     ///< Monthly freight shipped/accepted by town industries & goods delivered to town.
+	uint8_t active_town_stations = 0;   ///< Active stations serving the town itself.
+	uint8_t active_industry_links = 0;  ///< Industries belonging to this town with active transport links or trade.
+	uint8_t active_transport_modes = 0; ///< Distinct transport modes (rail, road, air, water) serving the town/industries.
+
+	bool HasActiveTransport() const
+	{
+		return this->passenger_volume > 0 || this->industrial_volume > 0 ||
+				this->active_town_stations > 0 || this->active_industry_links > 0;
+	}
+};
+
+uint16_t CalculateTownGrowthTicks(const TownGrowthActivity &activity, uint32_t num_houses, bool larger_town, bool funded, uint8_t growth_rate_setting);
+
 
 RoadType GetTownRoadType();
 bool CheckTownRoadTypes();

@@ -20,5 +20,6 @@ add_test_files(
     test_script_admin.cpp
     test_window_desc.cpp
     tilearea.cpp
+    town_growth.cpp
     utf8.cpp
 )

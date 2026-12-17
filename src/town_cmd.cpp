@@ -3867,48 +3867,215 @@ static void UpdateTownGrowCounter(Town *t, uint16_t prev_growth_rate)
 }
 
 /**
- * Calculates amount of active stations in the range of town (HZB_TOWN_EDGE).
- * @param t The town to calculate stations for
- * @returns Amount of active stations
+ * Checks whether a cargo type counts as passenger/mail traffic for town growth.
+ * @param cargo Cargo type to inspect.
+ * @returns true iff cargo is passenger-like or mail-like.
  */
-static int CountActiveStations(Town *t)
+static bool IsPassengerOrMailCargo(CargoType cargo)
 {
-	int n = 0;
-	ForAllStationsNearTown(t, [&](const Station * st) {
-		if (st->time_since_load <= 20 || st->time_since_unload <= 20) {
-			n++;
+	if (!IsValidCargoType(cargo)) return false;
+	const CargoSpec *cs = CargoSpec::Get(cargo);
+	if (!cs->IsValid()) return false;
+	return cs->classes.Any({CargoClass::Passengers, CargoClass::Mail}) ||
+			cs->town_production_effect == TownProductionEffect::Passengers ||
+			cs->town_production_effect == TownProductionEffect::Mail;
+}
+
+/**
+ * Returns a bitmask of distinct transport modes (rail, road, air, water) present at a station.
+ * @param facilities Station facilities bitset.
+ * @returns 4-bit transport mode mask.
+ */
+static uint8_t GetTransportModeMask(StationFacilities facilities)
+{
+	uint8_t mask = 0;
+	if (facilities.Test(StationFacility::Train)) mask |= 1 << 0;
+	if (facilities.Any({StationFacility::TruckStop, StationFacility::BusStop})) mask |= 1 << 1;
+	if (facilities.Test(StationFacility::Airport)) mask |= 1 << 2;
+	if (facilities.Test(StationFacility::Dock)) mask |= 1 << 3;
+	return mask;
+}
+
+/**
+ * Collects passenger/mail transport and industrial/economic trade activity driving a town's growth.
+ * @param t The town to inspect.
+ * @returns Summary of transport and economic activity.
+ */
+static TownGrowthActivity CollectTownGrowthActivity(Town *t)
+{
+	uint64_t pass_vol = 0;
+	uint64_t ind_vol = 0;
+	uint8_t mode_mask = 0;
+	uint8_t active_town_stations = 0;
+	uint8_t active_industry_links = 0;
+
+	/* Town supplied cargo (typically passengers and mail). */
+	for (const auto &s : t->supplied) {
+		uint32_t vol = std::max(s.history[LAST_MONTH].transported, s.history[THIS_MONTH].transported);
+		if (vol == 0) continue;
+		if (IsPassengerOrMailCargo(s.cargo)) {
+			pass_vol += vol;
+		} else {
+			ind_vol += vol;
 		}
-	});
-	return n;
+	}
+
+	/* Town accepted cargo (passengers, mail, goods, food, water, valuables, etc.). */
+	for (const auto &a : t->accepted) {
+		uint32_t vol = std::max(a.history[LAST_MONTH].accepted, a.history[THIS_MONTH].accepted);
+		if (vol == 0) continue;
+		if (IsPassengerOrMailCargo(a.cargo)) {
+			pass_vol += vol;
+		} else {
+			ind_vol += vol;
+		}
+	}
+
+	/* Active stations serving the town itself (inside town edge or with town houses in catchment). */
+	const uint32_t edge_radius_sq = t->cache.squared_town_zone_radius[to_underlying(HouseZone::TownEdge)];
+	auto check_town_station = [&](const Station *st) {
+		if (st->time_since_load <= 20 || st->time_since_unload <= 20) {
+			uint8_t st_modes = GetTransportModeMask(st->facilities);
+			if (st_modes != 0) {
+				mode_mask |= st_modes;
+				if (active_town_stations < UINT8_MAX) active_town_stations++;
+			}
+		}
+	};
+
+	ForAllStationsNearTown(t, check_town_station);
+	for (const Station *st : t->stations_near) {
+		if (DistanceSquare(st->xy, t->xy) > edge_radius_sq) {
+			check_town_station(st);
+		}
+	}
+
+	/* Industries belonging to this town trading cargo via rail, road, air, or water connections. */
+	for (const Industry *ind : Industry::Iterate()) {
+		if (ind->town != t) continue;
+
+		uint64_t this_ind_vol = 0;
+		bool has_active_station = false;
+
+		for (const auto &p : ind->produced) {
+			if (!IsValidCargoType(p.cargo)) continue;
+			uint32_t shipped = std::max<uint32_t>(p.history[LAST_MONTH].transported, p.history[THIS_MONTH].transported);
+			if (shipped == 0) continue;
+			if (IsPassengerOrMailCargo(p.cargo)) {
+				pass_vol += shipped;
+			} else {
+				this_ind_vol += shipped;
+			}
+		}
+
+		for (const auto &a : ind->accepted) {
+			if (!IsValidCargoType(a.cargo) || a.history == nullptr) continue;
+			uint32_t delivered = std::max<uint32_t>((*a.history)[LAST_MONTH].accepted, (*a.history)[THIS_MONTH].accepted);
+			if (delivered == 0) continue;
+			if (IsPassengerOrMailCargo(a.cargo)) {
+				pass_vol += delivered;
+			} else {
+				this_ind_vol += delivered;
+			}
+		}
+
+		for (const Station *st : ind->stations_near) {
+			if (st->time_since_load <= 20 || st->time_since_unload <= 20) {
+				uint8_t st_modes = GetTransportModeMask(st->facilities);
+				if (st_modes != 0) {
+					mode_mask |= st_modes;
+					has_active_station = true;
+				}
+			}
+		}
+
+		ind_vol += this_ind_vol;
+		if ((has_active_station || this_ind_vol > 0) && active_industry_links < UINT8_MAX) {
+			active_industry_links++;
+		}
+	}
+
+	TownGrowthActivity activity{};
+	activity.passenger_volume = ClampTo<uint32_t>(pass_vol);
+	activity.industrial_volume = ClampTo<uint32_t>(ind_vol);
+	activity.active_town_stations = active_town_stations;
+	activity.active_industry_links = active_industry_links;
+	activity.active_transport_modes = static_cast<uint8_t>(CountBits(mode_mask));
+	return activity;
+}
+
+/**
+ * Calculates smooth, bounded town growth interval (in original town ticks) from
+ * passenger and industrial economic activity.
+ * @param activity Collected passenger and industrial trade activity.
+ * @param num_houses Current number of houses in the town.
+ * @param larger_town Whether this town is designated as a city.
+ * @param funded Whether "Fund new buildings" is currently active.
+ * @param growth_rate_setting Economy town growth rate setting (0=None, 1=Slow, 2=Normal, 3=Fast, 4=Very Fast).
+ * @returns Growth interval in original town ticks.
+ */
+uint16_t CalculateTownGrowthTicks(const TownGrowthActivity &activity, uint32_t num_houses, bool larger_town, bool funded, uint8_t growth_rate_setting)
+{
+	uint64_t pass_act = static_cast<uint64_t>(activity.passenger_volume) + std::min<uint32_t>(activity.active_town_stations, 3u) * 20u;
+	uint32_t mode_bonus = activity.active_transport_modes > 1 ? (std::min<uint32_t>(activity.active_transport_modes, 4u) - 1u) * 20u : 0u;
+	bool has_ind = activity.industrial_volume > 0 || activity.active_industry_links > 0;
+	uint64_t ind_act = static_cast<uint64_t>(activity.industrial_volume) + std::min<uint32_t>(activity.active_industry_links, 3u) * 25u + (has_ind ? mode_bonus : 0u);
+	if (!has_ind && pass_act > 0) {
+		pass_act += mode_bonus;
+	}
+
+	const uint32_t capped_houses = std::min<uint32_t>(num_houses, 500u);
+	const uint64_t pass_half_sat = 250u + capped_houses * 3u;
+	const uint64_t ind_half_sat = 300u + capped_houses * 2u;
+
+	const uint64_t pass_score = pass_act > 0 ? (1000u * pass_act) / (pass_act + pass_half_sat) : 0u;
+	const uint64_t ind_score = ind_act > 0 ? (1000u * ind_act) / (ind_act + ind_half_sat) : 0u;
+	const uint64_t combined_score = (3u * std::max(pass_score, ind_score) + std::min(pass_score, ind_score)) / 4u;
+
+	static constexpr uint64_t BASE_SPEED = 450u;
+	static constexpr uint64_t MAX_SPEED = 4000u;
+	uint64_t speed = BASE_SPEED + ((MAX_SPEED - BASE_SPEED) * combined_score) / 1000u;
+
+	/* Mild capped town-size factor (100%..140%) instead of runaway linear division. */
+	speed = (speed * (100u + std::min<uint32_t>(num_houses, 400u) / 10u)) / 100u;
+	if (larger_town) speed = (speed * 135u) / 100u;
+	if (funded) speed = std::max<uint64_t>(speed + 1200u, 1800u);
+
+	static constexpr uint64_t SETTING_SCALE_PCT[5] = { 100u, 60u, 100u, 150u, 225u };
+	const uint8_t clamped_setting = std::min<uint8_t>(growth_rate_setting, 4u);
+	speed = (speed * SETTING_SCALE_PCT[clamped_setting]) / 100u;
+
+	const uint64_t town_ticks = speed > 0 ? (100000u / speed) : MAX_TOWN_GROWTH_TICKS;
+
+	static constexpr uint64_t MIN_TICKS_BY_SETTING[5] = { 18u, 28u, 18u, 12u, 9u };
+	uint64_t min_ticks = MIN_TICKS_BY_SETTING[clamped_setting];
+	if (funded && min_ticks > 12u) min_ticks = 12u;
+
+	return ClampTo<uint16_t>(std::clamp<uint64_t>(town_ticks, min_ticks, MAX_TOWN_GROWTH_TICKS));
 }
 
 /**
  * Calculates town growth rate in normal conditions (custom growth rate not set).
  * If town growth speed is set to None(0) returns the same rate as if it was Normal(2).
  * @param t The town to calculate growth rate for
- * @returns Calculated growth rate
+ * @param activity Pre-collected town growth activity summary
+ * @returns Calculated growth rate in game ticks
+ */
+static uint GetNormalGrowthRate(Town *t, const TownGrowthActivity &activity)
+{
+	uint16_t ticks = CalculateTownGrowthTicks(activity, t->cache.num_houses, t->larger_town, t->fund_buildings_months != 0, _settings_game.economy.town_growth_rate);
+	return TownTicksToGameTicks(ticks);
+}
+
+/**
+ * Calculates town growth rate in normal conditions (custom growth rate not set).
+ * If town growth speed is set to None(0) returns the same rate as if it was Normal(2).
+ * @param t The town to calculate growth rate for
+ * @returns Calculated growth rate in game ticks
  */
 static uint GetNormalGrowthRate(Town *t)
 {
-	/**
-	 * Note:
-	 * Unserviced+unfunded towns get an additional malus in UpdateTownGrowth(),
-	 * so the "320" is actually not better than the "420".
-	 */
-	static const uint16_t _grow_count_values[2][6] = {
-		{ 120, 120, 120, 100,  80,  60 }, // Fund new buildings has been activated
-		{ 320, 420, 300, 220, 160, 100 }  // Normal values
-	};
-
-	int n = CountActiveStations(t);
-	uint16_t m = _grow_count_values[t->fund_buildings_months != 0 ? 0 : 1][std::min(n, 5)];
-
-	uint growth_multiplier = _settings_game.economy.town_growth_rate != 0 ? _settings_game.economy.town_growth_rate - 1 : 1;
-
-	m >>= growth_multiplier;
-	if (t->larger_town) m /= 2;
-
-	return TownTicksToGameTicks(m / (t->cache.num_houses / 50 + 1));
+	return GetNormalGrowthRate(t, CollectTownGrowthActivity(t));
 }
 
 /**
@@ -3930,7 +4097,12 @@ static void UpdateTownGrowthRate(Town *t)
  */
 static void UpdateTownGrowth(Town *t)
 {
-	UpdateTownGrowthRate(t);
+	TownGrowthActivity activity = CollectTownGrowthActivity(t);
+	if (!t->flags.Test(TownFlag::CustomGrowth)) {
+		uint old_rate = t->growth_rate;
+		t->growth_rate = GetNormalGrowthRate(t, activity);
+		UpdateTownGrowCounter(t, old_rate);
+	}
 
 	t->flags.Reset(TownFlag::IsGrowing);
 	SetWindowDirty(WindowClass::TownView, t->index);
@@ -3960,7 +4132,7 @@ static void UpdateTownGrowth(Town *t)
 		return;
 	}
 
-	if (t->fund_buildings_months == 0 && CountActiveStations(t) == 0 && !Chance16(1, 12)) return;
+	if (t->fund_buildings_months == 0 && !activity.HasActiveTransport() && !Chance16(1, 12)) return;
 
 	t->flags.Set(TownFlag::IsGrowing);
 	SetWindowDirty(WindowClass::TownView, t->index);
