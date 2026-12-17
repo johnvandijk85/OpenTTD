@@ -9,6 +9,7 @@
 
 #include "stdafx.h"
 #include "gui.h"
+#include "modern_ui_skin.h"
 #include "viewport_func.h"
 #include "strings_func.h"
 #include "window_func.h"
@@ -423,6 +424,12 @@ struct NewsWindow : Window {
 
 	void DrawNewsBorder(const Rect &r) const
 	{
+#ifdef WITH_GODOT
+		if (ModernUISkinActive()) {
+			ModernDrawPanel(r, Colours::White, FrameFlags{});
+			return;
+		}
+#endif
 		Rect ir = r.Shrink(WidgetDimensions::scaled.bevel);
 		GfxFillRect(ir, PC_WHITE);
 
@@ -532,7 +539,11 @@ struct NewsWindow : Window {
 			case WID_N_MGR_FACE: {
 				const CompanyNewsInformation *cni = static_cast<const CompanyNewsInformation*>(this->ni->data.get());
 				DrawCompanyManagerFace(cni->face, cni->colour, r);
+#ifdef WITH_GODOT
+				if (!ModernUISkinActive()) GfxFillRect(r, PALETTE_NEWSPAPER, FillRectMode::Recolour);
+#else
 				GfxFillRect(r, PALETTE_NEWSPAPER, FillRectMode::Recolour);
+#endif
 				break;
 			}
 			case WID_N_MGR_NAME: {
@@ -542,6 +553,12 @@ struct NewsWindow : Window {
 			}
 
 			case WID_N_VEH_BKGND:
+#ifdef WITH_GODOT
+				if (ModernUISkinActive()) {
+					ModernDrawPanel(r, Colours::White, FrameFlag::Lowered);
+					break;
+				}
+#endif
 				GfxFillRect(r, PC_GREY);
 				break;
 
@@ -554,7 +571,11 @@ struct NewsWindow : Window {
 				assert(std::holds_alternative<EngineID>(ni->ref1));
 				EngineID engine = std::get<EngineID>(this->ni->ref1);
 				DrawVehicleEngine(r.left, r.right, CentreBounds(r.left, r.right, 0), CentreBounds(r.top, r.bottom, 0), engine, GetEnginePalette(engine, _local_company), EngineImageType::Preview);
+#ifdef WITH_GODOT
+				if (!ModernUISkinActive()) GfxFillRect(r, PALETTE_NEWSPAPER, FillRectMode::Recolour);
+#else
 				GfxFillRect(r, PALETTE_NEWSPAPER, FillRectMode::Recolour);
+#endif
 				break;
 			}
 			case WID_N_VEH_INFO: {
