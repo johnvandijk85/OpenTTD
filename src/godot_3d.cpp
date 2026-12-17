@@ -1500,7 +1500,7 @@ void Godot3DFillChunkPadded(int cx, int cy, int chunk_size, int pad, std::vector
 	});
 }
 
-static Godot3DWagonKind ClassifyTrainWagonKind(CargoType cargo_type)
+static Godot3DWagonKind ClassifyCargoVehicleKind(CargoType cargo_type)
 {
 	if (!IsValidCargoType(cargo_type)) return Godot3DWagonKind::Goods;
 	const CargoSpec *cs = CargoSpec::Get(cargo_type);
@@ -1587,7 +1587,7 @@ void Godot3DCollectVehicles(std::vector<Godot3DVehicleData> &out)
 					vd.secondary_rgb = t->railtypes.Test(RAILTYPE_ELECTRIC) ? 0xD8A828u :
 					                   (t->railtypes.Test(RAILTYPE_MONO) || t->railtypes.Test(RAILTYPE_MAGLEV)) ? 0xE8EEF4u : 0x383C42u;
 				} else {
-					vd.wagon_kind = ClassifyTrainWagonKind(v->cargo_type);
+					vd.wagon_kind = ClassifyCargoVehicleKind(v->cargo_type);
 					uint stored = v->cargo.StoredCount();
 					vd.cargo_fill = (v->cargo_cap == 0 || stored == 0) ? 0 : ((stored * 2 >= v->cargo_cap) ? 2 : 1);
 					if (vd.wagon_kind == Godot3DWagonKind::Passenger || vd.wagon_kind == Godot3DWagonKind::Mail) {
@@ -1615,7 +1615,11 @@ void Godot3DCollectVehicles(std::vector<Godot3DVehicleData> &out)
 					vd.secondary_rgb = 0xE2DCCEu;
 				} else {
 					vd.subtype = 0;
-					vd.variant = (v->cargo_cap > 0) ? 1 : 0;
+					const Vehicle *cargo_src = (v->cargo_cap == 0 && v->Next() != nullptr) ? v->Next() : v;
+					vd.wagon_kind = ClassifyCargoVehicleKind(cargo_src->cargo_type);
+					uint stored = cargo_src->cargo.StoredCount();
+					vd.cargo_fill = (cargo_src->cargo_cap == 0 || stored == 0) ? 0 : ((stored * 2 >= cargo_src->cargo_cap) ? 2 : 1);
+					vd.variant = (cargo_src->cargo_cap > 0) ? 1 : 0;
 					vd.secondary_rgb = 0x9C8464u;
 				}
 				vd.speed_norm = std::clamp(static_cast<float>(v->cur_speed) / 100.0f, 0.0f, 1.5f);

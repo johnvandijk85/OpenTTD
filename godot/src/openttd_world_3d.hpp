@@ -69,6 +69,7 @@ public:
 	godot::Array get_vehicle_samples() const;
 	void spawn_wagon_showcase_at(int tx, int ty);
 	void spawn_aircraft_showcase_at(int tx, int ty);
+	void spawn_truck_showcase_at(int tx, int ty);
 	godot::Dictionary get_tile_info(int tx, int ty) const;
 	bool is_world_ready() const { return this->meta.has_valid_map; }
 
@@ -159,7 +160,11 @@ private:
 	std::array<godot::Ref<godot::ArrayMesh>, static_cast<size_t>(Godot3DWagonKind::Count)> wagon_empty_meshes{};
 	std::array<godot::Ref<godot::ArrayMesh>, static_cast<size_t>(Godot3DWagonKind::Count)> wagon_loaded_meshes{};
 	godot::Node3D *wagon_showcase_root = nullptr;
-	godot::MultiMeshInstance3D *mm_road_truck = nullptr;
+	std::array<godot::MultiMeshInstance3D *, static_cast<size_t>(Godot3DWagonKind::Count)> mm_road_trucks_empty{};
+	std::array<godot::MultiMeshInstance3D *, static_cast<size_t>(Godot3DWagonKind::Count)> mm_road_trucks_loaded{};
+	std::array<godot::Ref<godot::ArrayMesh>, static_cast<size_t>(Godot3DWagonKind::Count)> truck_empty_meshes{};
+	std::array<godot::Ref<godot::ArrayMesh>, static_cast<size_t>(Godot3DWagonKind::Count)> truck_loaded_meshes{};
+	godot::Node3D *truck_showcase_root = nullptr;
 	godot::MultiMeshInstance3D *mm_road_bus = nullptr;
 	godot::MultiMeshInstance3D *mm_road_tram = nullptr;
 	godot::MultiMeshInstance3D *mm_ship = nullptr;
