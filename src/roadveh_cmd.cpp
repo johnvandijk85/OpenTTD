@@ -631,6 +631,11 @@ struct RoadVehFindData {
 	Direction dir;
 };
 
+static inline bool IsRoadVehBrokenDown(const Vehicle *v)
+{
+	return v != nullptr && v->First()->breakdown_ctr == 1;
+}
+
 static void FindClosestBlockingRoadVeh(Vehicle *v, RoadVehFindData *rvf)
 {
 	static constexpr DirectionIndexArray<int8_t> dist_x{-4, -8, -4, -1, 4, 8, 4, 1};
@@ -695,7 +700,10 @@ static RoadVehicle *RoadVehFindCloseTo(RoadVehicle *v, int x, int y, Direction d
 		return nullptr;
 	}
 
-	if (update_blocked_ctr && ++front->blocked_ctr > 1480) return nullptr;
+	uint16_t next_blocked = update_blocked_ctr ? ++front->blocked_ctr : front->blocked_ctr;
+	if (ShouldRoadVehPassBlocker(IsRoadVehBrokenDown(rvf.best), update_blocked_ctr, next_blocked)) {
+		return nullptr;
+	}
 
 	return RoadVehicle::From(rvf.best);
 }
@@ -793,7 +801,7 @@ struct OvertakeData {
  * @param od Information about the tile and the involved vehicles
  * @return true if we have to abort overtaking
  */
-static bool CheckRoadBlockedForOvertaking(OvertakeData *od)
+static bool CheckRoadBlockedForOvertaking(OvertakeData *od, bool passing_broken_down)
 {
 	if (!HasTileAnyRoadType(od->tile, od->v->compatible_roadtypes)) return true;
 	TrackStatus ts = GetTileTrackStatus(od->tile, TransportType::Road, GetRoadTramType(od->v->roadtype));
@@ -803,12 +811,16 @@ static bool CheckRoadBlockedForOvertaking(OvertakeData *od)
 	/* Track does not continue along overtaking direction. */
 	if (!ts.trackdirs.Test(od->trackdir)) return true;
 
-	/* Don't overtake across junction or barred level crossing, unless next tile is one-way. */
-	if ((trackbits.Any({Track::Upper, Track::Lower, Track::Left, Track::Right}) || ts.signals.Any()) && !IsOneWayRoadTile(next_tile)) return true;
+	/* Don't overtake across barred level crossings, or across junctions when passing healthy vehicles. */
+	if (ts.signals.Any()) return true;
+	if (!passing_broken_down && trackbits.Any({Track::Upper, Track::Lower, Track::Left, Track::Right}) && !IsOneWayRoadTile(next_tile)) return true;
 
 	/* Are there more vehicles on the tile except the two vehicles involved in overtaking */
 	return HasVehicleOnTile(od->tile, [&](const Vehicle *v) {
-		return v->type == VehicleType::Road && v->First() == v && v != od->u && v != od->v;
+		if (v->type != VehicleType::Road || v->First() != v || v == od->u || v == od->v) return false;
+		if (!passing_broken_down) return true;
+		if (v->direction != od->v->direction) return !IsRoadVehBrokenDown(v);
+		return RoadVehicle::From(v)->overtaking != 0;
 	});
 }
 
@@ -852,15 +864,20 @@ static void RoadVehCheckOvertake(RoadVehicle *v, RoadVehicle *u)
 	 *  - No barred levelcrossing
 	 *  - No other vehicles in the way
 	 */
+	bool u_broken = IsRoadVehBrokenDown(u);
 	od.tile = v->tile;
-	if (CheckRoadBlockedForOvertaking(&od)) return;
+	if (CheckRoadBlockedForOvertaking(&od, u_broken)) return;
 
 	od.tile = v->tile + TileOffsByDiagDir(DirToDiagDir(v->direction));
-	if (CheckRoadBlockedForOvertaking(&od)) return;
+	if (CheckRoadBlockedForOvertaking(&od, u_broken)) return;
 
-	/* When the vehicle in front of us is stopped we may only take
-	 * half the time to pass it than when the vehicle is moving. */
-	v->overtaking_ctr = (od.u->cur_speed == 0 || od.u->vehstatus.Test(VehState::Stopped)) ? RV_OVERTAKE_TIMEOUT / 2 : 0;
+	/* Broken-down vehicles need the full overtake timeout so accelerating trucks can clear them cleanly;
+	 * otherwise, for stopped healthy vehicles, keep the shorter timeout. */
+	if (u_broken) {
+		v->overtaking_ctr = 0;
+	} else {
+		v->overtaking_ctr = (od.u->cur_speed == 0 || od.u->vehstatus.Test(VehState::Stopped)) ? RV_OVERTAKE_TIMEOUT / 2 : 0;
+	}
 	v->overtaking = RVSB_DRIVE_SIDE;
 }
 
@@ -1287,12 +1304,25 @@ again:
 
 		Direction new_dir = RoadVehGetSlidingDirection(v, x, y);
 		if (v->IsFrontEngine()) {
-			const Vehicle *u = RoadVehFindCloseTo(v, x, y, new_dir);
+			RoadVehicle *u = RoadVehFindCloseTo(v, x, y, new_dir);
 			if (u != nullptr) {
-				v->cur_speed = u->First()->cur_speed;
-				/* We might be blocked, prevent pathfinding rerun as we already know where we are heading to. */
-				v->path.emplace_back(dir, tile);
-				return false;
+				u = u->First();
+				if (v->overtaking == 0 && !IsReversingRoadTrackdir(dir)) {
+					RoadVehCheckOvertake(v, u);
+					if (v->overtaking != 0) {
+						rdp = _road_drive_data[GetRoadTramType(v->roadtype)][(to_underlying(dir) + (to_underlying(_settings_game.vehicle.road_side) << RVS_DRIVE_SIDE)) ^ v->overtaking];
+						x = TileX(tile) * TILE_SIZE + rdp[start_frame].x;
+						y = TileY(tile) * TILE_SIZE + rdp[start_frame].y;
+						new_dir = RoadVehGetSlidingDirection(v, x, y);
+						u = RoadVehFindCloseTo(v, x, y, new_dir, false);
+					}
+				}
+				if (u != nullptr) {
+					v->cur_speed = u->First()->cur_speed;
+					/* We might be blocked, prevent pathfinding rerun as we already know where we are heading to. */
+					v->path.emplace_back(dir, tile);
+					return false;
+				}
 			}
 		}
 

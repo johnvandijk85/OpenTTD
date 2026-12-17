@@ -1347,6 +1347,7 @@ void BuildRoadAndTram(MeshData &terrain, int tx, int ty, const Godot3DTileData &
 }
 
 #include "openttd_wagons_3d.inl"
+#include "openttd_aircraft_3d.inl"
 
 void BuildVehicleMeshes(
 	Ref<ArrayMesh> &loco,
@@ -1354,8 +1355,6 @@ void BuildVehicleMeshes(
 	Ref<ArrayMesh> &bus,
 	Ref<ArrayMesh> &tram,
 	Ref<ArrayMesh> &ship,
-	Ref<ArrayMesh> &plane,
-	Ref<ArrayMesh> &heli,
 	Ref<ArrayMesh> &rotor,
 	Ref<ArrayMesh> &effect)
 {
@@ -1516,62 +1515,6 @@ void BuildVehicleMeshes(
 		m.add_box(Vector3(-0.14f, 0.30f, 0.22f), Vector3(0.02f, 0.02f, 0.02f), MatColor(0.98f, 0.18f, 0.14f), 5.0f);
 		m.add_box(Vector3( 0.14f, 0.30f, 0.22f), Vector3(0.02f, 0.02f, 0.02f), MatColor(0.16f, 0.95f, 0.30f), 5.0f);
 		ship = m.build_mesh();
-	}
-	{ // Jet Airliner (tapered fuselage, swept tapered wings, twin turbofans, winglets, cockpit glass)
-		MeshData m;
-		Color white_fuse(0.83f, 0.85f, 0.88f, 0.0f);
-		Color alu_belly(0.62f, 0.65f, 0.70f, 0.0f);
-		Color glass(0.10f, 0.18f, 0.30f, 0.0f);
-		Color engine(0.24f, 0.26f, 0.31f, 0.0f);
-
-		// Main fuselage + tapered nose & tail cones
-		m.add_box(Vector3(0, 0.115f, 0.00f), Vector3(0.145f, 0.135f, 0.56f), white_fuse, 0.0f);
-		m.add_box(Vector3(0, 0.055f, 0.00f), Vector3(0.135f, 0.035f, 0.54f), alu_belly, 1.0f);
-		m.add_box(Vector3(0, 0.110f, 0.00f), Vector3(0.150f, 0.030f, 0.55f), LiveryColor(0.96f), 0.0f);
-		m.add_beam(Vector3(0, 0.10f, -0.28f), Vector3(0, 0.085f, -0.43f), 0.09f, 0.075f, white_fuse, 0.0f);
-		m.add_beam(Vector3(0, 0.11f,  0.28f), Vector3(0, 0.125f,  0.42f), 0.08f, 0.065f, white_fuse, 0.0f);
-		m.add_box(Vector3(0, 0.142f, -0.31f), Vector3(0.095f, 0.038f, 0.065f), glass, 2.0f); // cockpit
-		m.add_box(Vector3(0, 0.135f, -0.02f), Vector3(0.152f, 0.022f, 0.44f), glass, 2.0f);  // cabin window strip
-
-		// Swept main wings + upturned livery winglets
-		m.add_tapered_wing(-0.08f, 0.12f, 0.46f, 0.08f, 0.17f, 0.085f, 0.105f, 0.034f, 0.016f, MatColor(0.70f, 0.73f, 0.78f), 1.0f);
-		m.add_box(Vector3(-0.46f, 0.135f, 0.135f), Vector3(0.015f, 0.055f, 0.06f), LiveryColor(0.95f), 0.0f);
-		m.add_box(Vector3( 0.46f, 0.135f, 0.135f), Vector3(0.015f, 0.055f, 0.06f), LiveryColor(0.95f), 0.0f);
-
-		// Twin underwing turbofan pods
-		m.add_box(Vector3(-0.20f, 0.055f, -0.01f), Vector3(0.068f, 0.068f, 0.14f), alu_belly, 1.0f);
-		m.add_box(Vector3( 0.20f, 0.055f, -0.01f), Vector3(0.068f, 0.068f, 0.14f), alu_belly, 1.0f);
-		m.add_box(Vector3(-0.20f, 0.055f, -0.082f), Vector3(0.052f, 0.052f, 0.015f), engine, 3.0f);
-		m.add_box(Vector3( 0.20f, 0.055f, -0.082f), Vector3(0.052f, 0.052f, 0.015f), engine, 3.0f);
-
-		// Swept horizontal stabilizers + vertical livery tail fin
-		m.add_tapered_wing(0.28f, 0.39f, 0.18f, 0.35f, 0.42f, 0.125f, 0.135f, 0.022f, 0.012f, MatColor(0.84f, 0.86f, 0.90f), 1.0f);
-		m.add_box(Vector3(0, 0.245f, 0.36f), Vector3(0.028f, 0.19f, 0.12f), LiveryColor(0.95f), 0.0f);
-
-		// Navigation beacons
-		m.add_box(Vector3(-0.465f, 0.105f, 0.12f), Vector3(0.022f, 0.020f, 0.022f), MatColor(0.98f, 0.18f, 0.14f), 5.0f);
-		m.add_box(Vector3( 0.465f, 0.105f, 0.12f), Vector3(0.022f, 0.020f, 0.022f), MatColor(0.16f, 0.95f, 0.30f), 5.0f);
-		plane = m.build_mesh();
-	}
-	{ // Helicopter
-		MeshData m;
-		Color metal(0.55f, 0.58f, 0.62f, 0.0f);
-		Color skid(0.14f, 0.14f, 0.16f, 0.0f);
-		Color glass(0.12f, 0.24f, 0.36f, 0.0f);
-		m.add_box(Vector3(-0.085f, 0.018f, -0.03f), Vector3(0.022f, 0.022f, 0.34f), skid, 3.0f);
-		m.add_box(Vector3( 0.085f, 0.018f, -0.03f), Vector3(0.022f, 0.022f, 0.34f), skid, 3.0f);
-		m.add_beam(Vector3(-0.085f, 0.02f, -0.10f), Vector3(-0.06f, 0.08f, -0.10f), 0.018f, 0.018f, metal, 1.0f);
-		m.add_beam(Vector3( 0.085f, 0.02f, -0.10f), Vector3( 0.06f, 0.08f, -0.10f), 0.018f, 0.018f, metal, 1.0f);
-		m.add_beam(Vector3(-0.085f, 0.02f,  0.06f), Vector3(-0.06f, 0.08f,  0.06f), 0.018f, 0.018f, metal, 1.0f);
-		m.add_beam(Vector3( 0.085f, 0.02f,  0.06f), Vector3( 0.06f, 0.08f,  0.06f), 0.018f, 0.018f, metal, 1.0f);
-		m.add_box(Vector3(0, 0.125f, -0.04f), Vector3(0.19f, 0.155f, 0.32f), LiveryColor(0.95f), 0.0f);
-		m.add_box(Vector3(0, 0.145f, -0.165f), Vector3(0.175f, 0.085f, 0.095f), glass, 2.0f);
-		m.add_box(Vector3(0, 0.215f, -0.01f), Vector3(0.11f, 0.045f, 0.18f), metal, 1.0f);
-		m.add_box(Vector3(0, 0.135f,  0.24f), Vector3(0.055f, 0.055f, 0.30f), LiveryColor(0.90f), 0.0f);
-		m.add_box(Vector3(0, 0.200f,  0.38f), Vector3(0.032f, 0.13f, 0.07f), MatColor(0.96f, 0.82f, 0.18f), 0.0f);
-		m.add_box(Vector3(0.03f, 0.21f, 0.38f), Vector3(0.02f, 0.09f, 0.018f), metal, 1.0f); // tail rotor
-		m.add_box(Vector3(0, 0.085f, -0.205f), Vector3(0.03f, 0.025f, 0.015f), MatColor(1.0f, 0.94f, 0.70f), 5.0f);
-		heli = m.build_mesh();
 	}
 	{ // Helicopter Main Rotor
 		MeshData m;
@@ -1958,6 +1901,7 @@ void OpenTTDWorld3D::_bind_methods()
 	ClassDB::bind_method(D_METHOD("get_text_effects"), &OpenTTDWorld3D::get_text_effects);
 	ClassDB::bind_method(D_METHOD("get_vehicle_samples"), &OpenTTDWorld3D::get_vehicle_samples);
 	ClassDB::bind_method(D_METHOD("spawn_wagon_showcase_at", "tx", "ty"), &OpenTTDWorld3D::spawn_wagon_showcase_at);
+	ClassDB::bind_method(D_METHOD("spawn_aircraft_showcase_at", "tx", "ty"), &OpenTTDWorld3D::spawn_aircraft_showcase_at);
 	ClassDB::bind_method(D_METHOD("get_tile_info", "tx", "ty"), &OpenTTDWorld3D::get_tile_info);
 	ClassDB::bind_method(D_METHOD("is_world_ready"), &OpenTTDWorld3D::is_world_ready);
 	ClassDB::bind_method(D_METHOD("get_active_subviewport_count"), &OpenTTDWorld3D::get_active_subviewport_count);
@@ -2134,9 +2078,11 @@ void OpenTTDWorld3D::UpdateClimateVisuals(Godot3DClimate climate)
 
 void OpenTTDWorld3D::SetupVehicleMultiMeshes()
 {
-	Ref<ArrayMesh> loco, truck, bus, tram, ship, plane, heli, rotor, effect;
-	BuildVehicleMeshes(loco, truck, bus, tram, ship, plane, heli, rotor, effect);
+	Ref<ArrayMesh> loco, truck, bus, tram, ship, rotor, effect;
+	BuildVehicleMeshes(loco, truck, bus, tram, ship, rotor, effect);
 	BuildTrainWagonMeshes(this->wagon_empty_meshes, this->wagon_loaded_meshes);
+	BuildAircraftMeshes(this->aircraft_meshes);
+	this->rotor_mesh = rotor;
 
 	auto make_mm = [&](const char *name, const Ref<ArrayMesh> &mesh) -> MultiMeshInstance3D * {
 		Ref<MultiMesh> mm;
@@ -2175,8 +2121,13 @@ void OpenTTDWorld3D::SetupVehicleMultiMeshes()
 	this->mm_road_bus = make_mm("RoadBuses", bus);
 	this->mm_road_tram = make_mm("RoadTrams", tram);
 	this->mm_ship = make_mm("Ships", ship);
-	this->mm_plane = make_mm("Airplanes", plane);
-	this->mm_heli = make_mm("Helicopters", heli);
+	constexpr size_t kAircraftCount = static_cast<size_t>(Godot3DAircraftKind::Count);
+	for (size_t i = 0; i < kAircraftCount; i++) {
+		Godot3DAircraftKind ak = static_cast<Godot3DAircraftKind>(i);
+		String nm = String("Aircraft_") + String::utf8(Godot3DAircraftKindName(ak));
+		CharString utf = nm.utf8();
+		this->mm_aircraft[i] = make_mm(utf.get_data(), this->aircraft_meshes[i]);
+	}
 	this->mm_rotor = make_mm("Rotors", rotor);
 	this->mm_effect = make_mm("Effects", effect);
 }
@@ -2270,6 +2221,7 @@ void OpenTTDWorld3D::sync_from_openttd(double delta)
 	} else if (new_meta.camera_jump_pending) {
 		this->cam_target_goal = Vector3(new_meta.jump_target_gx, new_meta.jump_target_gy, new_meta.jump_target_gz);
 		this->title_user_took_control = false;
+		this->viewport_sync_accum = 0.0;
 	} else if (new_meta.in_title_menu) {
 		Vector3 title_pt(new_meta.jump_target_gx, new_meta.jump_target_gy, new_meta.jump_target_gz);
 		if (!this->has_last_intro_target || Vector2(title_pt.x - this->last_intro_target.x, title_pt.z - this->last_intro_target.z).length_squared() > 1.0f) {
@@ -2307,6 +2259,8 @@ void OpenTTDWorld3D::sync_from_openttd(double delta)
 		auto it = this->vehicle_smooth.find(new_meta.follow_vehicle_id);
 		if (it != this->vehicle_smooth.end()) {
 			this->cam_target_goal = it->second.pos;
+		} else {
+			this->cam_target_goal = Vector3(new_meta.jump_target_gx, new_meta.jump_target_gy, new_meta.jump_target_gz);
 		}
 	}
 
@@ -2329,7 +2283,7 @@ void OpenTTDWorld3D::sync_from_openttd(double delta)
 	this->viewport_sync_accum += delta;
 	if (this->viewport_sync_accum >= 0.12) {
 		this->viewport_sync_accum = 0.0;
-		Godot3DSyncViewportFocus(this->cam_target.x, this->cam_target.z, this->cam_distance);
+		Godot3DSyncViewportFocus(this->cam_target_goal.x, this->cam_target_goal.z, this->cam_distance_goal);
 	}
 }
 
@@ -3179,8 +3133,10 @@ void OpenTTDWorld3D::UpdateVehicles(double delta)
 	Godot3DCollectVehicles(this->latest_vehicles);
 
 	constexpr size_t kWagonCount = static_cast<size_t>(Godot3DWagonKind::Count);
-	std::vector<std::pair<Transform3D, Color>> v_loco, v_truck, v_bus, v_tram, v_ship, v_plane, v_heli, v_rotor, v_effect;
+	constexpr size_t kAircraftCount = static_cast<size_t>(Godot3DAircraftKind::Count);
+	std::vector<std::pair<Transform3D, Color>> v_loco, v_truck, v_bus, v_tram, v_ship, v_rotor, v_effect;
 	std::array<std::vector<std::pair<Transform3D, Color>>, kWagonCount> v_wagons_empty, v_wagons_loaded;
+	std::array<std::vector<std::pair<Transform3D, Color>>, kAircraftCount> v_aircraft;
 	float lerp_t = (delta >= 0.99) ? 1.0f : static_cast<float>(1.0 - std::exp(-delta * 18.0));
 
 	for (const Godot3DVehicleData &vd : this->latest_vehicles) {
@@ -3257,10 +3213,13 @@ void OpenTTDWorld3D::UpdateVehicles(double delta)
 				tr.origin.y += (kWaterSurfaceOffset - 0.05f);
 				v_ship.emplace_back(tr, col);
 				break;
-			case Godot3DVehicleKind::Aircraft:
-				if (vd.subtype == 1) v_heli.emplace_back(tr, col);
-				else v_plane.emplace_back(tr, col);
+			case Godot3DVehicleKind::Aircraft: {
+				size_t ai = std::min(static_cast<size_t>(vd.aircraft_kind), kAircraftCount - 1);
+				float s = std::clamp(static_cast<float>(vd.aircraft_scale_pct) * 0.01f, 0.85f, 1.15f);
+				Transform3D atr(basis.scaled(Vector3(s, s, s)), pos);
+				v_aircraft[ai].emplace_back(atr, col);
 				break;
+			}
 			default:
 				break;
 		}
@@ -3285,8 +3244,9 @@ void OpenTTDWorld3D::UpdateVehicles(double delta)
 	UpdateMultiMeshList(this->mm_road_bus, v_bus);
 	UpdateMultiMeshList(this->mm_road_tram, v_tram);
 	UpdateMultiMeshList(this->mm_ship, v_ship);
-	UpdateMultiMeshList(this->mm_plane, v_plane);
-	UpdateMultiMeshList(this->mm_heli, v_heli);
+	for (size_t ai = 0; ai < kAircraftCount; ai++) {
+		UpdateMultiMeshList(this->mm_aircraft[ai], v_aircraft[ai]);
+	}
 	UpdateMultiMeshList(this->mm_rotor, v_rotor);
 	UpdateMultiMeshList(this->mm_effect, v_effect);
 }
@@ -4292,6 +4252,8 @@ Array OpenTTDWorld3D::get_vehicle_samples() const
 		d["subtype"] = static_cast<int64_t>(vd.subtype);
 		d["wagon_kind"] = String::utf8(Godot3DWagonKindName(vd.wagon_kind));
 		d["cargo_fill"] = static_cast<int64_t>(vd.cargo_fill);
+		d["aircraft_kind"] = String::utf8(Godot3DAircraftKindName(vd.aircraft_kind));
+		d["aircraft_scale_pct"] = static_cast<int64_t>(vd.aircraft_scale_pct);
 		d["gx"] = vd.gx;
 		d["gy"] = vd.gy;
 		d["gz"] = vd.gz;
@@ -4364,6 +4326,59 @@ void OpenTTDWorld3D::spawn_wagon_showcase_at(int tx, int ty)
 		if (col >= 10) {
 			col = 0;
 			row++;
+		}
+	}
+}
+
+void OpenTTDWorld3D::spawn_aircraft_showcase_at(int tx, int ty)
+{
+	if (this->aircraft_showcase_root != nullptr) {
+		this->aircraft_showcase_root->queue_free();
+		this->aircraft_showcase_root = nullptr;
+	}
+	this->aircraft_showcase_root = memnew(Node3D);
+	this->aircraft_showcase_root->set_name("AircraftShowcase");
+	this->add_child(this->aircraft_showcase_root);
+
+	auto add_item = [&](const Ref<ArrayMesh> &mesh, const Vector3 &pos, const Color &livery) {
+		if (mesh.is_null()) return;
+		Ref<MultiMesh> mm;
+		mm.instantiate();
+		mm->set_transform_format(MultiMesh::TRANSFORM_3D);
+		mm->set_use_colors(false);
+		mm->set_use_custom_data(true);
+		mm->set_mesh(mesh);
+		mm->set_instance_count(1);
+		mm->set_visible_instance_count(1);
+		mm->set_instance_transform(0, Transform3D(Basis(), pos));
+		mm->set_instance_custom_data(0, livery);
+
+		MultiMeshInstance3D *inst = memnew(MultiMeshInstance3D);
+		inst->set_multimesh(mm);
+		inst->set_material_override(this->vehicle_mat);
+		this->aircraft_showcase_root->add_child(inst);
+	};
+
+	const Color kLiveries[4] = {
+		Color(0.84f, 0.20f, 0.18f, 1.0f),
+		Color(0.16f, 0.44f, 0.86f, 1.0f),
+		Color(0.16f, 0.62f, 0.34f, 1.0f),
+		Color(0.88f, 0.62f, 0.14f, 1.0f),
+	};
+
+	constexpr size_t kAircraftCount = static_cast<size_t>(Godot3DAircraftKind::Count);
+	for (size_t i = 0; i < kAircraftCount; i++) {
+		int c = static_cast<int>(i % 5);
+		int r = static_cast<int>(i / 5);
+		float px = static_cast<float>(tx) + 0.8f + static_cast<float>(c) * 1.65f;
+		float pz = static_cast<float>(ty) + 0.8f + static_cast<float>(r) * 1.75f;
+		float py = this->SampleHeightAt(px, pz) + 0.04f;
+		add_item(this->aircraft_meshes[i], Vector3(px, py, pz), kLiveries[i % 4]);
+
+		Godot3DAircraftKind ak = static_cast<Godot3DAircraftKind>(i);
+		if (ak == Godot3DAircraftKind::LightHelicopter || ak == Godot3DAircraftKind::HeavyHelicopter) {
+			float ry = py + ((ak == Godot3DAircraftKind::HeavyHelicopter) ? 0.245f : 0.235f);
+			add_item(this->rotor_mesh, Vector3(px, ry, pz), Color(0.30f, 0.30f, 0.34f, 1.0f));
 		}
 	}
 }

@@ -85,6 +85,23 @@ static const uint RVC_DEPOT_STOP_FRAME                   = 11;
 /** The number of ticks a vehicle has for overtaking. */
 static const uint8_t RV_OVERTAKE_TIMEOUT = 35;
 
+static const uint16_t RV_BROKEN_DOWN_PASS_ATTEMPTS = 2; ///< Blocked movement attempts before passing a broken-down vehicle when lane-change overtaking is unavailable.
+
+/**
+ * Determine whether a road vehicle blocked by another vehicle should pass it.
+ * Broken-down vehicles can be passed immediately on depot exit, or after a brief pause
+ * (giving normal lane-change overtaking first chance to trigger). Healthy vehicles still
+ * use the standard 1480-attempt deadlock fallback.
+ */
+constexpr bool ShouldRoadVehPassBlocker(bool blocker_broken_down, bool update_blocked_ctr, uint16_t blocked_ctr)
+{
+	if (blocker_broken_down) {
+		if (!update_blocked_ctr) return true;
+		return blocked_ctr > RV_BROKEN_DOWN_PASS_ATTEMPTS;
+	}
+	return update_blocked_ctr && blocked_ctr > 1480;
+}
+
 void RoadVehUpdateCache(RoadVehicle *v, bool same_length = false);
 void GetRoadVehSpriteSize(EngineID engine, uint &width, uint &height, int &xoffs, int &yoffs, EngineImageType image_type);
 

@@ -1,6 +1,8 @@
 add_test_files(
+    aircraft_models.cpp
     alternating_iterator.cpp
     bitmath_func.cpp
+    breakdown_passing.cpp
     enum_over_optimisation.cpp
     flatset_type.cpp
     history_func.cpp

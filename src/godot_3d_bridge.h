@@ -10,6 +10,7 @@
 #ifndef GODOT_3D_BRIDGE_H
 #define GODOT_3D_BRIDGE_H
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -328,6 +329,102 @@ inline const char *Godot3DWagonKindName(Godot3DWagonKind kind)
 	}
 }
 
+enum class Godot3DAircraftKind : uint8_t {
+	LightProp = 0,           ///< Small vintage prop plane (slow, <=49 pax)
+	HeavyPropliner = 1,      ///< 4-engine propliner (slow, >=50 pax)
+	RegionalJet = 2,         ///< Compact rear-engine T-tail regional jet (subsonic, <105 pax)
+	NarrowbodyJet = 3,       ///< Classic twin-engine medium airliner (105..189 pax)
+	WidebodyTrijet = 4,      ///< Widebody 3-engine DC-10/MD-11 class (190..244 pax)
+	WidebodyTwin = 5,        ///< Long-haul widebody twinjet 777/A330 class (245..284 pax)
+	JumboJet = 6,            ///< Humped upper-deck 4-engine 747 class (285..349 pax)
+	SuperJumbo = 7,          ///< Full double-decker 4-engine A380 class (>=350 pax)
+	LightCargoFreighter = 8, ///< High-wing boxy cargo plane (small freight refit or small high-mail combi)
+	HeavyCargoFreighter = 9, ///< 4-engine heavy widebody freighter (large freight refit or heavy combi)
+	SupersonicSST = 10,      ///< Concorde-style needle-nose delta-wing supersonic (>=1500 km/h)
+	SupersonicHeavy = 11,    ///< Canard + twin-canted-fin heavy/high-cargo supersonic (>=1500 km/h, >=115 pax or >=40 mail)
+	LightHelicopter = 12,    ///< Classic skid-mounted light helicopter
+	HeavyHelicopter = 13,    ///< Fast twin-turbine sponson/stub-wing heavy helicopter
+	Count = 14,
+};
+
+inline const char *Godot3DAircraftKindName(Godot3DAircraftKind kind)
+{
+	switch (kind) {
+		case Godot3DAircraftKind::LightProp:           return "light_prop";
+		case Godot3DAircraftKind::HeavyPropliner:      return "heavy_propliner";
+		case Godot3DAircraftKind::RegionalJet:         return "regional_jet";
+		case Godot3DAircraftKind::NarrowbodyJet:       return "narrowbody_jet";
+		case Godot3DAircraftKind::WidebodyTrijet:      return "widebody_trijet";
+		case Godot3DAircraftKind::WidebodyTwin:        return "widebody_twin";
+		case Godot3DAircraftKind::JumboJet:            return "jumbo_jet";
+		case Godot3DAircraftKind::SuperJumbo:          return "super_jumbo";
+		case Godot3DAircraftKind::LightCargoFreighter: return "light_cargo_freighter";
+		case Godot3DAircraftKind::HeavyCargoFreighter: return "heavy_cargo_freighter";
+		case Godot3DAircraftKind::SupersonicSST:       return "supersonic_sst";
+		case Godot3DAircraftKind::SupersonicHeavy:     return "supersonic_heavy";
+		case Godot3DAircraftKind::LightHelicopter:     return "light_helicopter";
+		case Godot3DAircraftKind::HeavyHelicopter:     return "heavy_helicopter";
+		default:                                       return "narrowbody_jet";
+	}
+}
+
+inline Godot3DAircraftKind Godot3DClassifyAircraft(bool is_helicopter, bool is_fast_runway, uint16_t max_speed_kmh, uint16_t pax_cap, uint16_t mail_cap, bool is_freight_refit)
+{
+	if (is_helicopter) {
+		return (max_speed_kmh >= 420 || pax_cap >= 50 || is_freight_refit)
+			? Godot3DAircraftKind::HeavyHelicopter
+			: Godot3DAircraftKind::LightHelicopter;
+	}
+	if (max_speed_kmh >= 1500) {
+		return (pax_cap >= 115 || mail_cap >= 40)
+			? Godot3DAircraftKind::SupersonicHeavy
+			: Godot3DAircraftKind::SupersonicSST;
+	}
+	if (max_speed_kmh < 600) {
+		if (is_freight_refit) return Godot3DAircraftKind::LightCargoFreighter;
+		return (pax_cap >= 50) ? Godot3DAircraftKind::HeavyPropliner : Godot3DAircraftKind::LightProp;
+	}
+	bool high_cargo_ratio = (mail_cap >= 18) &&
+		(static_cast<uint32_t>(mail_cap) * 100u >= std::max<uint32_t>(pax_cap, 1u) * 27u);
+	if (is_freight_refit || high_cargo_ratio) {
+		return (pax_cap >= 140 || (is_fast_runway && pax_cap >= 110))
+			? Godot3DAircraftKind::HeavyCargoFreighter
+			: Godot3DAircraftKind::LightCargoFreighter;
+	}
+	if (pax_cap >= 350) return Godot3DAircraftKind::SuperJumbo;
+	if (pax_cap >= 285) return Godot3DAircraftKind::JumboJet;
+	if (pax_cap >= 245) return Godot3DAircraftKind::WidebodyTwin;
+	if (pax_cap >= 190) return Godot3DAircraftKind::WidebodyTrijet;
+	if (pax_cap >= 105) return Godot3DAircraftKind::NarrowbodyJet;
+	return Godot3DAircraftKind::RegionalJet;
+}
+
+inline uint8_t Godot3DComputeAircraftScalePct(Godot3DAircraftKind kind, uint16_t pax_cap, uint16_t mail_cap)
+{
+	uint32_t total_load = static_cast<uint32_t>(pax_cap) + static_cast<uint32_t>(mail_cap) * 2u;
+	uint32_t nominal = 180u;
+	switch (kind) {
+		case Godot3DAircraftKind::LightProp:           nominal = 40u; break;
+		case Godot3DAircraftKind::HeavyPropliner:      nominal = 80u; break;
+		case Godot3DAircraftKind::RegionalJet:         nominal = 105u; break;
+		case Godot3DAircraftKind::NarrowbodyJet:       nominal = 190u; break;
+		case Godot3DAircraftKind::WidebodyTrijet:      nominal = 280u; break;
+		case Godot3DAircraftKind::WidebodyTwin:        nominal = 330u; break;
+		case Godot3DAircraftKind::JumboJet:            nominal = 400u; break;
+		case Godot3DAircraftKind::SuperJumbo:          nominal = 560u; break;
+		case Godot3DAircraftKind::LightCargoFreighter: nominal = 110u; break;
+		case Godot3DAircraftKind::HeavyCargoFreighter: nominal = 290u; break;
+		case Godot3DAircraftKind::SupersonicSST:       nominal = 150u; break;
+		case Godot3DAircraftKind::SupersonicHeavy:     nominal = 210u; break;
+		case Godot3DAircraftKind::LightHelicopter:     nominal = 70u; break;
+		case Godot3DAircraftKind::HeavyHelicopter:     nominal = 95u; break;
+		default:                                       nominal = 180u; break;
+	}
+	int32_t diff = static_cast<int32_t>(total_load) - static_cast<int32_t>(nominal);
+	int32_t pct = 100 + (diff * 8) / static_cast<int32_t>(std::max<uint32_t>(nominal, 1u));
+	return static_cast<uint8_t>(std::clamp<int32_t>(pct, 92, 108));
+}
+
 struct Godot3DVehicleData {
 	int32_t id = -1;
 	Godot3DVehicleKind kind = Godot3DVehicleKind::Train;
@@ -335,6 +432,8 @@ struct Godot3DVehicleData {
 	uint8_t variant = 0; ///< Train: 0=pax,1=coal/bulk,2=freight,3=loco; Railtype/cargo distinction
 	Godot3DWagonKind wagon_kind = Godot3DWagonKind::Goods;
 	uint8_t cargo_fill = 0; ///< 0=empty, 1=partial, 2=full
+	Godot3DAircraftKind aircraft_kind = Godot3DAircraftKind::NarrowbodyJet;
+	uint8_t aircraft_scale_pct = 100;
 	float gx = 0.0f;
 	float gy = 0.0f;
 	float gz = 0.0f;
@@ -656,6 +755,7 @@ void Godot3DClearSubViewportRect(uint8_t slot, int left, int top, int right, int
 void Godot3DCollectSubViewports(std::vector<Godot3DSubViewportData> &out);
 bool Godot3DOpenFirstVehicleWindow();
 void Godot3DNotifyCameraJump();
+void Godot3DNotifyCameraJumpTo(int32_t world_x, int32_t world_y, int32_t world_z = -1);
 void Godot3DNotifyMapChanged();
 void Godot3DNotifyZoom(int32_t delta_steps);
 void Godot3DSetCameraYaw(float yaw_deg);

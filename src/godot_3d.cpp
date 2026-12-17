@@ -72,6 +72,7 @@
 #include "roadveh.h"
 #include "ship.h"
 #include "aircraft.h"
+#include "engine_base.h"
 #include "effectvehicle_base.h"
 #include "vehicle_gui.h"
 #include "video/godot_v.h"
@@ -102,6 +103,10 @@ std::atomic<bool> _godot_modern_menu_enabled{true};
 std::atomic<float> _godot_ui_scale{1.0f};
 std::atomic<uint32_t> _godot_3d_map_generation{1};
 std::atomic<bool> _godot_3d_camera_jump_pending{false};
+std::atomic<bool> _godot_3d_jump_has_exact_pos{false};
+std::atomic<int32_t> _godot_3d_jump_world_x{0};
+std::atomic<int32_t> _godot_3d_jump_world_y{0};
+std::atomic<int32_t> _godot_3d_jump_world_z{-1};
 std::atomic<int32_t> _godot_3d_zoom_steps{0};
 std::atomic<float> _godot_3d_cam_yaw_deg{45.0f};
 
@@ -1271,12 +1276,23 @@ void Godot3DWorldMapClose()
 
 void Godot3DNotifyCameraJump()
 {
+	_godot_3d_jump_has_exact_pos.store(false);
+	_godot_3d_camera_jump_pending.store(true);
+}
+
+void Godot3DNotifyCameraJumpTo(int32_t world_x, int32_t world_y, int32_t world_z)
+{
+	_godot_3d_jump_world_x.store(world_x);
+	_godot_3d_jump_world_y.store(world_y);
+	_godot_3d_jump_world_z.store(world_z);
+	_godot_3d_jump_has_exact_pos.store(true);
 	_godot_3d_camera_jump_pending.store(true);
 }
 
 void Godot3DNotifyMapChanged()
 {
 	_godot_3d_map_generation.fetch_add(1);
+	_godot_3d_jump_has_exact_pos.store(false);
 	_godot_3d_camera_jump_pending.store(true);
 }
 
@@ -1351,27 +1367,52 @@ bool Godot3DGetWorldMeta(Godot3DWorldMeta &out, bool consume_jump)
 		out.tick_counter = static_cast<uint32_t>(TimerGameTick::counter);
 		out.calendar_year = TimerGameCalendar::year.base();
 
-		const Window *mw = GetMainWindow();
-		if (mw != nullptr && mw->viewport != nullptr) {
-			const ViewportData *vp = mw->viewport.get();
-			out.follow_vehicle_id = (vp->follow_vehicle != VehicleID::Invalid()) ? static_cast<int32_t>(vp->follow_vehicle.base()) : -1;
-			Point center = InverseRemapCoords2(vp->scrollpos_x + vp->virtual_width / 2, vp->scrollpos_y + vp->virtual_height / 2, true);
-			out.jump_target_gx = std::clamp(static_cast<float>(center.x) / static_cast<float>(TILE_SIZE), 0.5f, static_cast<float>(out.size_x) - 0.5f);
-			out.jump_target_gz = std::clamp(static_cast<float>(center.y) / static_cast<float>(TILE_SIZE), 0.5f, static_cast<float>(out.size_y) - 0.5f);
-			int z = GetSlopePixelZOutsideMap(center.x, center.y);
-			out.jump_target_gy = (static_cast<float>(z) / static_cast<float>(TILE_HEIGHT)) * 0.5f;
-		} else {
-			out.jump_target_gx = static_cast<float>(out.size_x) * 0.5f;
-			out.jump_target_gz = static_cast<float>(out.size_y) * 0.5f;
-			out.jump_target_gy = 1.0f;
-		}
-
 		if (consume_jump) {
 			out.camera_jump_pending = _godot_3d_camera_jump_pending.exchange(false);
 			out.zoom_steps_pending = _godot_3d_zoom_steps.exchange(0);
 		} else {
 			out.camera_jump_pending = _godot_3d_camera_jump_pending.load();
 			out.zoom_steps_pending = _godot_3d_zoom_steps.load();
+		}
+
+		const Window *mw = GetMainWindow();
+		const ViewportData *vp = (mw != nullptr) ? mw->viewport.get() : nullptr;
+		out.follow_vehicle_id = (vp != nullptr && vp->follow_vehicle != VehicleID::Invalid()) ? static_cast<int32_t>(vp->follow_vehicle.base()) : -1;
+
+		bool used_override = false;
+		if (out.camera_jump_pending && _godot_3d_jump_has_exact_pos.load()) {
+			if (consume_jump) _godot_3d_jump_has_exact_pos.store(false);
+			int wx = _godot_3d_jump_world_x.load();
+			int wy = _godot_3d_jump_world_y.load();
+			out.jump_target_gx = std::clamp(static_cast<float>(wx) / static_cast<float>(TILE_SIZE), 0.5f, static_cast<float>(out.size_x) - 0.5f);
+			out.jump_target_gz = std::clamp(static_cast<float>(wy) / static_cast<float>(TILE_SIZE), 0.5f, static_cast<float>(out.size_y) - 0.5f);
+			int z = GetSlopePixelZOutsideMap(wx, wy);
+			out.jump_target_gy = (static_cast<float>(z) / static_cast<float>(TILE_HEIGHT)) * 0.5f;
+			used_override = true;
+		} else if (vp != nullptr && vp->follow_vehicle != VehicleID::Invalid()) {
+			const Vehicle *fv = Vehicle::GetIfValid(vp->follow_vehicle);
+			if (fv != nullptr) {
+				const Vehicle *mf = fv->GetMovingFront();
+				out.jump_target_gx = std::clamp(static_cast<float>(mf->x_pos) / static_cast<float>(TILE_SIZE), 0.5f, static_cast<float>(out.size_x) - 0.5f);
+				out.jump_target_gz = std::clamp(static_cast<float>(mf->y_pos) / static_cast<float>(TILE_SIZE), 0.5f, static_cast<float>(out.size_y) - 0.5f);
+				int z = GetSlopePixelZOutsideMap(mf->x_pos, mf->y_pos);
+				out.jump_target_gy = (static_cast<float>(z) / static_cast<float>(TILE_HEIGHT)) * 0.5f;
+				used_override = true;
+			}
+		}
+
+		if (!used_override) {
+			if (vp != nullptr) {
+				Point center = InverseRemapCoords2(vp->dest_scrollpos_x + vp->virtual_width / 2, vp->dest_scrollpos_y + vp->virtual_height / 2, true);
+				out.jump_target_gx = std::clamp(static_cast<float>(center.x) / static_cast<float>(TILE_SIZE), 0.5f, static_cast<float>(out.size_x) - 0.5f);
+				out.jump_target_gz = std::clamp(static_cast<float>(center.y) / static_cast<float>(TILE_SIZE), 0.5f, static_cast<float>(out.size_y) - 0.5f);
+				int z = GetSlopePixelZOutsideMap(center.x, center.y);
+				out.jump_target_gy = (static_cast<float>(z) / static_cast<float>(TILE_HEIGHT)) * 0.5f;
+			} else {
+				out.jump_target_gx = static_cast<float>(out.size_x) * 0.5f;
+				out.jump_target_gz = static_cast<float>(out.size_y) * 0.5f;
+				out.jump_target_gy = 1.0f;
+			}
 		}
 	});
 	return out.has_valid_map;
@@ -1589,8 +1630,22 @@ void Godot3DCollectVehicles(std::vector<Godot3DVehicleData> &out)
 			} else if (v->type == VehicleType::Aircraft) {
 				const Aircraft *a = Aircraft::From(v);
 				if (a->IsNormalAircraft()) {
+					const AircraftVehicleInfo *avi = AircraftVehInfo(a->engine_type);
+					bool is_heli = (a->subtype == AIR_HELICOPTER);
+					bool is_fast_runway = (avi->subtype & AIR_FAST) != 0;
+					uint16_t max_speed = (a->vcache.cached_max_speed > 0) ? a->vcache.cached_max_speed : avi->max_speed;
+					uint16_t base_pax = std::max<uint16_t>(avi->passenger_capacity, a->cargo_cap);
+					const Aircraft *mail_part = a->Next();
+					uint16_t base_mail = std::max<uint16_t>(avi->mail_capacity, (mail_part != nullptr) ? mail_part->cargo_cap : 0);
+					bool is_freight_refit = false;
+					if (IsValidCargoType(a->cargo_type)) {
+						const CargoSpec *cs = CargoSpec::Get(a->cargo_type);
+						is_freight_refit = cs->IsValid() && !cs->classes.Test(CargoClass::Passengers);
+					}
 					vd.kind = Godot3DVehicleKind::Aircraft;
-					vd.subtype = (a->subtype == AIR_HELICOPTER) ? 1 : 0;
+					vd.subtype = is_heli ? 1 : 0;
+					vd.aircraft_kind = Godot3DClassifyAircraft(is_heli, is_fast_runway, max_speed, base_pax, base_mail, is_freight_refit);
+					vd.aircraft_scale_pct = Godot3DComputeAircraftScalePct(vd.aircraft_kind, base_pax, base_mail);
 					vd.speed_norm = std::clamp(static_cast<float>(v->cur_speed) / 400.0f, 0.0f, 1.5f);
 					out.push_back(vd);
 				} else if (a->subtype == AIR_ROTOR) {
@@ -2057,16 +2112,19 @@ void Godot3DSyncViewportFocus(float gx, float gz, float distance)
 {
 	GodotVideoWithStateLock([&]() {
 		if (_game_mode == GameMode::Menu) return;
+		if (_godot_3d_camera_jump_pending.load()) return;
 		Window *mw = GetMainWindow();
 		if (mw == nullptr || mw->viewport == nullptr || Map::Size() == 0) return;
-		int wx = std::clamp(static_cast<int>(std::lround(gx * static_cast<float>(TILE_SIZE))), 0, static_cast<int>(Map::SizeX() * TILE_SIZE - 1));
-		int wy = std::clamp(static_cast<int>(std::lround(gz * static_cast<float>(TILE_SIZE))), 0, static_cast<int>(Map::SizeY() * TILE_SIZE - 1));
-		int wz = GetSlopePixelZOutsideMap(wx, wy);
-		Point pt = RemapCoords(wx, wy, wz);
-		mw->viewport->scrollpos_x = pt.x - mw->viewport->virtual_width / 2;
-		mw->viewport->scrollpos_y = pt.y - mw->viewport->virtual_height / 2;
-		mw->viewport->dest_scrollpos_x = mw->viewport->scrollpos_x;
-		mw->viewport->dest_scrollpos_y = mw->viewport->scrollpos_y;
+		if (mw->viewport->follow_vehicle == VehicleID::Invalid()) {
+			int wx = std::clamp(static_cast<int>(std::lround(gx * static_cast<float>(TILE_SIZE))), 0, static_cast<int>(Map::SizeX() * TILE_SIZE - 1));
+			int wy = std::clamp(static_cast<int>(std::lround(gz * static_cast<float>(TILE_SIZE))), 0, static_cast<int>(Map::SizeY() * TILE_SIZE - 1));
+			int wz = GetSlopePixelZOutsideMap(wx, wy);
+			Point pt = RemapCoords(wx, wy, wz);
+			mw->viewport->scrollpos_x = pt.x - mw->viewport->virtual_width / 2;
+			mw->viewport->scrollpos_y = pt.y - mw->viewport->virtual_height / 2;
+			mw->viewport->dest_scrollpos_x = mw->viewport->scrollpos_x;
+			mw->viewport->dest_scrollpos_y = mw->viewport->scrollpos_y;
+		}
 
 		ZoomLevel desired_zoom = ZoomLevel::Normal;
 		if (distance <= 10.0f) desired_zoom = ZoomLevel::In4x;

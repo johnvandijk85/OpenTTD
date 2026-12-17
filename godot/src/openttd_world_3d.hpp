@@ -68,6 +68,7 @@ public:
 	godot::Array get_text_effects() const;
 	godot::Array get_vehicle_samples() const;
 	void spawn_wagon_showcase_at(int tx, int ty);
+	void spawn_aircraft_showcase_at(int tx, int ty);
 	godot::Dictionary get_tile_info(int tx, int ty) const;
 	bool is_world_ready() const { return this->meta.has_valid_map; }
 
@@ -162,8 +163,10 @@ private:
 	godot::MultiMeshInstance3D *mm_road_bus = nullptr;
 	godot::MultiMeshInstance3D *mm_road_tram = nullptr;
 	godot::MultiMeshInstance3D *mm_ship = nullptr;
-	godot::MultiMeshInstance3D *mm_plane = nullptr;
-	godot::MultiMeshInstance3D *mm_heli = nullptr;
+	std::array<godot::MultiMeshInstance3D *, static_cast<size_t>(Godot3DAircraftKind::Count)> mm_aircraft{};
+	std::array<godot::Ref<godot::ArrayMesh>, static_cast<size_t>(Godot3DAircraftKind::Count)> aircraft_meshes{};
+	godot::Ref<godot::ArrayMesh> rotor_mesh;
+	godot::Node3D *aircraft_showcase_root = nullptr;
 	godot::MultiMeshInstance3D *mm_rotor = nullptr;
 	godot::MultiMeshInstance3D *mm_effect = nullptr;
 

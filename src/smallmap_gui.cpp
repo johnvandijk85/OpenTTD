@@ -2179,7 +2179,7 @@ bool ScrollMainWindowTo(int x, int y, int z, bool instant)
 {
 	bool res = ScrollWindowTo(x, y, z, GetMainWindow(), instant);
 #ifdef WITH_GODOT
-	Godot3DNotifyCameraJump();
+	Godot3DNotifyCameraJumpTo(x, y, z);
 #endif
 
 	/* If a user scrolls to a tile (via what way what so ever) and already is on
