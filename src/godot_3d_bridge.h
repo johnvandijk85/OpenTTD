@@ -240,11 +240,101 @@ enum class Godot3DVehicleKind : uint8_t {
 	Effect = 5,
 };
 
+enum class Godot3DWagonKind : uint8_t {
+	Passenger = 0,
+	Mail = 1,
+	Coal = 2,
+	IronOre = 3,
+	CopperOre = 4,
+	Oil = 5,
+	Water = 6,
+	Rubber = 7,
+	Livestock = 8,
+	Goods = 9,
+	Grain = 10,
+	Wood = 11,
+	Steel = 12,
+	Paper = 13,
+	Armoured = 14,
+	Food = 15,
+	Fruit = 16,
+	Sugar = 17,
+	Toffee = 18,
+	CottonCandy = 19,
+	Cola = 20,
+	Plastic = 21,
+	Toys = 22,
+	Batteries = 23,
+	Sweets = 24,
+	Bubbles = 25,
+	FizzyDrinks = 26,
+	Count = 27,
+};
+
+inline bool Godot3DWagonHasOpenCargo(Godot3DWagonKind kind)
+{
+	switch (kind) {
+		case Godot3DWagonKind::Coal:
+		case Godot3DWagonKind::IronOre:
+		case Godot3DWagonKind::CopperOre:
+		case Godot3DWagonKind::Grain:
+		case Godot3DWagonKind::Wood:
+		case Godot3DWagonKind::Steel:
+		case Godot3DWagonKind::Paper:
+		case Godot3DWagonKind::Fruit:
+		case Godot3DWagonKind::Sugar:
+		case Godot3DWagonKind::Toffee:
+		case Godot3DWagonKind::CottonCandy:
+		case Godot3DWagonKind::Batteries:
+		case Godot3DWagonKind::Bubbles:
+		case Godot3DWagonKind::FizzyDrinks:
+			return true;
+		default:
+			return false;
+	}
+}
+
+inline const char *Godot3DWagonKindName(Godot3DWagonKind kind)
+{
+	switch (kind) {
+		case Godot3DWagonKind::Passenger:    return "passenger";
+		case Godot3DWagonKind::Mail:         return "mail";
+		case Godot3DWagonKind::Coal:         return "coal";
+		case Godot3DWagonKind::IronOre:      return "iron_ore";
+		case Godot3DWagonKind::CopperOre:    return "copper_ore";
+		case Godot3DWagonKind::Oil:          return "oil";
+		case Godot3DWagonKind::Water:        return "water";
+		case Godot3DWagonKind::Rubber:       return "rubber";
+		case Godot3DWagonKind::Livestock:    return "livestock";
+		case Godot3DWagonKind::Goods:        return "goods";
+		case Godot3DWagonKind::Grain:        return "grain";
+		case Godot3DWagonKind::Wood:         return "wood";
+		case Godot3DWagonKind::Steel:        return "steel";
+		case Godot3DWagonKind::Paper:        return "paper";
+		case Godot3DWagonKind::Armoured:     return "armoured";
+		case Godot3DWagonKind::Food:         return "food";
+		case Godot3DWagonKind::Fruit:        return "fruit";
+		case Godot3DWagonKind::Sugar:        return "sugar";
+		case Godot3DWagonKind::Toffee:       return "toffee";
+		case Godot3DWagonKind::CottonCandy:  return "cotton_candy";
+		case Godot3DWagonKind::Cola:         return "cola";
+		case Godot3DWagonKind::Plastic:      return "plastic";
+		case Godot3DWagonKind::Toys:         return "toys";
+		case Godot3DWagonKind::Batteries:    return "batteries";
+		case Godot3DWagonKind::Sweets:       return "sweets";
+		case Godot3DWagonKind::Bubbles:      return "bubbles";
+		case Godot3DWagonKind::FizzyDrinks:  return "fizzy_drinks";
+		default:                             return "goods";
+	}
+}
+
 struct Godot3DVehicleData {
 	int32_t id = -1;
 	Godot3DVehicleKind kind = Godot3DVehicleKind::Train;
 	uint8_t subtype = 0; ///< Train: 1=front; Road: 1=bus,2=tram; Air: 1=heli; Effect: 0=smoke/other
 	uint8_t variant = 0; ///< Train: 0=pax,1=coal/bulk,2=freight,3=loco; Railtype/cargo distinction
+	Godot3DWagonKind wagon_kind = Godot3DWagonKind::Goods;
+	uint8_t cargo_fill = 0; ///< 0=empty, 1=partial, 2=full
 	float gx = 0.0f;
 	float gy = 0.0f;
 	float gz = 0.0f;

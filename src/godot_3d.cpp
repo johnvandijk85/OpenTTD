@@ -1459,6 +1459,63 @@ void Godot3DFillChunkPadded(int cx, int cy, int chunk_size, int pad, std::vector
 	});
 }
 
+static Godot3DWagonKind ClassifyTrainWagonKind(CargoType cargo_type)
+{
+	if (!IsValidCargoType(cargo_type)) return Godot3DWagonKind::Goods;
+	const CargoSpec *cs = CargoSpec::Get(cargo_type);
+	if (cs == nullptr) return Godot3DWagonKind::Goods;
+
+	struct CargoMapEntry {
+		CargoLabel label;
+		Godot3DWagonKind kind;
+	};
+	static constexpr CargoMapEntry kCargoMap[] = {
+		{CT_PASSENGERS,   Godot3DWagonKind::Passenger},
+		{CT_MAIL,         Godot3DWagonKind::Mail},
+		{CT_COAL,         Godot3DWagonKind::Coal},
+		{CT_IRON_ORE,     Godot3DWagonKind::IronOre},
+		{CT_COPPER_ORE,   Godot3DWagonKind::CopperOre},
+		{CT_OIL,          Godot3DWagonKind::Oil},
+		{CT_WATER,        Godot3DWagonKind::Water},
+		{CT_RUBBER,       Godot3DWagonKind::Rubber},
+		{CT_LIVESTOCK,    Godot3DWagonKind::Livestock},
+		{CT_GOODS,        Godot3DWagonKind::Goods},
+		{CT_GRAIN,        Godot3DWagonKind::Grain},
+		{CT_WHEAT,        Godot3DWagonKind::Grain},
+		{CT_MAIZE,        Godot3DWagonKind::Grain},
+		{CT_WOOD,         Godot3DWagonKind::Wood},
+		{CT_STEEL,        Godot3DWagonKind::Steel},
+		{CT_PAPER,        Godot3DWagonKind::Paper},
+		{CT_VALUABLES,    Godot3DWagonKind::Armoured},
+		{CT_GOLD,         Godot3DWagonKind::Armoured},
+		{CT_DIAMONDS,     Godot3DWagonKind::Armoured},
+		{CT_FOOD,         Godot3DWagonKind::Food},
+		{CT_FRUIT,        Godot3DWagonKind::Fruit},
+		{CT_SUGAR,        Godot3DWagonKind::Sugar},
+		{CT_TOFFEE,       Godot3DWagonKind::Toffee},
+		{CT_COTTON_CANDY, Godot3DWagonKind::CottonCandy},
+		{CT_COLA,         Godot3DWagonKind::Cola},
+		{CT_PLASTIC,      Godot3DWagonKind::Plastic},
+		{CT_TOYS,         Godot3DWagonKind::Toys},
+		{CT_BATTERIES,    Godot3DWagonKind::Batteries},
+		{CT_CANDY,        Godot3DWagonKind::Sweets},
+		{CT_BUBBLES,      Godot3DWagonKind::Bubbles},
+		{CT_FIZZY_DRINKS, Godot3DWagonKind::FizzyDrinks},
+	};
+	for (const auto &entry : kCargoMap) {
+		if (cs->label == entry.label) return entry.kind;
+	}
+
+	if (cs->classes.Test(CargoClass::Passengers)) return Godot3DWagonKind::Passenger;
+	if (cs->classes.Test(CargoClass::Mail)) return Godot3DWagonKind::Mail;
+	if (cs->classes.Test(CargoClass::Armoured)) return Godot3DWagonKind::Armoured;
+	if (cs->classes.Test(CargoClass::Liquid)) return cs->classes.Test(CargoClass::Potable) ? Godot3DWagonKind::Water : Godot3DWagonKind::Oil;
+	if (cs->classes.Test(CargoClass::Refrigerated)) return cs->classes.Test(CargoClass::Bulk) ? Godot3DWagonKind::Fruit : Godot3DWagonKind::Food;
+	if (cs->classes.Test(CargoClass::Bulk)) return cs->classes.Test(CargoClass::Potable) ? Godot3DWagonKind::Grain : Godot3DWagonKind::Coal;
+	if (cs->classes.Test(CargoClass::Express)) return Godot3DWagonKind::Goods;
+	return Godot3DWagonKind::Goods;
+}
+
 void Godot3DCollectVehicles(std::vector<Godot3DVehicleData> &out)
 {
 	out.clear();
@@ -1481,22 +1538,25 @@ void Godot3DCollectVehicles(std::vector<Godot3DVehicleData> &out)
 			if (v->type == VehicleType::Train) {
 				const Train *t = Train::From(v);
 				vd.kind = Godot3DVehicleKind::Train;
-				vd.subtype = t->IsFrontEngine() ? 1 : 0;
+				bool is_loco = t->IsFrontEngine() || t->IsEngine() || t->IsRearDualheaded();
+				vd.subtype = is_loco ? 1 : 0;
 				vd.speed_norm = std::clamp(static_cast<float>(v->cur_speed) / 160.0f, 0.0f, 1.5f);
-				if (t->IsFrontEngine()) {
+				if (is_loco) {
 					vd.variant = 3; // Locomotive
 					vd.secondary_rgb = t->railtypes.Test(RAILTYPE_ELECTRIC) ? 0xD8A828u :
 					                   (t->railtypes.Test(RAILTYPE_MONO) || t->railtypes.Test(RAILTYPE_MAGLEV)) ? 0xE8EEF4u : 0x383C42u;
 				} else {
-					bool is_freight = IsValidCargoType(v->cargo_type) && CargoSpec::Get(v->cargo_type)->is_freight;
-					if (!is_freight) {
-						vd.variant = 0; // Passenger / Mail coach
+					vd.wagon_kind = ClassifyTrainWagonKind(v->cargo_type);
+					uint stored = v->cargo.StoredCount();
+					vd.cargo_fill = (v->cargo_cap == 0 || stored == 0) ? 0 : ((stored * 2 >= v->cargo_cap) ? 2 : 1);
+					if (vd.wagon_kind == Godot3DWagonKind::Passenger || vd.wagon_kind == Godot3DWagonKind::Mail) {
+						vd.variant = 0;
 						vd.secondary_rgb = 0xE6DFD0u;
-					} else if (v->cargo_cap > 0 && IsValidCargoType(v->cargo_type)) {
-						vd.variant = 1; // Bulk / hopper / freight
+					} else if (Godot3DWagonHasOpenCargo(vd.wagon_kind)) {
+						vd.variant = 1;
 						vd.secondary_rgb = 0x584634u;
 					} else {
-						vd.variant = 2; // Box / flatcar
+						vd.variant = 2;
 						vd.secondary_rgb = 0x6E5640u;
 					}
 				}

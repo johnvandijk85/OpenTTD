@@ -66,6 +66,8 @@ public:
 	godot::Array get_house_samples() const;
 	godot::Array get_water_samples() const;
 	godot::Array get_text_effects() const;
+	godot::Array get_vehicle_samples() const;
+	void spawn_wagon_showcase_at(int tx, int ty);
 	godot::Dictionary get_tile_info(int tx, int ty) const;
 	bool is_world_ready() const { return this->meta.has_valid_map; }
 
@@ -151,8 +153,11 @@ private:
 	godot::Ref<godot::StandardMaterial3D> coverage_mat;
 
 	godot::MultiMeshInstance3D *mm_train_loco = nullptr;
-	godot::MultiMeshInstance3D *mm_train_wagon = nullptr;
-	godot::MultiMeshInstance3D *mm_train_freight = nullptr;
+	std::array<godot::MultiMeshInstance3D *, static_cast<size_t>(Godot3DWagonKind::Count)> mm_train_wagons_empty{};
+	std::array<godot::MultiMeshInstance3D *, static_cast<size_t>(Godot3DWagonKind::Count)> mm_train_wagons_loaded{};
+	std::array<godot::Ref<godot::ArrayMesh>, static_cast<size_t>(Godot3DWagonKind::Count)> wagon_empty_meshes{};
+	std::array<godot::Ref<godot::ArrayMesh>, static_cast<size_t>(Godot3DWagonKind::Count)> wagon_loaded_meshes{};
+	godot::Node3D *wagon_showcase_root = nullptr;
 	godot::MultiMeshInstance3D *mm_road_truck = nullptr;
 	godot::MultiMeshInstance3D *mm_road_bus = nullptr;
 	godot::MultiMeshInstance3D *mm_road_tram = nullptr;

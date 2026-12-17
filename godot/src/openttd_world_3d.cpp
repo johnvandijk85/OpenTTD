@@ -1346,10 +1346,10 @@ void BuildRoadAndTram(MeshData &terrain, int tx, int ty, const Godot3DTileData &
 	}
 }
 
+#include "openttd_wagons_3d.inl"
+
 void BuildVehicleMeshes(
 	Ref<ArrayMesh> &loco,
-	Ref<ArrayMesh> &wagon_pax,
-	Ref<ArrayMesh> &wagon_freight,
 	Ref<ArrayMesh> &truck,
 	Ref<ArrayMesh> &bus,
 	Ref<ArrayMesh> &tram,
@@ -1405,48 +1405,6 @@ void BuildVehicleMeshes(
 		m.add_box(Vector3(-0.07f, 0.145f,  0.315f), Vector3(0.030f, 0.030f, 0.020f), MatColor(0.98f, 0.18f, 0.14f), 5.0f);
 		m.add_box(Vector3( 0.07f, 0.145f,  0.315f), Vector3(0.030f, 0.030f, 0.020f), MatColor(0.98f, 0.18f, 0.14f), 5.0f);
 		loco = m.build_mesh();
-	}
-	{ // Passenger / Mail Coach
-		MeshData m;
-		Color iron(0.15f, 0.15f, 0.17f, 0.0f);
-		Color steel(0.64f, 0.66f, 0.72f, 0.0f);
-		Color glass(0.12f, 0.22f, 0.34f, 0.0f);
-		m.add_box(Vector3(0, 0.055f, 0), Vector3(0.22f, 0.05f, 0.56f), iron, 3.0f);
-		m.add_wheel_axle(Vector3(0, 0.038f, -0.19f), 0.21f, 0.038f, 0.025f, iron, steel, 1.0f, 1.0f);
-		m.add_wheel_axle(Vector3(0, 0.038f,  0.19f), 0.21f, 0.038f, 0.025f, iron, steel, 1.0f, 1.0f);
-		// Livery lower band + cream upper band
-		m.add_box(Vector3(0, 0.135f, 0), Vector3(0.23f, 0.11f, 0.55f), LiveryColor(0.95f), 0.0f);
-		m.add_box(Vector3(0, 0.235f, 0), Vector3(0.23f, 0.095f, 0.55f), MatColor(0.92f, 0.89f, 0.80f), 0.0f);
-		// 5 individual passenger window bays along each side
-		for (int w = 0; w < 5; w++) {
-			float wz = -0.18f + static_cast<float>(w) * 0.09f;
-			m.add_box(Vector3(0, 0.235f, wz), Vector3(0.238f, 0.055f, 0.062f), glass, 2.0f);
-		}
-		// Dark gangway bellows + curved silver roof + rooftop HVAC pods
-		m.add_box(Vector3(0, 0.18f, -0.28f), Vector3(0.14f, 0.18f, 0.03f), iron, 3.0f);
-		m.add_box(Vector3(0, 0.18f,  0.28f), Vector3(0.14f, 0.18f, 0.03f), iron, 3.0f);
-		m.add_box(Vector3(0, 0.292f, 0), Vector3(0.215f, 0.028f, 0.54f), steel, 1.0f);
-		m.add_box(Vector3(0, 0.312f, -0.10f), Vector3(0.14f, 0.018f, 0.11f), MatColor(0.76f, 0.78f, 0.82f), 1.0f);
-		m.add_box(Vector3(0, 0.312f,  0.10f), Vector3(0.14f, 0.018f, 0.11f), MatColor(0.76f, 0.78f, 0.82f), 1.0f);
-		wagon_pax = m.build_mesh();
-	}
-	{ // Freight / Hopper Car
-		MeshData m;
-		Color iron(0.16f, 0.16f, 0.18f, 0.0f);
-		Color steel(0.58f, 0.60f, 0.64f, 0.0f);
-		m.add_box(Vector3(0, 0.055f, 0), Vector3(0.23f, 0.05f, 0.56f), iron, 3.0f);
-		m.add_wheel_axle(Vector3(0, 0.038f, -0.19f), 0.22f, 0.038f, 0.025f, iron, steel, 1.0f, 1.0f);
-		m.add_wheel_axle(Vector3(0, 0.038f,  0.19f), 0.22f, 0.038f, 0.025f, iron, steel, 1.0f, 1.0f);
-		// Ribbed weathered gondola siding + livery stripe + end ribs
-		m.add_box(Vector3(0, 0.150f, 0), Vector3(0.23f, 0.14f, 0.52f), MatColor(0.48f, 0.31f, 0.21f), 4.0f);
-		m.add_box(Vector3(0, 0.125f, 0), Vector3(0.236f, 0.042f, 0.525f), LiveryColor(0.92f), 0.0f);
-		for (int s = 0; s < 4; s++) {
-			float sz = -0.19f + static_cast<float>(s) * 0.126f;
-			m.add_box(Vector3(0, 0.155f, sz), Vector3(0.242f, 0.135f, 0.022f), MatColor(0.32f, 0.24f, 0.18f), 1.0f);
-		}
-		// Heaped dark coal/ore mound
-		m.add_pitched_roof(Vector3(0, 0.21f, 0), 0.19f, 0.46f, 0.065f, false, MatColor(0.15f, 0.15f, 0.17f), 3.0f);
-		wagon_freight = m.build_mesh();
 	}
 	{ // Freight Truck
 		MeshData m;
@@ -1998,6 +1956,8 @@ void OpenTTDWorld3D::_bind_methods()
 	ClassDB::bind_method(D_METHOD("get_house_samples"), &OpenTTDWorld3D::get_house_samples);
 	ClassDB::bind_method(D_METHOD("get_water_samples"), &OpenTTDWorld3D::get_water_samples);
 	ClassDB::bind_method(D_METHOD("get_text_effects"), &OpenTTDWorld3D::get_text_effects);
+	ClassDB::bind_method(D_METHOD("get_vehicle_samples"), &OpenTTDWorld3D::get_vehicle_samples);
+	ClassDB::bind_method(D_METHOD("spawn_wagon_showcase_at", "tx", "ty"), &OpenTTDWorld3D::spawn_wagon_showcase_at);
 	ClassDB::bind_method(D_METHOD("get_tile_info", "tx", "ty"), &OpenTTDWorld3D::get_tile_info);
 	ClassDB::bind_method(D_METHOD("is_world_ready"), &OpenTTDWorld3D::is_world_ready);
 	ClassDB::bind_method(D_METHOD("get_active_subviewport_count"), &OpenTTDWorld3D::get_active_subviewport_count);
@@ -2174,8 +2134,9 @@ void OpenTTDWorld3D::UpdateClimateVisuals(Godot3DClimate climate)
 
 void OpenTTDWorld3D::SetupVehicleMultiMeshes()
 {
-	Ref<ArrayMesh> loco, wagon_pax, wagon_freight, truck, bus, tram, ship, plane, heli, rotor, effect;
-	BuildVehicleMeshes(loco, wagon_pax, wagon_freight, truck, bus, tram, ship, plane, heli, rotor, effect);
+	Ref<ArrayMesh> loco, truck, bus, tram, ship, plane, heli, rotor, effect;
+	BuildVehicleMeshes(loco, truck, bus, tram, ship, plane, heli, rotor, effect);
+	BuildTrainWagonMeshes(this->wagon_empty_meshes, this->wagon_loaded_meshes);
 
 	auto make_mm = [&](const char *name, const Ref<ArrayMesh> &mesh) -> MultiMeshInstance3D * {
 		Ref<MultiMesh> mm;
@@ -2196,8 +2157,20 @@ void OpenTTDWorld3D::SetupVehicleMultiMeshes()
 	};
 
 	this->mm_train_loco = make_mm("TrainsLoco", loco);
-	this->mm_train_wagon = make_mm("TrainsWagon", wagon_pax);
-	this->mm_train_freight = make_mm("TrainsFreight", wagon_freight);
+	constexpr size_t kWagonCount = static_cast<size_t>(Godot3DWagonKind::Count);
+	for (size_t i = 0; i < kWagonCount; i++) {
+		Godot3DWagonKind wk = static_cast<Godot3DWagonKind>(i);
+		String nm_empty = String("TrainsWagon_") + String::utf8(Godot3DWagonKindName(wk)) + "_Empty";
+		CharString utf_empty = nm_empty.utf8();
+		this->mm_train_wagons_empty[i] = make_mm(utf_empty.get_data(), this->wagon_empty_meshes[i]);
+		if (Godot3DWagonHasOpenCargo(wk)) {
+			String nm_loaded = String("TrainsWagon_") + String::utf8(Godot3DWagonKindName(wk)) + "_Loaded";
+			CharString utf_loaded = nm_loaded.utf8();
+			this->mm_train_wagons_loaded[i] = make_mm(utf_loaded.get_data(), this->wagon_loaded_meshes[i]);
+		} else {
+			this->mm_train_wagons_loaded[i] = this->mm_train_wagons_empty[i];
+		}
+	}
 	this->mm_road_truck = make_mm("RoadTrucks", truck);
 	this->mm_road_bus = make_mm("RoadBuses", bus);
 	this->mm_road_tram = make_mm("RoadTrams", tram);
@@ -3205,7 +3178,9 @@ void OpenTTDWorld3D::UpdateVehicles(double delta)
 {
 	Godot3DCollectVehicles(this->latest_vehicles);
 
-	std::vector<std::pair<Transform3D, Color>> v_loco, v_wagon_pax, v_wagon_freight, v_truck, v_bus, v_tram, v_ship, v_plane, v_heli, v_rotor, v_effect;
+	constexpr size_t kWagonCount = static_cast<size_t>(Godot3DWagonKind::Count);
+	std::vector<std::pair<Transform3D, Color>> v_loco, v_truck, v_bus, v_tram, v_ship, v_plane, v_heli, v_rotor, v_effect;
+	std::array<std::vector<std::pair<Transform3D, Color>>, kWagonCount> v_wagons_empty, v_wagons_loaded;
 	float lerp_t = (delta >= 0.99) ? 1.0f : static_cast<float>(1.0 - std::exp(-delta * 18.0));
 
 	for (const Godot3DVehicleData &vd : this->latest_vehicles) {
@@ -3262,9 +3237,16 @@ void OpenTTDWorld3D::UpdateVehicles(double delta)
 
 		switch (vd.kind) {
 			case Godot3DVehicleKind::Train:
-				if (vd.subtype == 1) v_loco.emplace_back(tr, col);
-				else if (vd.variant == 0) v_wagon_pax.emplace_back(tr, col);
-				else v_wagon_freight.emplace_back(tr, col);
+				if (vd.subtype == 1) {
+					v_loco.emplace_back(tr, col);
+				} else {
+					size_t wi = std::min(static_cast<size_t>(vd.wagon_kind), kWagonCount - 1);
+					if (Godot3DWagonHasOpenCargo(vd.wagon_kind) && vd.cargo_fill > 0) {
+						v_wagons_loaded[wi].emplace_back(tr, col);
+					} else {
+						v_wagons_empty[wi].emplace_back(tr, col);
+					}
+				}
 				break;
 			case Godot3DVehicleKind::Road:
 				if (vd.subtype == 1) v_bus.emplace_back(tr, col);
@@ -3293,8 +3275,12 @@ void OpenTTDWorld3D::UpdateVehicles(double delta)
 	}
 
 	UpdateMultiMeshList(this->mm_train_loco, v_loco);
-	UpdateMultiMeshList(this->mm_train_wagon, v_wagon_pax);
-	UpdateMultiMeshList(this->mm_train_freight, v_wagon_freight);
+	for (size_t wi = 0; wi < kWagonCount; wi++) {
+		UpdateMultiMeshList(this->mm_train_wagons_empty[wi], v_wagons_empty[wi]);
+		if (Godot3DWagonHasOpenCargo(static_cast<Godot3DWagonKind>(wi))) {
+			UpdateMultiMeshList(this->mm_train_wagons_loaded[wi], v_wagons_loaded[wi]);
+		}
+	}
 	UpdateMultiMeshList(this->mm_road_truck, v_truck);
 	UpdateMultiMeshList(this->mm_road_bus, v_bus);
 	UpdateMultiMeshList(this->mm_road_tram, v_tram);
@@ -4294,4 +4280,90 @@ Array OpenTTDWorld3D::get_visible_labels() const
 bool OpenTTDWorld3D::is_town_view_open(int town_id) const
 {
 	return Godot3DIsTownViewOpen(static_cast<int32_t>(town_id));
+}
+
+Array OpenTTDWorld3D::get_vehicle_samples() const
+{
+	Array arr;
+	for (const Godot3DVehicleData &vd : this->latest_vehicles) {
+		Dictionary d;
+		d["id"] = static_cast<int64_t>(vd.id);
+		d["kind"] = static_cast<int64_t>(vd.kind);
+		d["subtype"] = static_cast<int64_t>(vd.subtype);
+		d["wagon_kind"] = String::utf8(Godot3DWagonKindName(vd.wagon_kind));
+		d["cargo_fill"] = static_cast<int64_t>(vd.cargo_fill);
+		d["gx"] = vd.gx;
+		d["gy"] = vd.gy;
+		d["gz"] = vd.gz;
+		arr.push_back(d);
+	}
+	return arr;
+}
+
+void OpenTTDWorld3D::spawn_wagon_showcase_at(int tx, int ty)
+{
+	if (this->wagon_showcase_root != nullptr) {
+		this->wagon_showcase_root->queue_free();
+		this->wagon_showcase_root = nullptr;
+	}
+	this->wagon_showcase_root = memnew(Node3D);
+	this->wagon_showcase_root->set_name("WagonShowcase");
+	this->add_child(this->wagon_showcase_root);
+
+	auto add_item = [&](const Ref<ArrayMesh> &mesh, const Vector3 &pos, const Color &livery) {
+		if (mesh.is_null()) return;
+		Ref<MultiMesh> mm;
+		mm.instantiate();
+		mm->set_transform_format(MultiMesh::TRANSFORM_3D);
+		mm->set_use_colors(false);
+		mm->set_use_custom_data(true);
+		mm->set_mesh(mesh);
+		mm->set_instance_count(1);
+		mm->set_visible_instance_count(1);
+		mm->set_instance_transform(0, Transform3D(Basis(), pos));
+		mm->set_instance_custom_data(0, livery);
+
+		MultiMeshInstance3D *inst = memnew(MultiMeshInstance3D);
+		inst->set_multimesh(mm);
+		inst->set_material_override(this->vehicle_mat);
+		this->wagon_showcase_root->add_child(inst);
+	};
+
+	const Color kLiveries[3] = {
+		Color(0.84f, 0.20f, 0.18f, 1.0f),
+		Color(0.18f, 0.46f, 0.86f, 1.0f),
+		Color(0.18f, 0.64f, 0.34f, 1.0f),
+	};
+
+	constexpr size_t kWagonCount = static_cast<size_t>(Godot3DWagonKind::Count);
+	int col = 0;
+	int row = 0;
+	for (size_t i = 0; i < kWagonCount; i++) {
+		Godot3DWagonKind wk = static_cast<Godot3DWagonKind>(i);
+		bool has_open = Godot3DWagonHasOpenCargo(wk);
+		Color liv = kLiveries[i % 3];
+
+		if (has_open) {
+			float px0 = static_cast<float>(tx) + 0.5f + static_cast<float>(col) * 0.55f;
+			float pz0 = static_cast<float>(ty) + 0.5f + static_cast<float>(row) * 0.85f;
+			float py0 = this->SampleHeightAt(px0, pz0) + 0.02f;
+			add_item(this->wagon_empty_meshes[i], Vector3(px0, py0, pz0), liv);
+			col++;
+
+			float px1 = static_cast<float>(tx) + 0.5f + static_cast<float>(col) * 0.55f;
+			float py1 = this->SampleHeightAt(px1, pz0) + 0.02f;
+			add_item(this->wagon_loaded_meshes[i], Vector3(px1, py1, pz0), liv);
+			col++;
+		} else {
+			float px = static_cast<float>(tx) + 0.5f + static_cast<float>(col) * 0.55f;
+			float pz = static_cast<float>(ty) + 0.5f + static_cast<float>(row) * 0.85f;
+			float py = this->SampleHeightAt(px, pz) + 0.02f;
+			add_item(this->wagon_loaded_meshes[i], Vector3(px, py, pz), liv);
+			col++;
+		}
+		if (col >= 10) {
+			col = 0;
+			row++;
+		}
+	}
 }
