@@ -30,16 +30,24 @@ float vnoise(vec2 p) {
 	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
+vec3 sky_env_reflection(vec3 refl_dir) {
+	float h = clamp(refl_dir.y, 0.0, 1.0);
+	vec3 horizon = vec3(0.24, 0.42, 0.62);
+	vec3 zenith = vec3(0.08, 0.22, 0.48);
+	return mix(horizon, zenith, smoothstep(0.0, 0.65, h));
+}
+
 void vertex() {
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_flow = UV2;
 	float flow_len = clamp(length(UV2), 0.0, 1.3);
-	float w = sin(v_world_pos.x * 2.1 + v_world_pos.z * 0.8 + TIME * 1.8) * 0.5
-	        + cos(v_world_pos.x * -1.3 + v_world_pos.z * 2.4 - TIME * 1.4) * 0.5;
-	float chop = sin(v_world_pos.x * 9.5 + v_world_pos.z * 7.2 - TIME * 6.5) * 0.5
-	           + cos(v_world_pos.x * 6.3 - v_world_pos.z * 11.4 + TIME * 5.2) * 0.5;
-	VERTEX.y += w * 0.010 + chop * 0.012 * flow_len;
+	// Restrained vertical swell so water always stays cleanly below adjacent land corners (-0.09 offset)
+	float w = sin(v_world_pos.x * 2.1 + v_world_pos.z * 0.9 + TIME * 1.9) * 0.5
+	        + cos(v_world_pos.x * -1.4 + v_world_pos.z * 2.5 - TIME * 1.5) * 0.5;
+	float chop = sin(v_world_pos.x * 9.8 + v_world_pos.z * 7.4 - TIME * 6.8) * 0.5
+	           + cos(v_world_pos.x * 6.1 - v_world_pos.z * 11.6 + TIME * 5.6) * 0.5;
+	VERTEX.y += w * 0.011 + chop * 0.014 * flow_len;
 }
 
 void fragment() {
@@ -47,28 +55,41 @@ void fragment() {
 	vec2 p = v_world_pos.xz;
 	float fw = max(max(fwidth(p.x), fwidth(p.y)), 0.001);
 	float nyq4 = 1.0 - smoothstep(0.08, 0.22, fw);
-	float nyq5 = 1.0 - smoothstep(0.05, 0.15, fw);
-	float bump_fade = 1.0 - smoothstep(0.18, 0.55, fw);
+	float nyq5 = 1.0 - smoothstep(0.045, 0.14, fw);
+	float nyq6 = 1.0 - smoothstep(0.02, 0.075, fw);
+	float bump_fade = 1.0 - smoothstep(0.10, 0.36, fw);
 
-	// 5 non-axis-aligned angled wave swells (avoids checkerboard patterns)
-	vec2 d1 = vec2(0.956, 0.292);
-	vec2 d2 = vec2(-0.454, 0.891);
-	vec2 d3 = vec2(0.788, -0.616);
-	vec2 d4 = vec2(-0.883, -0.469);
-	vec2 d5 = vec2(0.242, 0.970);
+	// 6 non-axis-aligned multi-directional wave swells + fine capillary ripples
+	vec2 d1 = vec2(0.860, 0.510);
+	vec2 d2 = vec2(-0.580, 0.815);
+	vec2 d3 = vec2(0.766, -0.643);
+	vec2 d4 = vec2(-0.914, -0.407);
+	vec2 d5 = vec2(0.276, 0.961);
+	vec2 d6 = vec2(-0.669, 0.743);
 
-	float p1 = dot(p, d1) * 5.2 + t * 1.9;
-	float p2 = dot(p, d2) * 8.7 - t * 2.3;
-	float p3 = dot(p, d3) * 14.3 + t * 2.9;
-	float p4 = dot(p, d4) * 23.0 - t * 3.6;
-	float p5 = dot(p, d5) * 34.0 + t * 4.2;
+	float env_swell = 0.82 + 0.18 * sin(dot(p, vec2(0.32, 0.24)) - t * 0.55);
+	float p1 = dot(p, d1) * 3.4 + t * 1.8;
+	float p2 = dot(p, d2) * 6.3 - t * 2.2;
+	float p3 = dot(p, d3) * 11.7 + t * 2.9;
+	float p4 = dot(p, d4) * 21.2 - t * 3.7;
+	float p5 = dot(p, d5) * 34.5 + t * 4.5;
+	float p6 = dot(p, d6) * 51.0 - t * 5.4;
 
-	float h = sin(p1) * 0.34 + sin(p2) * 0.26 + sin(p3) * 0.20 + sin(p4) * 0.12 * nyq4 + sin(p5) * 0.08 * nyq5;
-	vec2 grad = (d1 * cos(p1) * 0.34
-	           + d2 * cos(p2) * 0.32
+	// Subtle crest sharpening (trochoidal ridge feel)
+	float s1 = sin(p1) + 0.20 * sin(p1 * 2.0);
+	float s2 = sin(p2) + 0.16 * sin(p2 * 2.0);
+	float h = (s1 * 0.30 + s2 * 0.24 + sin(p3) * 0.20 + sin(p4) * 0.13 * nyq4 + sin(p5) * 0.08 * nyq5 + sin(p6) * 0.05 * nyq6) * env_swell * bump_fade;
+
+	vec2 grad = (d1 * (cos(p1) + 0.40 * cos(p1 * 2.0)) * 0.34
+	           + d2 * (cos(p2) + 0.32 * cos(p2 * 2.0)) * 0.30
 	           + d3 * cos(p3) * 0.28
-	           + d4 * cos(p4) * 0.20 * nyq4
-	           + d5 * cos(p5) * 0.14 * nyq5) * bump_fade;
+	           + d4 * cos(p4) * 0.22 * nyq4
+	           + d5 * cos(p5) * 0.16 * nyq5
+	           + d6 * cos(p6) * 0.12 * nyq6) * (bump_fade * env_swell);
+
+	// Detect shallow coastal water / rivers / canals softly via OpenTTD vertex color contract
+	float shallow_mask = smoothstep(0.115, 0.178, COLOR.r);
+	float coast_mask = smoothstep(0.163, 0.179, COLOR.r);
 
 	float flow_mag = length(v_flow);
 	float rapids = smoothstep(0.08, 0.85, flow_mag);
@@ -81,50 +102,78 @@ void fragment() {
 		float along = dot(p, flow_dir);
 		float across = dot(p, flow_perp);
 
-		// Downhill current streaks & domain-warped frothy foam
-		float s1 = vnoise(vec2(across * 9.0, along * 2.1 - t * 5.2));
-		float s2 = vnoise(vec2(across * 16.5 + 4.3, along * 3.6 - t * 7.8));
-		float streaks = mix(s1, s1 * 0.56 + s2 * 0.44, nyq4);
+		// Lively downhill current streaks & domain-warped billowing foam
+		float st1 = vnoise(vec2(across * 9.5, along * 2.0 - t * 6.0));
+		float st2 = vnoise(vec2(across * 17.5 + 4.3, along * 3.8 - t * 9.2));
+		float streaks = mix(st1, st1 * 0.54 + st2 * 0.46, nyq4);
 
-		float warp = (s1 - 0.5) * 1.4;
-		float f1 = vnoise(vec2(across * 7.5 + warp, along * 5.2 - t * 4.2));
-		float f2 = vnoise(vec2(across * 14.5 - warp, along * 10.2 - t * 6.5));
-		float froth = f1 * 0.65 + f2 * 0.35 * nyq4;
+		float warp = (st1 - 0.5) * 1.6;
+		float f1 = vnoise(vec2(across * 7.8 + warp, along * 5.6 - t * 4.8));
+		float f2 = vnoise(vec2(across * 15.8 - warp, along * 11.2 - t * 7.4));
+		float froth = f1 * 0.62 + f2 * 0.38 * nyq4;
 
-		float foam_pat = streaks * 0.60 + froth * 0.40;
-		float foam_edge = smoothstep(0.66 - rapids * 0.36, 0.90 - rapids * 0.22, foam_pat) * smoothstep(0.06, 0.55, flow_mag);
-		float foam_core = smoothstep(0.32, 0.92, flow_mag) * smoothstep(0.38, 0.78, streaks * 0.72 + froth * 0.28);
-		whitewater = clamp(foam_edge * 0.74 + foam_core * 0.48, 0.0, 0.86);
+		float foam_pat = streaks * 0.58 + froth * 0.42;
+		float foam_edge = smoothstep(0.64 - rapids * 0.36, 0.88 - rapids * 0.22, foam_pat) * smoothstep(0.05, 0.52, flow_mag);
+		float foam_core = smoothstep(0.28, 0.90, flow_mag) * smoothstep(0.35, 0.76, streaks * 0.70 + froth * 0.30);
+		whitewater = clamp(foam_edge * 0.78 + foam_core * 0.52, 0.0, 0.90);
 
-		// High-energy downhill chop ripples
-		float r1 = along * 18.0 - t * 9.0 + across * 4.5;
-		float r2 = along * 13.0 - t * 7.2 - across * 7.5;
-		rapid_grad = (flow_dir * cos(r1) * 0.75 + flow_perp * cos(r2) * 0.55) * (rapids * bump_fade * nyq4);
+		// Energetic downhill standing-wave chop
+		float r1 = along * 20.0 - t * 10.2 + across * 4.8;
+		float r2 = along * 14.0 - t * 8.0 - across * 7.8;
+		rapid_grad = (flow_dir * cos(r1) * 0.85 + flow_perp * cos(r2) * 0.62) * (rapids * bump_fade * nyq4);
 	}
+
+	// Organic animated shallow caustic lace & gentle broken coastal lapping foam (seam-safe)
+	float ca1 = vnoise(p * 4.4 + vec2(t * 0.48, -t * 0.34));
+	float ca2 = vnoise(p * 6.0 + vec2(-t * 0.38, t * 0.52));
+	float caustics = pow(clamp(1.0 - abs(ca1 - ca2) * 2.3, 0.0, 1.0), 3.0) * nyq4 * (0.28 + 0.72 * shallow_mask);
+
+	float surf_n = vnoise(p * 5.2 + vec2(t * 0.62, -t * 0.44));
+	float surf_n2 = vnoise(p * 10.8 - vec2(t * 0.85, t * 0.52));
+	float surf_lace = smoothstep(0.68, 0.90, surf_n * 0.55 + surf_n2 * 0.45 * nyq4 + h * 0.16);
+	float coast_foam = surf_lace * coast_mask * (1.0 - rapids) * 0.34;
+	whitewater = clamp(whitewater + coast_foam, 0.0, 0.92);
 
 	vec2 total_grad = grad + rapid_grad;
 	vec3 base_n = normalize(v_world_normal);
-	vec3 tan_x = normalize(vec3(base_n.y, -base_n.x, 0.0));
+	vec3 tan_x = abs(base_n.y) > 0.15 ? normalize(vec3(base_n.y, -base_n.x, 0.0)) : vec3(0.0, 0.0, 1.0);
 	vec3 tan_z = normalize(cross(tan_x, base_n));
-	vec3 w_norm = normalize(base_n - tan_x * (total_grad.x * wave_strength) - tan_z * (total_grad.y * wave_strength));
+	vec3 w_norm = normalize(base_n - tan_x * (total_grad.x * wave_strength * 1.15) - tan_z * (total_grad.y * wave_strength * 1.15));
 	// Transform perturbed sloped world normal into VIEW SPACE for Godot 4
 	NORMAL = normalize((VIEW_MATRIX * vec4(w_norm, 0.0)).xyz);
 
-	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.6);
-	float crest = smoothstep(0.62, 0.96, 0.5 + 0.45 * h);
+	vec3 w_view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+	vec3 refl_w = reflect(-w_view, w_norm);
+	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.4);
+	float crest = smoothstep(0.58, 0.95, 0.5 + 0.48 * h);
 
-	vec3 tint = mix(shallow_colour, deep_colour, clamp(0.48 + 0.32 * h, 0.0, 1.0));
-	vec3 base_water = mix(srgb_to_linear(COLOR.rgb) * 0.55, tint, 0.72);
-	base_water = mix(base_water, vec3(0.08, 0.36, 0.48), rapids * 0.55);
+	// Rich depth tint: deep open-sea sapphire to clear shallow coastal turquoise
+	vec3 deep_mix = mix(deep_colour, shallow_colour, clamp(0.34 - 0.28 * h + shallow_mask * 0.54, 0.0, 1.0));
+	vec3 turquoise_lift = vec3(0.055, 0.36, 0.42);
+	vec3 base_water = mix(srgb_to_linear(COLOR.rgb) * 0.48, deep_mix, 0.74);
+	base_water = mix(base_water, turquoise_lift, shallow_mask * 0.32);
+	base_water = mix(base_water, vec3(0.09, 0.42, 0.54), rapids * 0.58);
+	base_water += vec3(0.06, 0.14, 0.15) * caustics * (1.0 - whitewater * 0.7);
 
-	vec3 sky_bounce = vec3(0.18, 0.34, 0.56);
-	vec3 col = mix(base_water, sky_bounce, fresnel * 0.46 * (1.0 - whitewater * 0.65));
-	col = mix(col, vec3(0.55, 0.70, 0.82), crest * 0.10);
-	col = mix(col, vec3(0.76, 0.85, 0.92), whitewater);
+	// Capped Fresnel sky reflection keeps far ocean sapphire-blue (prevents grazing silver-white washout)
+	vec3 sky_refl = sky_env_reflection(refl_w);
+	float fres_w = min(fresnel * 0.36, 0.24) * (1.0 - whitewater * 0.68);
+	vec3 col = mix(base_water, sky_refl, fres_w);
+	col = mix(col, vec3(0.16, 0.50, 0.58), crest * (0.11 + 0.08 * shallow_mask) * bump_fade * (1.0 - whitewater));
+	col = mix(col, vec3(0.84, 0.91, 0.96), whitewater);
+
+	// Smooth organic Nyquist-safe ripple sparkle roughness modulation for crisp sun glints
+	float gl_a = sin(dot(p, vec2(17.3, 11.7)) + t * 2.9);
+	float gl_b = sin(dot(p, vec2(-13.1, 19.4)) - t * 3.4);
+	float gl_c = vnoise(p * 12.5 + vec2(t * 1.1, -t * 0.9));
+	float sparkle = smoothstep(0.84, 0.99, (gl_a * gl_b * 0.5 + 0.5) * 0.55 + gl_c * 0.45) * smoothstep(0.28, 0.80, crest) * nyq5 * (1.0 - whitewater);
 
 	ALBEDO = clamp(col, 0.0, 1.0);
-	ROUGHNESS = mix(0.06, 0.62, whitewater);
-	METALLIC = mix(0.14, 0.02, whitewater);
-	SPECULAR = mix(0.92, 0.35, whitewater);
-	ALPHA = mix(0.92, 0.98, whitewater);
+	ROUGHNESS = mix(mix(0.075, 0.028, sparkle), 0.64, whitewater);
+	METALLIC = mix(0.06, 0.02, whitewater);
+	SPECULAR = mix(0.76, 0.34, whitewater);
+	CLEARCOAT = mix(0.42, 0.0, whitewater);
+	CLEARCOAT_ROUGHNESS = mix(0.045, 0.35, whitewater);
+	EMISSION = vec3(0.14, 0.18, 0.22) * sparkle * (0.5 + min(fresnel, 0.7) * 0.6);
+	ALPHA = mix(mix(0.95, 0.89, shallow_mask * 0.65), 0.99, whitewater);
 }
