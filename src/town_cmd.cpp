@@ -47,6 +47,7 @@
 #include "core/pool_func.hpp"
 #include "town.h"
 #include "town_kdtree.h"
+#include "metro.h"
 #include "townname_func.h"
 #include "core/random_func.hpp"
 #include "core/backup_type.hpp"
@@ -2725,6 +2726,13 @@ static HouseZone GetEffectiveBuildingZone(const Town *t, TileIndex tile, uint8_t
 				uint8_t tier = (IsTileType(rs->xy, TileType::Station) && HasRoadTypeTram(rs->xy)) ? 2 : 1;
 				consider(tier, DistanceSquare(tile, rs->xy));
 			}
+		}
+		if (st->facilities.Test(StationFacility::Metro)) {
+			uint32_t min_d = UINT32_MAX;
+			for (TileIndex mt : GetMetroSystem().GetStationTiles(st->index)) {
+				min_d = std::min(min_d, DistanceSquare(tile, mt));
+			}
+			consider(3, min_d);
 		}
 	}
 

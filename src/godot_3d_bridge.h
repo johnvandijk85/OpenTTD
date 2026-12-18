@@ -181,6 +181,15 @@ struct Godot3DWorldMeta {
 	bool in_title_menu = false;
 };
 
+struct Godot3DMetroCellData {
+	uint8_t kind = 0;       ///< 0=none, 1=tunnel, 2=station, 3=depot, 4=ramp_to_deep, 5=ramp_to_shallow
+	uint8_t track_bits = 0; ///< 4-bit cardinal mask (1=NW, 2=SW, 4=SE, 8=NE)
+	uint8_t dir = 0;
+	uint8_t line_color = 0; ///< 0=default concrete, 1..10 = metro line color_index + 1
+	uint16_t station_id = 0xFFFFu;
+	bool has_interchange_shaft = false;
+};
+
 struct Godot3DTileData {
 	uint8_t corner_n = 0;
 	uint8_t corner_w = 0;
@@ -231,6 +240,7 @@ struct Godot3DTileData {
 	uint8_t house_style = 0; ///< Synchronized random bits across multi-tile buildings
 	uint16_t extra_id = 0;
 	uint32_t owner_rgb = 0x909090u;
+	Godot3DMetroCellData metro[2]{};
 };
 
 enum class Godot3DVehicleKind : uint8_t {
@@ -808,5 +818,70 @@ struct Godot3DUrbanistDemoInfo {
 
 bool Godot3DSetupUrbanistDemo(Godot3DUrbanistDemoInfo &out);
 int32_t Godot3DOpenUrbanistWindow(int32_t mode, int32_t arg1, int32_t arg2);
+
+/* Underground Metro Bridge API */
+struct Godot3DMetroTrainData {
+	int32_t id = 0;
+	int32_t line_id = 0;
+	uint8_t model = 0;      ///< 0=ClassicTube, 1=Stainless, 2=RapidArticulated, 3=AutomatedGlass
+	uint8_t line_color = 0; ///< 0..9
+	uint8_t num_cars = 3;
+	uint8_t level = 0;
+	float gx = 0.0f;
+	float gy = 0.0f;
+	float gz = 0.0f;
+	float yaw_rad = 0.0f;
+	float pitch_rad = 0.0f;
+	uint16_t passengers = 0;
+	uint16_t capacity = 240;
+	bool at_station = false;
+};
+
+struct Godot3DMetroLineSummary {
+	int32_t id = 0;
+	std::string name;
+	uint8_t color_index = 0;
+	bool is_loop = false;
+	bool path_valid = false;
+	int32_t train_count = 0;
+	uint32_t riders_this_month = 0;
+	int64_t profit_this_month = 0;
+	std::vector<int32_t> stop_ids;
+	std::vector<std::string> stop_names;
+};
+
+struct Godot3DMetroCatalogEntry {
+	uint8_t model = 0;
+	std::string name;
+	int32_t intro_year = 1925;
+	bool available = false;
+	uint16_t capacity = 240;
+	uint16_t speed_kmh = 65;
+	uint8_t num_cars = 3;
+	int64_t buy_cost = 85000;
+	int64_t run_cost = 4200;
+};
+
+void Godot3DGetMetroTrains(std::vector<Godot3DMetroTrainData> &out);
+void Godot3DGetMetroLines(std::vector<Godot3DMetroLineSummary> &out);
+void Godot3DGetMetroCatalog(std::vector<Godot3DMetroCatalogEntry> &out);
+int32_t Godot3DGetMetroStationAtTile(int32_t tx, int32_t ty, int32_t level);
+bool Godot3DHasMetroDepotAtTile(int32_t tx, int32_t ty, int32_t level);
+void Godot3DGetMetroTileCatchment(int32_t tx, int32_t ty, int32_t axis, int32_t length, std::vector<Godot3DCoverageTile> &out);
+
+bool Godot3DMetroBuildTunnel(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t level, std::string &err);
+bool Godot3DMetroBuildStation(int32_t tx, int32_t ty, int32_t level, int32_t axis, int32_t length, std::string &err);
+bool Godot3DMetroBuildRamp(int32_t tx, int32_t ty, int32_t dir, std::string &err);
+bool Godot3DMetroBuildDepot(int32_t tx, int32_t ty, int32_t level, int32_t dir, std::string &err);
+bool Godot3DMetroDemolish(int32_t tx, int32_t ty, int32_t level, std::string &err);
+
+int32_t Godot3DMetroCreateLine(const std::string &name, int32_t color_index, std::string &err);
+bool Godot3DMetroDeleteLine(int32_t line_id, std::string &err);
+bool Godot3DMetroAddLineStop(int32_t line_id, int32_t station_id, std::string &err);
+bool Godot3DMetroRemoveLineStop(int32_t line_id, int32_t stop_idx, std::string &err);
+bool Godot3DMetroToggleLineLoop(int32_t line_id, std::string &err);
+bool Godot3DMetroSetLineColor(int32_t line_id, int32_t color_index, std::string &err);
+int32_t Godot3DMetroBuyTrain(int32_t line_id, int32_t model, std::string &err);
+bool Godot3DMetroSellTrain(int32_t train_id, std::string &err);
 
 #endif /* GODOT_3D_BRIDGE_H */

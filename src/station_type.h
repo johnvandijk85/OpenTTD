@@ -53,6 +53,7 @@ enum class StationFacility : uint8_t {
 	BusStop   = 2, ///< Station with bus stops
 	Airport   = 3, ///< Station with an airport
 	Dock      = 4, ///< Station with a dock
+	Metro     = 5, ///< Station with underground metro platforms
 	Waypoint  = 7, ///< Station is a waypoint
 };
 

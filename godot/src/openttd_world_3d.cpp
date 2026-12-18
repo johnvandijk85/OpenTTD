@@ -1504,6 +1504,7 @@ void BuildRoadAndTram(MeshData &terrain, int tx, int ty, const Godot3DTileData &
 #include "openttd_aircraft_3d.inl"
 #include "openttd_trucks_3d.inl"
 #include "openttd_trams_3d.inl"
+#include "openttd_metro_3d.inl"
 
 void BuildVehicleMeshes(
 	Ref<ArrayMesh> &loco,
@@ -2040,6 +2041,46 @@ void OpenTTDWorld3D::_bind_methods()
 	ClassDB::bind_method(D_METHOD("get_tile_info", "tx", "ty"), &OpenTTDWorld3D::get_tile_info);
 	ClassDB::bind_method(D_METHOD("is_world_ready"), &OpenTTDWorld3D::is_world_ready);
 	ClassDB::bind_method(D_METHOD("get_active_subviewport_count"), &OpenTTDWorld3D::get_active_subviewport_count);
+
+	ClassDB::bind_method(D_METHOD("set_underground_view", "enabled", "active_level"), &OpenTTDWorld3D::set_underground_view, DEFVAL(0));
+	ClassDB::bind_method(D_METHOD("is_underground_view"), &OpenTTDWorld3D::is_underground_view);
+	ClassDB::bind_method(D_METHOD("get_underground_level"), &OpenTTDWorld3D::get_underground_level);
+	ClassDB::bind_method(D_METHOD("set_metro_tool", "tool", "axis", "length", "dir"), &OpenTTDWorld3D::set_metro_tool, DEFVAL(0), DEFVAL(2), DEFVAL(0));
+	ClassDB::bind_method(D_METHOD("get_metro_tool"), &OpenTTDWorld3D::get_metro_tool);
+	ClassDB::bind_method(D_METHOD("is_metro_tool_active"), &OpenTTDWorld3D::is_metro_tool_active);
+	ClassDB::bind_method(D_METHOD("set_metro_pick_line", "line_id"), &OpenTTDWorld3D::set_metro_pick_line);
+	ClassDB::bind_method(D_METHOD("get_metro_pick_line"), &OpenTTDWorld3D::get_metro_pick_line);
+	ClassDB::bind_method(D_METHOD("clear_metro_tools"), &OpenTTDWorld3D::clear_metro_tools);
+	ClassDB::bind_method(D_METHOD("raycast_metro_tile", "screen_pos", "level"), &OpenTTDWorld3D::raycast_metro_tile, DEFVAL(-1));
+	ClassDB::bind_method(D_METHOD("raycast_metro_depot", "screen_pos"), &OpenTTDWorld3D::raycast_metro_depot);
+	ClassDB::bind_method(D_METHOD("try_click_metro_depot", "screen_pos"), &OpenTTDWorld3D::try_click_metro_depot);
+	ClassDB::bind_method(D_METHOD("project_metro_tile_to_screen", "tx", "ty", "level"), &OpenTTDWorld3D::project_metro_tile_to_screen);
+	ClassDB::bind_method(D_METHOD("update_metro_hover", "screen_pos"), &OpenTTDWorld3D::update_metro_hover);
+	ClassDB::bind_method(D_METHOD("handle_metro_mouse_button", "screen_pos", "pressed"), &OpenTTDWorld3D::handle_metro_mouse_button);
+
+	ClassDB::bind_method(D_METHOD("get_metro_lines"), &OpenTTDWorld3D::get_metro_lines);
+	ClassDB::bind_method(D_METHOD("get_metro_catalog"), &OpenTTDWorld3D::get_metro_catalog);
+	ClassDB::bind_method(D_METHOD("get_metro_trains"), &OpenTTDWorld3D::get_metro_trains);
+	ClassDB::bind_method(D_METHOD("get_metro_station_at_tile", "tx", "ty", "level"), &OpenTTDWorld3D::get_metro_station_at_tile, DEFVAL(-1));
+	ClassDB::bind_method(D_METHOD("metro_build_tunnel", "x0", "y0", "x1", "y1", "level"), &OpenTTDWorld3D::metro_build_tunnel);
+	ClassDB::bind_method(D_METHOD("metro_build_station", "tx", "ty", "level", "axis", "length"), &OpenTTDWorld3D::metro_build_station);
+	ClassDB::bind_method(D_METHOD("metro_build_ramp", "tx", "ty", "dir"), &OpenTTDWorld3D::metro_build_ramp);
+	ClassDB::bind_method(D_METHOD("metro_build_depot", "tx", "ty", "level", "dir"), &OpenTTDWorld3D::metro_build_depot);
+	ClassDB::bind_method(D_METHOD("metro_demolish", "tx", "ty", "level"), &OpenTTDWorld3D::metro_demolish);
+	ClassDB::bind_method(D_METHOD("metro_create_line", "name", "color_index"), &OpenTTDWorld3D::metro_create_line);
+	ClassDB::bind_method(D_METHOD("metro_delete_line", "line_id"), &OpenTTDWorld3D::metro_delete_line);
+	ClassDB::bind_method(D_METHOD("metro_add_line_stop", "line_id", "station_id"), &OpenTTDWorld3D::metro_add_line_stop);
+	ClassDB::bind_method(D_METHOD("metro_remove_line_stop", "line_id", "stop_idx"), &OpenTTDWorld3D::metro_remove_line_stop);
+	ClassDB::bind_method(D_METHOD("metro_toggle_line_loop", "line_id"), &OpenTTDWorld3D::metro_toggle_line_loop);
+	ClassDB::bind_method(D_METHOD("metro_set_line_color", "line_id", "color_index"), &OpenTTDWorld3D::metro_set_line_color);
+	ClassDB::bind_method(D_METHOD("metro_buy_train", "line_id", "model"), &OpenTTDWorld3D::metro_buy_train);
+	ClassDB::bind_method(D_METHOD("metro_sell_train", "train_id"), &OpenTTDWorld3D::metro_sell_train);
+	ClassDB::bind_method(D_METHOD("get_last_metro_error"), &OpenTTDWorld3D::get_last_metro_error);
+
+	ADD_SIGNAL(MethodInfo("underground_view_changed", PropertyInfo(Variant::BOOL, "enabled"), PropertyInfo(Variant::INT, "active_level")));
+	ADD_SIGNAL(MethodInfo("metro_feedback", PropertyInfo(Variant::BOOL, "ok"), PropertyInfo(Variant::STRING, "message")));
+	ADD_SIGNAL(MethodInfo("metro_changed"));
+	ADD_SIGNAL(MethodInfo("metro_depot_clicked", PropertyInfo(Variant::INT, "tx"), PropertyInfo(Variant::INT, "ty"), PropertyInfo(Variant::INT, "level")));
 }
 
 void OpenTTDWorld3D::_ready()
@@ -2114,6 +2155,39 @@ void OpenTTDWorld3D::SetupMaterials()
 	this->coverage_mat->set_flag(BaseMaterial3D::FLAG_ALBEDO_FROM_VERTEX_COLOR, true);
 	this->coverage_mat->set_albedo(Color(1.0f, 1.0f, 1.0f, 1.0f));
 	this->coverage_mat->set_render_priority(2);
+
+	Ref<Shader> xray_shader = loader->load("res://shaders/openttd_xray_3d.gdshader");
+	this->terrain_xray_mat.instantiate();
+	if (xray_shader.is_valid()) this->terrain_xray_mat->set_shader(xray_shader);
+	this->terrain_xray_mat->set_shader_parameter("xray_alpha", 0.25f);
+	this->terrain_xray_mat->set_shader_parameter("grid_alpha", 0.36f);
+	this->terrain_xray_mat->set_shader_parameter("tint_color", Color(0.40f, 0.68f, 0.94f));
+	this->terrain_xray_mat->set_shader_parameter("building_mode", 0.0f);
+	this->terrain_xray_mat->set_render_priority(2);
+
+	this->water_xray_mat.instantiate();
+	if (xray_shader.is_valid()) this->water_xray_mat->set_shader(xray_shader);
+	this->water_xray_mat->set_shader_parameter("xray_alpha", 0.22f);
+	this->water_xray_mat->set_shader_parameter("grid_alpha", 0.15f);
+	this->water_xray_mat->set_shader_parameter("tint_color", Color(0.18f, 0.56f, 0.90f));
+	this->water_xray_mat->set_shader_parameter("building_mode", 0.0f);
+	this->water_xray_mat->set_render_priority(2);
+
+	this->building_xray_mat.instantiate();
+	if (xray_shader.is_valid()) this->building_xray_mat->set_shader(xray_shader);
+	this->building_xray_mat->set_shader_parameter("xray_alpha", 0.14f);
+	this->building_xray_mat->set_shader_parameter("grid_alpha", 0.0f);
+	this->building_xray_mat->set_shader_parameter("tint_color", Color(0.55f, 0.78f, 1.0f));
+	this->building_xray_mat->set_shader_parameter("building_mode", 1.0f);
+	this->building_xray_mat->set_render_priority(2);
+
+	this->metro_active_mat.instantiate();
+	if (building_shader.is_valid()) this->metro_active_mat->set_shader(building_shader);
+
+	this->metro_dim_mat.instantiate();
+	this->metro_dim_mat->set_shading_mode(BaseMaterial3D::SHADING_MODE_UNSHADED);
+	this->metro_dim_mat->set_flag(BaseMaterial3D::FLAG_ALBEDO_FROM_VERTEX_COLOR, true);
+	this->metro_dim_mat->set_albedo(Color(0.36f, 0.44f, 0.60f, 1.0f));
 }
 
 void OpenTTDWorld3D::SetupEnvironmentAndLights()
@@ -2285,6 +2359,15 @@ void OpenTTDWorld3D::SetupVehicleMultiMeshes()
 	}
 	this->mm_rotor = make_mm("Rotors", rotor);
 	this->mm_effect = make_mm("Effects", effect);
+
+	for (size_t i = 0; i < 4; i++) {
+		this->metro_train_meshes[i] = BuildMetroTrainMesh(static_cast<int>(i));
+		String nm = String("MetroTrains_") + String::num_int64(static_cast<int64_t>(i));
+		CharString utf = nm.utf8();
+		this->mm_metro_trains[i] = make_mm(utf.get_data(), this->metro_train_meshes[i]);
+		this->mm_metro_trains[i]->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
+		this->mm_metro_trains[i]->set_visible(false);
+	}
 }
 
 void OpenTTDWorld3D::SetupSubViewports()
@@ -2330,6 +2413,19 @@ void OpenTTDWorld3D::SetupSelectionHighlight()
 	this->coverage_mesh->set_material_override(this->coverage_mat);
 	this->coverage_mesh->set_visible(false);
 	this->add_child(this->coverage_mesh);
+
+	this->metro_preview_mesh = memnew(MeshInstance3D);
+	this->metro_preview_mesh->set_name("MetroPreviewHighlight");
+	this->metro_preview_mesh->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
+	this->metro_preview_mesh->set_visible(false);
+	this->add_child(this->metro_preview_mesh);
+
+	this->metro_catchment_mesh = memnew(MeshInstance3D);
+	this->metro_catchment_mesh->set_name("MetroCatchmentHighlight");
+	this->metro_catchment_mesh->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
+	this->metro_catchment_mesh->set_material_override(this->coverage_mat);
+	this->metro_catchment_mesh->set_visible(false);
+	this->add_child(this->metro_catchment_mesh);
 }
 
 void OpenTTDWorld3D::ClearAllChunks()
@@ -2423,8 +2519,10 @@ void OpenTTDWorld3D::sync_from_openttd(double delta)
 	Godot3DCollectSubViewports(this->active_subviewports);
 	this->UpdateChunksAroundCamera();
 	this->UpdateVehicles(delta);
+	this->UpdateMetroTrains(delta);
 	this->UpdateSubViewports(delta);
 	this->UpdateSelectionHighlight();
+	this->update_metro_preview();
 
 	this->label_refresh_accum += delta;
 	if (this->label_refresh_accum >= 0.25 || map_reset) {
@@ -2526,7 +2624,11 @@ void OpenTTDWorld3D::UpdateChunksAroundCamera()
 	});
 
 	int budget = 8;
-	bool check_hashes = ((this->frame_seq % 4) == 0);
+	bool check_hashes = ((this->frame_seq % 4) == 0) || this->metro_chunks_dirty;
+	if (this->metro_chunks_dirty) {
+		budget = 32;
+		this->metro_chunks_dirty = false;
+	}
 	for (const Candidate &cand : list) {
 		uint64_t key = MakeChunkKey(cand.cx, cand.cy);
 		auto it = this->chunks.find(key);
@@ -2555,6 +2657,16 @@ void OpenTTDWorld3D::UpdateChunksAroundCamera()
 			entry.building_mesh = memnew(MeshInstance3D);
 			entry.building_mesh->set_material_override(this->building_mat);
 			entry.root->add_child(entry.building_mesh);
+
+			entry.metro_l1_mesh = memnew(MeshInstance3D);
+			entry.metro_l1_mesh->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
+			entry.root->add_child(entry.metro_l1_mesh);
+
+			entry.metro_l2_mesh = memnew(MeshInstance3D);
+			entry.metro_l2_mesh->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
+			entry.root->add_child(entry.metro_l2_mesh);
+
+			this->ApplyChunkUndergroundState(entry);
 
 			auto [ins_it, _] = this->chunks.emplace(key, std::move(entry));
 			this->RebuildChunk(ins_it->second);
@@ -2612,6 +2724,8 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 	MeshData terrain;
 	MeshData water;
 	MeshData buildings;
+	MeshData metro_l1;
+	MeshData metro_l2;
 
 	int base_tx = chunk.cx * CHUNK_SIZE;
 	int base_ty = chunk.cy * CHUNK_SIZE;
@@ -3274,6 +3388,13 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 			if (td.tile_class == Godot3DTileClass::Trees && td.tree_count > 0) {
 				AddDetailedTrees(buildings, td, this->meta.climate, tx, ty, x0, z0);
 			}
+
+			// Underground Metro surface entrance kiosks + Level -1 / Level -2 geometry
+			auto m_nbr = [&](int dx, int dy) -> const Godot3DTileData & {
+				return get_padded(lx + dx, ly + dy);
+			};
+			BuildSurfaceMetroEntrance(buildings, tx, ty, td, m_nbr);
+			BuildMetroCell3D(metro_l1, metro_l2, tx, ty, td);
 			(void)rnd;
 		}
 	}
@@ -3281,6 +3402,9 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 	chunk.terrain_mesh->set_mesh(terrain.build_mesh());
 	chunk.water_mesh->set_mesh(water.build_mesh());
 	chunk.building_mesh->set_mesh(buildings.build_mesh());
+	if (chunk.metro_l1_mesh != nullptr) chunk.metro_l1_mesh->set_mesh(metro_l1.build_mesh());
+	if (chunk.metro_l2_mesh != nullptr) chunk.metro_l2_mesh->set_mesh(metro_l2.build_mesh());
+	this->ApplyChunkUndergroundState(chunk);
 }
 
 void OpenTTDWorld3D::UpdateVehicles(double delta)
@@ -4692,4 +4816,633 @@ Dictionary OpenTTDWorld3D::setup_urbanist_demo()
 int OpenTTDWorld3D::open_urbanist_window(int mode, int arg1, int arg2)
 {
 	return static_cast<int>(Godot3DOpenUrbanistWindow(static_cast<int32_t>(mode), static_cast<int32_t>(arg1), static_cast<int32_t>(arg2)));
+}
+
+void OpenTTDWorld3D::ApplyChunkUndergroundState(ChunkEntry &chunk) const
+{
+	bool xray = this->underground_view_enabled;
+	if (chunk.terrain_mesh != nullptr) {
+		chunk.terrain_mesh->set_material_override(xray ? this->terrain_xray_mat : this->terrain_mat);
+		chunk.terrain_mesh->set_cast_shadows_setting(xray ? GeometryInstance3D::SHADOW_CASTING_SETTING_OFF : GeometryInstance3D::SHADOW_CASTING_SETTING_ON);
+	}
+	if (chunk.water_mesh != nullptr) {
+		chunk.water_mesh->set_material_override(xray ? this->water_xray_mat : this->water_mat);
+	}
+	if (chunk.building_mesh != nullptr) {
+		chunk.building_mesh->set_material_override(xray ? this->building_xray_mat : this->building_mat);
+		chunk.building_mesh->set_cast_shadows_setting(xray ? GeometryInstance3D::SHADOW_CASTING_SETTING_OFF : GeometryInstance3D::SHADOW_CASTING_SETTING_ON);
+	}
+	if (chunk.metro_l1_mesh != nullptr) {
+		chunk.metro_l1_mesh->set_visible(xray);
+		bool focus_l1 = (this->underground_active_level != 1);
+		chunk.metro_l1_mesh->set_material_override(focus_l1 ? Ref<Material>(this->metro_active_mat) : Ref<Material>(this->metro_dim_mat));
+	}
+	if (chunk.metro_l2_mesh != nullptr) {
+		chunk.metro_l2_mesh->set_visible(xray);
+		bool focus_l2 = (this->underground_active_level != 0);
+		chunk.metro_l2_mesh->set_material_override(focus_l2 ? Ref<Material>(this->metro_active_mat) : Ref<Material>(this->metro_dim_mat));
+	}
+}
+
+void OpenTTDWorld3D::UpdateMetroTrains(double /*delta*/)
+{
+	std::array<std::vector<std::pair<Transform3D, Color>>, 4> lists;
+	if (this->underground_view_enabled && this->meta.has_valid_map) {
+		std::vector<Godot3DMetroTrainData> mtrains;
+		Godot3DGetMetroTrains(mtrains);
+		for (const Godot3DMetroTrainData &mt : mtrains) {
+			size_t mi = static_cast<size_t>(std::min<uint8_t>(mt.model, 3));
+			Basis basis = Basis(Vector3(0, 1, 0), mt.yaw_rad) * Basis(Vector3(1, 0, 0), -mt.pitch_rad);
+			Transform3D tr(basis, Vector3(mt.gx, mt.gy + 0.04f, mt.gz));
+			Color col = MetroLinePaletteColor(mt.line_color);
+			lists[mi].emplace_back(tr, col);
+		}
+	}
+
+	for (size_t i = 0; i < 4; i++) {
+		if (this->mm_metro_trains[i] != nullptr) {
+			this->mm_metro_trains[i]->set_visible(this->underground_view_enabled && !lists[i].empty());
+			UpdateMultiMeshList(this->mm_metro_trains[i], lists[i]);
+		}
+	}
+}
+
+void OpenTTDWorld3D::set_underground_view(bool enabled, int active_level)
+{
+	int clamped_lv = std::clamp(active_level, -1, 1);
+	bool changed = (this->underground_view_enabled != enabled || this->underground_active_level != clamped_lv);
+	this->underground_view_enabled = enabled;
+	this->underground_active_level = clamped_lv;
+	for (auto &kv : this->chunks) {
+		this->ApplyChunkUndergroundState(kv.second);
+	}
+	if (!enabled) {
+		this->metro_dragging = false;
+		this->metro_hover_tx = -1;
+		this->metro_hover_ty = -1;
+		this->metro_depot_hover_tx = -1;
+		this->metro_depot_hover_ty = -1;
+		this->metro_depot_hover_level = -1;
+		if (this->metro_preview_mesh != nullptr) this->metro_preview_mesh->set_visible(false);
+		if (this->metro_catchment_mesh != nullptr) this->metro_catchment_mesh->set_visible(false);
+	}
+	if (changed) {
+		this->emit_signal("underground_view_changed", enabled, clamped_lv);
+	}
+}
+
+void OpenTTDWorld3D::set_metro_tool(int tool, int axis, int length, int dir)
+{
+	this->metro_tool = std::clamp(tool, 0, 5);
+	this->metro_tool_axis = (axis == 1) ? 1 : 0;
+	this->metro_tool_length = std::clamp(length, 1, 3);
+	this->metro_tool_dir = std::clamp(dir, 0, 3);
+	this->metro_dragging = false;
+	if (this->metro_tool != 0) {
+		this->metro_pick_line_id = 0;
+		if (!this->underground_view_enabled) {
+			this->set_underground_view(true, (this->underground_active_level < 0) ? 0 : this->underground_active_level);
+		}
+	}
+}
+
+void OpenTTDWorld3D::set_metro_pick_line(int line_id)
+{
+	this->metro_pick_line_id = std::max(0, line_id);
+	if (this->metro_pick_line_id > 0) {
+		this->metro_tool = 0;
+		this->metro_dragging = false;
+		if (!this->underground_view_enabled) {
+			this->set_underground_view(true, -1);
+		}
+	}
+}
+
+void OpenTTDWorld3D::clear_metro_tools()
+{
+	this->metro_tool = 0;
+	this->metro_pick_line_id = 0;
+	this->metro_dragging = false;
+	if (this->metro_preview_mesh != nullptr) this->metro_preview_mesh->set_visible(false);
+	if (this->metro_catchment_mesh != nullptr) this->metro_catchment_mesh->set_visible(false);
+}
+
+Dictionary OpenTTDWorld3D::raycast_metro_tile(const Vector2 &screen_pos, int level) const
+{
+	Dictionary d;
+	d["hit"] = false;
+	d["tx"] = -1;
+	d["ty"] = -1;
+	if (this->camera == nullptr || !this->meta.has_valid_map) return d;
+
+	int lv = (level >= 0 && level <= 1) ? level : ((this->underground_active_level == 1) ? 1 : 0);
+	float depth = MetroLevelDepth(static_cast<uint8_t>(lv));
+	Vector3 origin = this->camera->project_ray_origin(screen_pos);
+	Vector3 dir = this->camera->project_ray_normal(screen_pos).normalized();
+	if (std::abs(dir.y) < 1e-4f) return d;
+
+	float y_est = this->cam_target.y - depth;
+	Vector3 hit = origin;
+	for (int iter = 0; iter < 3; iter++) {
+		float t = (y_est - origin.y) / dir.y;
+		if (t < 0.2f || t > 400.0f) return d;
+		hit = origin + dir * t;
+		float surf = this->SampleHeightAt(hit.x, hit.z);
+		y_est = surf - depth;
+	}
+	int tx = static_cast<int>(std::floor(hit.x));
+	int ty = static_cast<int>(std::floor(hit.z));
+	if (tx < 0 || ty < 0 || tx >= static_cast<int>(this->meta.size_x) || ty >= static_cast<int>(this->meta.size_y)) return d;
+
+	d["hit"] = true;
+	d["tx"] = static_cast<int64_t>(tx);
+	d["ty"] = static_cast<int64_t>(ty);
+	return d;
+}
+
+void OpenTTDWorld3D::update_metro_hover(const Vector2 &screen_pos)
+{
+	if (this->is_metro_tool_active()) {
+		this->metro_depot_hover_tx = -1;
+		this->metro_depot_hover_ty = -1;
+		this->metro_depot_hover_level = -1;
+		Dictionary hit = this->raycast_metro_tile(screen_pos, -1);
+		if (hit.get("hit", false)) {
+			this->metro_hover_tx = static_cast<int>(static_cast<int64_t>(hit["tx"]));
+			this->metro_hover_ty = static_cast<int>(static_cast<int64_t>(hit["ty"]));
+		} else {
+			this->metro_hover_tx = -1;
+			this->metro_hover_ty = -1;
+		}
+		return;
+	}
+	this->metro_hover_tx = -1;
+	this->metro_hover_ty = -1;
+	if (!this->underground_view_enabled) {
+		this->metro_depot_hover_tx = -1;
+		this->metro_depot_hover_ty = -1;
+		this->metro_depot_hover_level = -1;
+		return;
+	}
+	Dictionary dhit = this->raycast_metro_depot(screen_pos);
+	if (dhit.get("hit", false)) {
+		this->metro_depot_hover_tx = static_cast<int>(static_cast<int64_t>(dhit["tx"]));
+		this->metro_depot_hover_ty = static_cast<int>(static_cast<int64_t>(dhit["ty"]));
+		this->metro_depot_hover_level = static_cast<int>(static_cast<int64_t>(dhit["level"]));
+	} else {
+		this->metro_depot_hover_tx = -1;
+		this->metro_depot_hover_ty = -1;
+		this->metro_depot_hover_level = -1;
+	}
+}
+
+Dictionary OpenTTDWorld3D::raycast_metro_depot(const Vector2 &screen_pos) const
+{
+	Dictionary d;
+	d["hit"] = false;
+	d["tx"] = -1;
+	d["ty"] = -1;
+	d["level"] = -1;
+	if (this->camera == nullptr || !this->meta.has_valid_map || !this->underground_view_enabled) return d;
+
+	Vector3 origin = this->camera->project_ray_origin(screen_pos);
+	Vector3 dir = this->camera->project_ray_normal(screen_pos).normalized();
+	if (std::abs(dir.y) < 1e-4f) return d;
+
+	int levels_to_try[2] = {0, 1};
+	int level_count = 0;
+	if (this->underground_active_level == 0) {
+		levels_to_try[0] = 0;
+		level_count = 1;
+	} else if (this->underground_active_level == 1) {
+		levels_to_try[0] = 1;
+		level_count = 1;
+	} else {
+		levels_to_try[0] = 0;
+		levels_to_try[1] = 1;
+		level_count = 2;
+	}
+
+	static constexpr float kHeightOffsets[3] = { -0.16f, 0.0f, -0.30f };
+	for (int li = 0; li < level_count; li++) {
+		int lv = levels_to_try[li];
+		float base_depth = MetroLevelDepth(static_cast<uint8_t>(lv));
+		for (float hoff : kHeightOffsets) {
+			float depth = base_depth + hoff;
+			float y_est = this->cam_target.y - depth;
+			Vector3 hit = origin;
+			bool valid_t = true;
+			for (int iter = 0; iter < 3; iter++) {
+				float t = (y_est - origin.y) / dir.y;
+				if (t < 0.2f || t > 400.0f) { valid_t = false; break; }
+				hit = origin + dir * t;
+				float surf = this->SampleHeightAt(hit.x, hit.z);
+				y_est = surf - depth;
+			}
+			if (!valid_t) continue;
+			int tx = static_cast<int>(std::floor(hit.x));
+			int ty = static_cast<int>(std::floor(hit.z));
+			if (tx < 0 || ty < 0 || tx >= static_cast<int>(this->meta.size_x) || ty >= static_cast<int>(this->meta.size_y)) continue;
+			if (Godot3DHasMetroDepotAtTile(tx, ty, lv)) {
+				d["hit"] = true;
+				d["tx"] = static_cast<int64_t>(tx);
+				d["ty"] = static_cast<int64_t>(ty);
+				d["level"] = static_cast<int64_t>(lv);
+				return d;
+			}
+		}
+	}
+	return d;
+}
+
+bool OpenTTDWorld3D::try_click_metro_depot(const Vector2 &screen_pos)
+{
+	Dictionary dhit = this->raycast_metro_depot(screen_pos);
+	if (!dhit.get("hit", false)) return false;
+	int tx = static_cast<int>(static_cast<int64_t>(dhit["tx"]));
+	int ty = static_cast<int>(static_cast<int64_t>(dhit["ty"]));
+	int lv = static_cast<int>(static_cast<int64_t>(dhit["level"]));
+	this->emit_signal("metro_depot_clicked", static_cast<int64_t>(tx), static_cast<int64_t>(ty), static_cast<int64_t>(lv));
+	return true;
+}
+
+Vector2 OpenTTDWorld3D::project_metro_tile_to_screen(int tx, int ty, int level) const
+{
+	if (this->camera == nullptr || !this->meta.has_valid_map) return Vector2(-1.0f, -1.0f);
+	float depth = MetroLevelDepth(static_cast<uint8_t>(std::clamp(level, 0, 1)));
+	float cx = static_cast<float>(tx) + 0.5f;
+	float cz = static_cast<float>(ty) + 0.5f;
+	float cy = this->SampleHeightAt(cx, cz) - depth + 0.16f;
+	return this->camera->unproject_position(Vector3(cx, cy, cz));
+}
+
+bool OpenTTDWorld3D::handle_metro_mouse_button(const Vector2 &screen_pos, bool pressed)
+{
+	if (!this->is_metro_tool_active()) return false;
+	Dictionary hit = this->raycast_metro_tile(screen_pos, -1);
+	if (!hit.get("hit", false)) {
+		if (!pressed) this->metro_dragging = false;
+		return false;
+	}
+	int tx = static_cast<int>(static_cast<int64_t>(hit["tx"]));
+	int ty = static_cast<int>(static_cast<int64_t>(hit["ty"]));
+	this->metro_hover_tx = tx;
+	this->metro_hover_ty = ty;
+
+	int lv = (this->underground_active_level == 1) ? 1 : 0;
+
+	if (this->metro_pick_line_id > 0) {
+		if (pressed) {
+			int st_id = this->get_metro_station_at_tile(tx, ty, this->underground_active_level);
+			if (st_id >= 0) {
+				this->metro_add_line_stop(this->metro_pick_line_id, st_id);
+			} else {
+				this->last_metro_error = "Click directly on an underground metro station";
+				this->emit_signal("metro_feedback", false, this->last_metro_error);
+			}
+		}
+		return true;
+	}
+
+	if (this->metro_tool == 1) { // Tunnel drag
+		if (pressed) {
+			this->metro_dragging = true;
+			this->metro_drag_start_tx = tx;
+			this->metro_drag_start_ty = ty;
+		} else if (this->metro_dragging) {
+			this->metro_dragging = false;
+			this->metro_build_tunnel(this->metro_drag_start_tx, this->metro_drag_start_ty, tx, ty, lv);
+		}
+		return true;
+	}
+
+	if (!pressed) return true;
+
+	if (this->metro_tool == 2) {
+		this->metro_build_station(tx, ty, lv, this->metro_tool_axis, this->metro_tool_length);
+	} else if (this->metro_tool == 3) {
+		this->metro_build_ramp(tx, ty, this->metro_tool_dir);
+	} else if (this->metro_tool == 4) {
+		if (Godot3DHasMetroDepotAtTile(tx, ty, lv)) {
+			this->emit_signal("metro_depot_clicked", static_cast<int64_t>(tx), static_cast<int64_t>(ty), static_cast<int64_t>(lv));
+			return true;
+		}
+		Dictionary dhit = this->raycast_metro_depot(screen_pos);
+		if (dhit.get("hit", false)) {
+			this->emit_signal("metro_depot_clicked", dhit["tx"], dhit["ty"], dhit["level"]);
+			return true;
+		}
+		this->metro_build_depot(tx, ty, lv, this->metro_tool_dir);
+	} else if (this->metro_tool == 5) {
+		this->metro_demolish(tx, ty, lv);
+	}
+	return true;
+}
+
+void OpenTTDWorld3D::update_metro_preview()
+{
+	if (this->metro_preview_mesh == nullptr) return;
+	if (!this->underground_view_enabled || !this->meta.has_valid_map) {
+		this->metro_preview_mesh->set_visible(false);
+		if (this->metro_catchment_mesh != nullptr) this->metro_catchment_mesh->set_visible(false);
+		return;
+	}
+
+	auto add_u_outline = [&](MeshData &pm_out, int tx, int ty, float d, const Color &col) {
+		if (tx < 0 || ty < 0 || tx >= static_cast<int>(this->meta.size_x) || ty >= static_cast<int>(this->meta.size_y)) return;
+		float sy = this->SampleHeightAt(static_cast<float>(tx) + 0.5f, static_cast<float>(ty) + 0.5f) - d + 0.34f;
+		float x0 = static_cast<float>(tx) + 0.05f, x1 = static_cast<float>(tx) + 0.95f;
+		float z0 = static_cast<float>(ty) + 0.05f, z1 = static_cast<float>(ty) + 0.95f;
+		pm_out.add_beam(Vector3(x0, sy, z0), Vector3(x1, sy, z0), 0.07f, 0.04f, col);
+		pm_out.add_beam(Vector3(x1, sy, z0), Vector3(x1, sy, z1), 0.07f, 0.04f, col);
+		pm_out.add_beam(Vector3(x1, sy, z1), Vector3(x0, sy, z1), 0.07f, 0.04f, col);
+		pm_out.add_beam(Vector3(x0, sy, z1), Vector3(x0, sy, z0), 0.07f, 0.04f, col);
+	};
+
+	if (!this->is_metro_tool_active()) {
+		if (this->metro_catchment_mesh != nullptr) this->metro_catchment_mesh->set_visible(false);
+		if (this->metro_depot_hover_tx >= 0 && this->metro_depot_hover_ty >= 0 && this->metro_depot_hover_level >= 0) {
+			MeshData pm;
+			float d = MetroLevelDepth(static_cast<uint8_t>(std::clamp(this->metro_depot_hover_level, 0, 1)));
+			add_u_outline(pm, this->metro_depot_hover_tx, this->metro_depot_hover_ty, d - 0.14f, Color(0.28f, 0.96f, 0.85f));
+			this->metro_preview_mesh->set_material_override(this->selection_mat);
+			this->metro_preview_mesh->set_mesh(pm.build_mesh());
+			this->metro_preview_mesh->set_visible(true);
+		} else {
+			this->metro_preview_mesh->set_visible(false);
+		}
+		return;
+	}
+
+	if (this->metro_hover_tx < 0 || this->metro_hover_ty < 0) {
+		this->metro_preview_mesh->set_visible(false);
+		if (this->metro_catchment_mesh != nullptr) this->metro_catchment_mesh->set_visible(false);
+		return;
+	}
+
+	int lv = (this->underground_active_level == 1) ? 1 : 0;
+	float depth = MetroLevelDepth(static_cast<uint8_t>(lv));
+	MeshData pm;
+	bool is_red = (this->metro_tool == 5);
+	Color pcol = is_red ? Color(1.0f, 0.24f, 0.20f) : Color(0.22f, 0.88f, 1.0f);
+
+	if (this->metro_tool == 1 && this->metro_dragging) {
+		int cx = this->metro_drag_start_tx;
+		int cy = this->metro_drag_start_ty;
+		add_u_outline(pm, cx, cy, depth, pcol);
+		int sx = (this->metro_hover_tx > cx) ? 1 : -1;
+		while (cx != this->metro_hover_tx) {
+			cx += sx;
+			add_u_outline(pm, cx, cy, depth, pcol);
+		}
+		int sy_step = (this->metro_hover_ty > cy) ? 1 : -1;
+		while (cy != this->metro_hover_ty) {
+			cy += sy_step;
+			add_u_outline(pm, cx, cy, depth, pcol);
+		}
+	} else if (this->metro_tool == 2) {
+		int len = std::clamp(this->metro_tool_length, 1, 3);
+		for (int i = 0; i < len; i++) {
+			int px = this->metro_hover_tx + (this->metro_tool_axis == 0 ? i : 0);
+			int py = this->metro_hover_ty + (this->metro_tool_axis == 1 ? i : 0);
+			add_u_outline(pm, px, py, depth, pcol);
+		}
+		if (this->metro_catchment_mesh != nullptr) {
+			std::vector<Godot3DCoverageTile> cov;
+			Godot3DGetMetroTileCatchment(this->metro_hover_tx, this->metro_hover_ty, this->metro_tool_axis, len, cov);
+			MeshData cm;
+			for (const Godot3DCoverageTile &ct : cov) {
+				if (ct.kind == 1 || (std::abs(ct.tx - this->metro_hover_tx) == 5 || std::abs(ct.ty - this->metro_hover_ty) == 5)) {
+					float h = this->SampleHeightAt(ct.tx + 0.5f, ct.ty + 0.5f) + 0.04f;
+					Color c = (ct.kind == 1) ? Color(0.28f, 0.92f, 1.0f, 0.45f) : Color(0.28f, 0.85f, 1.0f, 0.28f);
+					cm.add_quad_facing(Vector3(ct.tx + 0.06f, h, ct.ty + 0.06f), Vector3(ct.tx + 0.94f, h, ct.ty + 0.06f),
+						Vector3(ct.tx + 0.94f, h, ct.ty + 0.94f), Vector3(ct.tx + 0.06f, h, ct.ty + 0.94f), Vector3(0, 1, 0), c);
+				}
+			}
+			this->metro_catchment_mesh->set_mesh(cm.build_mesh());
+			this->metro_catchment_mesh->set_visible(true);
+		}
+	} else if (this->metro_tool == 3) {
+		static constexpr int kDx[4] = {-1, 0, 1, 0};
+		static constexpr int kDy[4] = {0, 1, 0, -1};
+		add_u_outline(pm, this->metro_hover_tx, this->metro_hover_ty, 1.35f, pcol);
+		add_u_outline(pm, this->metro_hover_tx + kDx[this->metro_tool_dir & 3], this->metro_hover_ty + kDy[this->metro_tool_dir & 3], 2.65f, Color(0.32f, 0.98f, 0.54f));
+	} else {
+		add_u_outline(pm, this->metro_hover_tx, this->metro_hover_ty, depth, pcol);
+	}
+
+	if (this->metro_tool != 2 && this->metro_catchment_mesh != nullptr) {
+		this->metro_catchment_mesh->set_visible(false);
+	}
+	this->metro_preview_mesh->set_material_override(is_red ? this->selection_red_mat : this->selection_mat);
+	this->metro_preview_mesh->set_mesh(pm.build_mesh());
+	this->metro_preview_mesh->set_visible(true);
+}
+
+Array OpenTTDWorld3D::get_metro_lines() const
+{
+	std::vector<Godot3DMetroLineSummary> lines;
+	Godot3DGetMetroLines(lines);
+	Array arr;
+	for (const Godot3DMetroLineSummary &l : lines) {
+		Dictionary d;
+		d["id"] = static_cast<int64_t>(l.id);
+		d["name"] = String::utf8(l.name.c_str());
+		d["color_index"] = static_cast<int64_t>(l.color_index);
+		d["color"] = MetroLinePaletteColor(l.color_index);
+		d["is_loop"] = l.is_loop;
+		d["path_valid"] = l.path_valid;
+		d["train_count"] = static_cast<int64_t>(l.train_count);
+		d["riders_this_month"] = static_cast<int64_t>(l.riders_this_month);
+		d["profit_this_month"] = static_cast<int64_t>(l.profit_this_month);
+		Array stop_ids, stop_names;
+		for (int32_t sid : l.stop_ids) stop_ids.push_back(static_cast<int64_t>(sid));
+		for (const std::string &sn : l.stop_names) stop_names.push_back(String::utf8(sn.c_str()));
+		d["stop_ids"] = stop_ids;
+		d["stop_names"] = stop_names;
+		arr.push_back(d);
+	}
+	return arr;
+}
+
+Array OpenTTDWorld3D::get_metro_catalog() const
+{
+	std::vector<Godot3DMetroCatalogEntry> cat;
+	Godot3DGetMetroCatalog(cat);
+	Array arr;
+	for (const Godot3DMetroCatalogEntry &e : cat) {
+		Dictionary d;
+		d["model"] = static_cast<int64_t>(e.model);
+		d["name"] = String::utf8(e.name.c_str());
+		d["intro_year"] = static_cast<int64_t>(e.intro_year);
+		d["available"] = e.available;
+		d["capacity"] = static_cast<int64_t>(e.capacity);
+		d["speed_kmh"] = static_cast<int64_t>(e.speed_kmh);
+		d["num_cars"] = static_cast<int64_t>(e.num_cars);
+		d["buy_cost"] = static_cast<int64_t>(e.buy_cost);
+		d["run_cost"] = static_cast<int64_t>(e.run_cost);
+		arr.push_back(d);
+	}
+	return arr;
+}
+
+Array OpenTTDWorld3D::get_metro_trains() const
+{
+	std::vector<Godot3DMetroTrainData> mtrains;
+	Godot3DGetMetroTrains(mtrains);
+	Array arr;
+	for (const Godot3DMetroTrainData &t : mtrains) {
+		Dictionary d;
+		d["id"] = static_cast<int64_t>(t.id);
+		d["line_id"] = static_cast<int64_t>(t.line_id);
+		d["model"] = static_cast<int64_t>(t.model);
+		d["line_color"] = static_cast<int64_t>(t.line_color);
+		d["level"] = static_cast<int64_t>(t.level);
+		d["gx"] = t.gx;
+		d["gy"] = t.gy;
+		d["gz"] = t.gz;
+		d["passengers"] = static_cast<int64_t>(t.passengers);
+		d["capacity"] = static_cast<int64_t>(t.capacity);
+		d["at_station"] = t.at_station;
+		arr.push_back(d);
+	}
+	return arr;
+}
+
+int OpenTTDWorld3D::get_metro_station_at_tile(int tx, int ty, int level) const
+{
+	return static_cast<int>(Godot3DGetMetroStationAtTile(tx, ty, level));
+}
+
+bool OpenTTDWorld3D::metro_build_tunnel(int x0, int y0, int x1, int y1, int level)
+{
+	std::string err;
+	bool ok = Godot3DMetroBuildTunnel(x0, y0, x1, y1, level, err);
+	this->last_metro_error = ok ? String("") : String::utf8(err.c_str());
+	this->emit_signal("metro_feedback", ok, ok ? String("Tunnel excavated") : this->last_metro_error);
+	if (ok) { this->metro_chunks_dirty = true; this->emit_signal("metro_changed"); }
+	return ok;
+}
+
+bool OpenTTDWorld3D::metro_build_station(int tx, int ty, int level, int axis, int length)
+{
+	std::string err;
+	bool ok = Godot3DMetroBuildStation(tx, ty, level, axis, length, err);
+	this->last_metro_error = ok ? String("") : String::utf8(err.c_str());
+	this->emit_signal("metro_feedback", ok, ok ? String("Underground metro station built") : this->last_metro_error);
+	if (ok) { this->metro_chunks_dirty = true; this->emit_signal("metro_changed"); }
+	return ok;
+}
+
+bool OpenTTDWorld3D::metro_build_ramp(int tx, int ty, int dir)
+{
+	std::string err;
+	bool ok = Godot3DMetroBuildRamp(tx, ty, dir, err);
+	this->last_metro_error = ok ? String("") : String::utf8(err.c_str());
+	this->emit_signal("metro_feedback", ok, ok ? String("Level -1 <-> Level -2 ramp built") : this->last_metro_error);
+	if (ok) { this->metro_chunks_dirty = true; this->emit_signal("metro_changed"); }
+	return ok;
+}
+
+bool OpenTTDWorld3D::metro_build_depot(int tx, int ty, int level, int dir)
+{
+	std::string err;
+	bool ok = Godot3DMetroBuildDepot(tx, ty, level, dir, err);
+	this->last_metro_error = ok ? String("") : String::utf8(err.c_str());
+	this->emit_signal("metro_feedback", ok, ok ? String("Underground metro depot built — click depot to buy trains") : this->last_metro_error);
+	if (ok) { this->metro_chunks_dirty = true; this->emit_signal("metro_changed"); }
+	return ok;
+}
+
+bool OpenTTDWorld3D::metro_demolish(int tx, int ty, int level)
+{
+	std::string err;
+	bool ok = Godot3DMetroDemolish(tx, ty, level, err);
+	this->last_metro_error = ok ? String("") : String::utf8(err.c_str());
+	this->emit_signal("metro_feedback", ok, ok ? String("Underground tile cleared") : this->last_metro_error);
+	if (ok) { this->metro_chunks_dirty = true; this->emit_signal("metro_changed"); }
+	return ok;
+}
+
+int OpenTTDWorld3D::metro_create_line(const String &name, int color_index)
+{
+	std::string err;
+	CharString utf = name.utf8();
+	int lid = static_cast<int>(Godot3DMetroCreateLine(utf.get_data(), color_index, err));
+	bool ok = (lid > 0);
+	this->last_metro_error = ok ? String("") : String::utf8(err.c_str());
+	this->emit_signal("metro_feedback", ok, ok ? String("Metro line created") : this->last_metro_error);
+	if (ok) this->emit_signal("metro_changed");
+	return lid;
+}
+
+bool OpenTTDWorld3D::metro_delete_line(int line_id)
+{
+	std::string err;
+	bool ok = Godot3DMetroDeleteLine(line_id, err);
+	this->last_metro_error = ok ? String("") : String::utf8(err.c_str());
+	this->emit_signal("metro_feedback", ok, ok ? String("Metro line deleted") : this->last_metro_error);
+	if (ok) { this->metro_chunks_dirty = true; this->emit_signal("metro_changed"); }
+	return ok;
+}
+
+bool OpenTTDWorld3D::metro_add_line_stop(int line_id, int station_id)
+{
+	std::string err;
+	bool ok = Godot3DMetroAddLineStop(line_id, station_id, err);
+	this->last_metro_error = ok ? String("") : String::utf8(err.c_str());
+	this->emit_signal("metro_feedback", ok, ok ? String("Station added to metro line") : this->last_metro_error);
+	if (ok) { this->metro_chunks_dirty = true; this->emit_signal("metro_changed"); }
+	return ok;
+}
+
+bool OpenTTDWorld3D::metro_remove_line_stop(int line_id, int stop_idx)
+{
+	std::string err;
+	bool ok = Godot3DMetroRemoveLineStop(line_id, stop_idx, err);
+	this->last_metro_error = ok ? String("") : String::utf8(err.c_str());
+	this->emit_signal("metro_feedback", ok, ok ? String("Stop removed") : this->last_metro_error);
+	if (ok) { this->metro_chunks_dirty = true; this->emit_signal("metro_changed"); }
+	return ok;
+}
+
+bool OpenTTDWorld3D::metro_toggle_line_loop(int line_id)
+{
+	std::string err;
+	bool ok = Godot3DMetroToggleLineLoop(line_id, err);
+	this->last_metro_error = ok ? String("") : String::utf8(err.c_str());
+	this->emit_signal("metro_feedback", ok, ok ? String("Line route mode updated") : this->last_metro_error);
+	if (ok) { this->metro_chunks_dirty = true; this->emit_signal("metro_changed"); }
+	return ok;
+}
+
+bool OpenTTDWorld3D::metro_set_line_color(int line_id, int color_index)
+{
+	std::string err;
+	bool ok = Godot3DMetroSetLineColor(line_id, color_index, err);
+	this->last_metro_error = ok ? String("") : String::utf8(err.c_str());
+	this->emit_signal("metro_feedback", ok, ok ? String("Line color updated") : this->last_metro_error);
+	if (ok) { this->metro_chunks_dirty = true; this->emit_signal("metro_changed"); }
+	return ok;
+}
+
+int OpenTTDWorld3D::metro_buy_train(int line_id, int model)
+{
+	std::string err;
+	int tid = static_cast<int>(Godot3DMetroBuyTrain(line_id, model, err));
+	bool ok = (tid > 0);
+	this->last_metro_error = ok ? String("") : String::utf8(err.c_str());
+	this->emit_signal("metro_feedback", ok, ok ? String("Metro train deployed to line") : this->last_metro_error);
+	if (ok) this->emit_signal("metro_changed");
+	return tid;
+}
+
+bool OpenTTDWorld3D::metro_sell_train(int train_id)
+{
+	std::string err;
+	bool ok = Godot3DMetroSellTrain(train_id, err);
+	this->last_metro_error = ok ? String("") : String::utf8(err.c_str());
+	this->emit_signal("metro_feedback", ok, ok ? String("Metro train retired") : this->last_metro_error);
+	if (ok) this->emit_signal("metro_changed");
+	return ok;
 }

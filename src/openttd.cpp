@@ -58,6 +58,7 @@
 #include "rail_gui.h"
 #include "core/backup_type.hpp"
 #include "hotkeys.h"
+#include "metro.h"
 #include "newgrf.h"
 #include "misc/getoptdata.h"
 #include "game/game.hpp"
@@ -1454,6 +1455,7 @@ void StateGameLoop()
 		BasePersistentStorageArray::SwitchMode(PSM_ENTER_GAMELOOP);
 		RunTileLoop();
 		CallVehicleTicks();
+		GetMetroSystem().RunTick();
 		CallLandscapeTick();
 		BasePersistentStorageArray::SwitchMode(PSM_LEAVE_GAMELOOP);
 		UpdateLandscapingLimits();
@@ -1482,6 +1484,7 @@ void StateGameLoop()
 		TimerManager<TimerGameTick>::Elapsed(1);
 		RunTileLoop();
 		CallVehicleTicks();
+		GetMetroSystem().RunTick();
 		CallLandscapeTick();
 		BasePersistentStorageArray::SwitchMode(PSM_LEAVE_GAMELOOP);
 

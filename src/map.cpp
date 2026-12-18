@@ -12,6 +12,7 @@
 #include "water_map.h"
 #include "error_func.h"
 #include "pathfinder/water_regions.h"
+#include "metro.h"
 
 #include "safeguards.h"
 
@@ -57,6 +58,7 @@
 	Tile::extended_tiles = std::make_unique<Tile::TileExtended[]>(Map::size);
 
 	AllocateWaterRegions();
+	GetMetroSystem().Allocate(size_x, size_y);
 }
 
 /* static */ void Map::CountLandTiles()

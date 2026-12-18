@@ -16,6 +16,12 @@ var world_3d: OpenTTDWorld3D = null
 @onready var minimize_btn: Button = $Margin/VBox/TopRow/MinimizeBtn
 @onready var angle_label: Label = $Margin/VBox/AngleLabel
 
+var xray_btn: Button = null
+var depth_row: HBoxContainer = null
+var lvl_l1_btn: Button = null
+var lvl_l2_btn: Button = null
+var lvl_all_btn: Button = null
+
 var _minimized: bool = false
 var _font_medium: SystemFont = null
 var _font_bold: SystemFont = null
@@ -23,13 +29,20 @@ var _mode_sb_3d_normal: StyleBoxFlat = null
 var _mode_sb_3d_hover: StyleBoxFlat = null
 var _mode_sb_2d_normal: StyleBoxFlat = null
 var _mode_sb_2d_hover: StyleBoxFlat = null
+var _xray_sb_active: StyleBoxFlat = null
+var _xray_sb_active_hov: StyleBoxFlat = null
 
 func setup(p_openttd: OpenTTDGame, p_world_3d: OpenTTDWorld3D) -> void:
 	openttd = p_openttd
 	world_3d = p_world_3d
 	_update_mode_button(openttd.is_render_3d_mode())
+	if world_3d != null:
+		if not world_3d.underground_view_changed.is_connected(_on_underground_changed):
+			world_3d.underground_view_changed.connect(_on_underground_changed)
+		_on_underground_changed(world_3d.is_underground_view(), world_3d.get_underground_level())
 
 func _ready() -> void:
+	_build_metro_hud_controls()
 	_apply_modern_theme()
 	mode_btn.pressed.connect(func() -> void:
 		if openttd != null:
@@ -74,10 +87,78 @@ func _ready() -> void:
 	set_minimized(false)
 	call_deferred("_fit_to_content")
 
+func _build_metro_hud_controls() -> void:
+	var top_row := $Margin/VBox/TopRow as HBoxContainer
+	var vbox := $Margin/VBox as VBoxContainer
+	xray_btn = Button.new()
+	xray_btn.name = "UndergroundBtn"
+	xray_btn.text = "Metro"
+	xray_btn.tooltip_text = "Toggle Underground X-Ray View (U)"
+	top_row.add_child(xray_btn)
+	top_row.move_child(xray_btn, minimize_btn.get_index())
+	xray_btn.pressed.connect(func() -> void:
+		if world_3d != null:
+			world_3d.set_underground_view(not world_3d.is_underground_view(), world_3d.get_underground_level())
+	)
+
+	depth_row = HBoxContainer.new()
+	depth_row.name = "UndergroundDepthRow"
+	depth_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	depth_row.add_theme_constant_override("separation", 4)
+	depth_row.visible = false
+	vbox.add_child(depth_row)
+	vbox.move_child(depth_row, top_row.get_index() + 1)
+
+	lvl_l1_btn = Button.new()
+	lvl_l1_btn.name = "Level1Btn"
+	lvl_l1_btn.text = "L-1"
+	lvl_l1_btn.tooltip_text = "Shallow Underground Level -1"
+	lvl_l1_btn.pressed.connect(func() -> void:
+		if world_3d != null:
+			world_3d.set_underground_view(true, 0)
+	)
+	depth_row.add_child(lvl_l1_btn)
+
+	lvl_l2_btn = Button.new()
+	lvl_l2_btn.name = "Level2Btn"
+	lvl_l2_btn.text = "L-2"
+	lvl_l2_btn.tooltip_text = "Deep Bore Level -2"
+	lvl_l2_btn.pressed.connect(func() -> void:
+		if world_3d != null:
+			world_3d.set_underground_view(true, 1)
+	)
+	depth_row.add_child(lvl_l2_btn)
+
+	lvl_all_btn = Button.new()
+	lvl_all_btn.name = "LevelAllBtn"
+	lvl_all_btn.text = "All"
+	lvl_all_btn.tooltip_text = "Show Both L-1 & L-2 Tunnels"
+	lvl_all_btn.pressed.connect(func() -> void:
+		if world_3d != null:
+			world_3d.set_underground_view(true, -1)
+	)
+	depth_row.add_child(lvl_all_btn)
+
+func _on_underground_changed(enabled: bool, active_level: int) -> void:
+	if xray_btn != null and _xray_sb_active != null:
+		xray_btn.text = "X-Ray" if enabled else "Metro"
+		xray_btn.add_theme_stylebox_override("normal", _xray_sb_active if enabled else _mode_sb_2d_normal)
+		xray_btn.add_theme_stylebox_override("hover", _xray_sb_active_hov if enabled else _mode_sb_2d_hover)
+	if depth_row != null:
+		depth_row.visible = enabled and (not _minimized)
+	if lvl_l1_btn != null and _xray_sb_active != null:
+		lvl_l1_btn.add_theme_stylebox_override("normal", _xray_sb_active if active_level == 0 else _mode_sb_2d_normal)
+		lvl_l2_btn.add_theme_stylebox_override("normal", _xray_sb_active if active_level == 1 else _mode_sb_2d_normal)
+		lvl_all_btn.add_theme_stylebox_override("normal", _xray_sb_active if active_level < 0 else _mode_sb_2d_normal)
+	call_deferred("_fit_to_content")
+
 func set_minimized(minimized: bool) -> void:
 	_minimized = minimized
-	for ctrl: Control in [mode_btn, rot_left_btn, rot_right_btn, zoom_out_btn, zoom_in_btn, low_btn, iso_btn, top_btn, reset_btn, angle_label]:
-		ctrl.visible = not _minimized
+	for ctrl: Control in [mode_btn, rot_left_btn, rot_right_btn, zoom_out_btn, zoom_in_btn, low_btn, iso_btn, top_btn, reset_btn, xray_btn, angle_label]:
+		if ctrl != null:
+			ctrl.visible = not _minimized
+	if depth_row != null:
+		depth_row.visible = (not _minimized) and (world_3d != null and world_3d.is_underground_view())
 	if _minimized:
 		minimize_btn.text = "▴ View"
 		minimize_btn.tooltip_text = "Expand View Options"
@@ -158,8 +239,12 @@ func _apply_modern_theme() -> void:
 	_mode_sb_3d_hover = make_btn_sb.call(Color(0.11, 0.62, 0.92, 1.0), Color(0.58, 0.90, 1.0, 0.80))
 	_mode_sb_2d_normal = sb_norm
 	_mode_sb_2d_hover = sb_hov
+	_xray_sb_active = make_btn_sb.call(Color(0.05, 0.56, 0.64, 0.92), Color(0.32, 0.92, 1.0, 0.72))
+	_xray_sb_active_hov = make_btn_sb.call(Color(0.09, 0.66, 0.74, 1.0), Color(0.52, 0.96, 1.0, 0.88))
 
-	for b in [mode_btn, rot_left_btn, rot_right_btn, zoom_out_btn, zoom_in_btn, low_btn, iso_btn, top_btn, reset_btn, minimize_btn]:
+	for b in [mode_btn, rot_left_btn, rot_right_btn, zoom_out_btn, zoom_in_btn, low_btn, iso_btn, top_btn, reset_btn, xray_btn, lvl_l1_btn, lvl_l2_btn, lvl_all_btn, minimize_btn]:
+		if b == null:
+			continue
 		b.focus_mode = Control.FOCUS_NONE
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		b.add_theme_font_override("font", _font_medium)
@@ -214,3 +299,8 @@ func _update_mode_button(is_3d: bool) -> void:
 	iso_btn.disabled = not is_3d
 	top_btn.disabled = not is_3d
 	reset_btn.disabled = not is_3d
+	if xray_btn != null:
+		xray_btn.disabled = not is_3d
+		lvl_l1_btn.disabled = not is_3d
+		lvl_l2_btn.disabled = not is_3d
+		lvl_all_btn.disabled = not is_3d

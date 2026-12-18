@@ -288,6 +288,20 @@ func _draw() -> void:
 			draw_line(c + Vector2(0.0, -r * 0.82), c + Vector2(0.0, -r * 0.42), col, lw, true)
 			_draw_rect_outline(Rect2(c + Vector2(-r * 0.65, -r * 0.42), Vector2(r * 1.30, r * 1.10)), col, lw)
 			draw_line(c + Vector2(-r * 0.72, r * 0.86), c + Vector2(r * 0.72, r * 0.86), col, lw, true)
+		"build_metro":
+			var r := s * 0.36
+			# Subway tunnel arch + stylized M emblem
+			draw_arc(c + Vector2(0.0, r * 0.15), r * 0.84, PI, TAU, 18, col, lw * 1.05, true)
+			draw_line(c + Vector2(-r * 0.84, r * 0.15), c + Vector2(-r * 0.84, r * 0.78), col, lw * 1.05, true)
+			draw_line(c + Vector2(r * 0.84, r * 0.15), c + Vector2(r * 0.84, r * 0.78), col, lw * 1.05, true)
+			draw_line(c + Vector2(-r * 0.94, r * 0.78), c + Vector2(r * 0.94, r * 0.78), col, lw, true)
+			draw_polyline(PackedVector2Array([
+				c + Vector2(-r * 0.42, r * 0.54),
+				c + Vector2(-r * 0.42, -r * 0.18),
+				c + Vector2(0.0, r * 0.24),
+				c + Vector2(r * 0.42, -r * 0.18),
+				c + Vector2(r * 0.42, r * 0.54),
+			]), col, lw * 1.1, true)
 		"build_water":
 			var r := s * 0.35
 			draw_arc(c + Vector2(-r * 0.45, 0.0), r * 0.45, 0.0, PI, 10, col, lw, true)

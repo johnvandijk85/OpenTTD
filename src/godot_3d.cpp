@@ -34,6 +34,7 @@
 #include "industry_map.h"
 #include "landscape.h"
 #include "map_func.h"
+#include "metro.h"
 #include "network/network.h"
 #include "network/network_content.h"
 #include "network/network_gui.h"
@@ -605,6 +606,20 @@ void PopulateTileData(uint32_t tx, uint32_t ty, Godot3DTileData &out)
 			out.tile_class = Godot3DTileClass::Void;
 			break;
 	}
+
+	const MetroSystem &ms = GetMetroSystem();
+	if (ms.IsInitialized()) {
+		bool interchange = ms.HasInterchangeShaft(tile);
+		for (uint8_t lv = 0; lv < METRO_NUM_LEVELS; lv++) {
+			const MetroCell &mc = ms.GetCellConst(tile, lv);
+			out.metro[lv].kind = static_cast<uint8_t>(mc.kind);
+			out.metro[lv].track_bits = mc.track_bits;
+			out.metro[lv].dir = mc.dir;
+			out.metro[lv].line_color = mc.line_color;
+			out.metro[lv].station_id = mc.station_id.base();
+			out.metro[lv].has_interchange_shaft = interchange;
+		}
+	}
 }
 
 uint64_t HashTile(uint32_t tx, uint32_t ty)
@@ -740,6 +755,19 @@ uint64_t HashTile(uint32_t tx, uint32_t ty)
 			break;
 		default:
 			break;
+	}
+
+	const MetroSystem &ms = GetMetroSystem();
+	if (ms.IsInitialized()) {
+		for (uint8_t lv = 0; lv < METRO_NUM_LEVELS; lv++) {
+			const MetroCell &mc = ms.GetCellConst(tile, lv);
+			uint64_t mv = static_cast<uint64_t>(mc.kind) |
+					(static_cast<uint64_t>(mc.track_bits) << 8) |
+					(static_cast<uint64_t>(mc.dir) << 16) |
+					(static_cast<uint64_t>(mc.line_color) << 24) |
+					(static_cast<uint64_t>(mc.station_id.base()) << 32);
+			h = Fnv1aMix(h, mv);
+		}
 	}
 	return h;
 }
@@ -2771,4 +2799,305 @@ int32_t Godot3DOpenUrbanistWindow(int32_t mode, int32_t arg1, int32_t arg2)
 		cur_company.Restore();
 	});
 	return result;
+}
+
+static CompanyID ResolveActiveMetroCompany()
+{
+	if (Company::IsValidID(_local_company)) return _local_company;
+	for (const Company *c : Company::Iterate()) {
+		if (!c->is_ai) return c->index;
+	}
+	for (const Company *c : Company::Iterate()) {
+		return c->index;
+	}
+	return CompanyID::Invalid();
+}
+
+void Godot3DGetMetroTrains(std::vector<Godot3DMetroTrainData> &out)
+{
+	out.clear();
+	GodotVideoWithStateLock([&]() {
+		const MetroSystem &ms = GetMetroSystem();
+		for (const MetroTrain &tr : ms.GetTrains()) {
+			Godot3DMetroTrainData d;
+			d.id = static_cast<int32_t>(tr.id);
+			d.line_id = static_cast<int32_t>(tr.line_id);
+			d.model = static_cast<uint8_t>(tr.model);
+			const MetroLine *l = ms.FindLine(tr.line_id);
+			d.line_color = (l != nullptr) ? l->color_index : 0;
+			d.num_cars = GetMetroTrainSpec(tr.model).num_cars;
+			d.level = tr.level;
+			d.gx = tr.world_x;
+			d.gy = tr.world_y;
+			d.gz = tr.world_z;
+			d.yaw_rad = tr.yaw_rad;
+			d.pitch_rad = tr.pitch_rad;
+			d.passengers = tr.passengers;
+			d.capacity = tr.capacity;
+			d.at_station = tr.at_station;
+			out.push_back(std::move(d));
+		}
+	});
+}
+
+void Godot3DGetMetroLines(std::vector<Godot3DMetroLineSummary> &out)
+{
+	out.clear();
+	GodotVideoWithStateLock([&]() {
+		const MetroSystem &ms = GetMetroSystem();
+		for (const MetroLine &l : ms.GetLines()) {
+			Godot3DMetroLineSummary s;
+			s.id = static_cast<int32_t>(l.id);
+			s.name = l.name;
+			s.color_index = l.color_index;
+			s.is_loop = l.is_loop;
+			s.path_valid = l.path_valid;
+			s.riders_this_month = l.riders_this_month;
+			s.profit_this_month = l.profit_this_month.base();
+			for (const MetroTrain &tr : ms.GetTrains()) {
+				if (tr.line_id == l.id) s.train_count++;
+			}
+			for (StationID sid : l.stops) {
+				s.stop_ids.push_back(static_cast<int32_t>(sid.base()));
+				const Station *st = Station::GetIfValid(sid);
+				if (st != nullptr) {
+					s.stop_names.push_back(st->GetCachedName());
+				} else {
+					s.stop_names.push_back("Station");
+				}
+			}
+			out.push_back(std::move(s));
+		}
+	});
+}
+
+void Godot3DGetMetroCatalog(std::vector<Godot3DMetroCatalogEntry> &out)
+{
+	out.clear();
+	GodotVideoWithStateLock([&]() {
+		int cur_year = TimerGameCalendar::year.base();
+		for (uint8_t m = 0; m < static_cast<uint8_t>(MetroTrainModel::End); m++) {
+			const MetroTrainSpec &sp = GetMetroTrainSpec(static_cast<MetroTrainModel>(m));
+			Godot3DMetroCatalogEntry e;
+			e.model = m;
+			e.name = sp.name;
+			e.intro_year = sp.intro_year;
+			e.available = (cur_year >= sp.intro_year);
+			e.capacity = sp.capacity;
+			e.speed_kmh = sp.speed_kmh;
+			e.num_cars = sp.num_cars;
+			e.buy_cost = sp.buy_cost.base();
+			e.run_cost = sp.run_cost_per_year.base();
+			out.push_back(std::move(e));
+		}
+	});
+}
+
+int32_t Godot3DGetMetroStationAtTile(int32_t tx, int32_t ty, int32_t level)
+{
+	int32_t res = -1;
+	GodotVideoWithStateLock([&]() {
+		if (tx < 0 || ty < 0 || tx >= static_cast<int32_t>(Map::SizeX()) || ty >= static_cast<int32_t>(Map::SizeY())) return;
+		TileIndex tile = TileXY(tx, ty);
+		const MetroSystem &ms = GetMetroSystem();
+		if (level >= 0 && level < METRO_NUM_LEVELS) {
+			StationID sid = ms.GetStationAtTileOnLevel(tile, static_cast<uint8_t>(level));
+			if (sid != StationID::Invalid()) {
+				res = static_cast<int32_t>(sid.base());
+				return;
+			}
+		}
+		auto sts = ms.GetStationsAtTile(tile);
+		if (!sts.empty()) res = static_cast<int32_t>(sts.front().base());
+	});
+	return res;
+}
+
+bool Godot3DHasMetroDepotAtTile(int32_t tx, int32_t ty, int32_t level)
+{
+	bool found = false;
+	GodotVideoWithStateLock([&]() {
+		const MetroSystem &ms = GetMetroSystem();
+		if (!ms.IsInitialized() || level < 0 || level >= METRO_NUM_LEVELS) return;
+		if (tx < 0 || ty < 0 || tx >= static_cast<int32_t>(Map::SizeX()) || ty >= static_cast<int32_t>(Map::SizeY())) return;
+		TileIndex tile = TileXY(tx, ty);
+		found = (ms.GetCellConst(tile, static_cast<uint8_t>(level)).kind == MetroCellKind::Depot);
+	});
+	return found;
+}
+
+void Godot3DGetMetroTileCatchment(int32_t tx, int32_t ty, int32_t axis, int32_t length, std::vector<Godot3DCoverageTile> &out)
+{
+	out.clear();
+	GodotVideoWithStateLock([&]() {
+		if (tx < 0 || ty < 0 || tx >= static_cast<int32_t>(Map::SizeX()) || ty >= static_cast<int32_t>(Map::SizeY())) return;
+		int len = std::clamp(length, 1, 3);
+		int rad = static_cast<int>(_settings_game.station.modified_catchment ? CA_METRO : CA_UNMODIFIED);
+		int w = (axis == 0) ? len : 1;
+		int h = (axis == 1) ? len : 1;
+		int min_x = std::max(0, tx - rad);
+		int max_x = std::min(static_cast<int>(Map::SizeX()) - 1, tx + w - 1 + rad);
+		int min_y = std::max(0, ty - rad);
+		int max_y = std::min(static_cast<int>(Map::SizeY()) - 1, ty + h - 1 + rad);
+		for (int y = min_y; y <= max_y; y++) {
+			for (int x = min_x; x <= max_x; x++) {
+				bool in_st = (x >= tx && x < tx + w && y >= ty && y < ty + h);
+				Godot3DCoverageTile ct;
+				ct.tx = x;
+				ct.ty = y;
+				ct.kind = in_st ? 1 : 2;
+				out.push_back(ct);
+			}
+		}
+	});
+}
+
+bool Godot3DMetroBuildTunnel(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t level, std::string &err)
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		if (x0 < 0 || y0 < 0 || x1 < 0 || y1 < 0 ||
+				x0 >= static_cast<int32_t>(Map::SizeX()) || y0 >= static_cast<int32_t>(Map::SizeY()) ||
+				x1 >= static_cast<int32_t>(Map::SizeX()) || y1 >= static_cast<int32_t>(Map::SizeY())) {
+			err = "Coordinates out of map bounds";
+			return;
+		}
+		ok = MetroBuildTunnelDrag(ResolveActiveMetroCompany(), TileXY(x0, y0), TileXY(x1, y1), static_cast<uint8_t>(std::clamp(level, 0, 1)), err);
+	});
+	return ok;
+}
+
+bool Godot3DMetroBuildStation(int32_t tx, int32_t ty, int32_t level, int32_t axis, int32_t length, std::string &err)
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		if (tx < 0 || ty < 0 || tx >= static_cast<int32_t>(Map::SizeX()) || ty >= static_cast<int32_t>(Map::SizeY())) {
+			err = "Coordinates out of map bounds";
+			return;
+		}
+		ok = MetroBuildStation(ResolveActiveMetroCompany(), TileXY(tx, ty), static_cast<uint8_t>(std::clamp(level, 0, 1)),
+				axis == 1 ? Axis::Y : Axis::X, static_cast<uint8_t>(std::clamp(length, 1, 3)), err);
+	});
+	return ok;
+}
+
+bool Godot3DMetroBuildRamp(int32_t tx, int32_t ty, int32_t dir, std::string &err)
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		if (tx < 0 || ty < 0 || tx >= static_cast<int32_t>(Map::SizeX()) || ty >= static_cast<int32_t>(Map::SizeY())) {
+			err = "Coordinates out of map bounds";
+			return;
+		}
+		ok = MetroBuildRamp(ResolveActiveMetroCompany(), TileXY(tx, ty), static_cast<DiagDirection>(std::clamp(dir, 0, 3)), err);
+	});
+	return ok;
+}
+
+bool Godot3DMetroBuildDepot(int32_t tx, int32_t ty, int32_t level, int32_t dir, std::string &err)
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		if (tx < 0 || ty < 0 || tx >= static_cast<int32_t>(Map::SizeX()) || ty >= static_cast<int32_t>(Map::SizeY())) {
+			err = "Coordinates out of map bounds";
+			return;
+		}
+		ok = MetroBuildDepot(ResolveActiveMetroCompany(), TileXY(tx, ty), static_cast<uint8_t>(std::clamp(level, 0, 1)),
+				static_cast<DiagDirection>(std::clamp(dir, 0, 3)), err);
+	});
+	return ok;
+}
+
+bool Godot3DMetroDemolish(int32_t tx, int32_t ty, int32_t level, std::string &err)
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		if (tx < 0 || ty < 0 || tx >= static_cast<int32_t>(Map::SizeX()) || ty >= static_cast<int32_t>(Map::SizeY())) {
+			err = "Coordinates out of map bounds";
+			return;
+		}
+		ok = MetroDemolish(ResolveActiveMetroCompany(), TileXY(tx, ty), static_cast<uint8_t>(std::clamp(level, 0, 1)), err);
+	});
+	return ok;
+}
+
+int32_t Godot3DMetroCreateLine(const std::string &name, int32_t color_index, std::string &err)
+{
+	int32_t res = 0;
+	GodotVideoWithStateLock([&]() {
+		res = static_cast<int32_t>(MetroCreateLine(ResolveActiveMetroCompany(), name, static_cast<uint8_t>(std::max(0, color_index)), err));
+	});
+	return res;
+}
+
+bool Godot3DMetroDeleteLine(int32_t line_id, std::string &err)
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		ok = MetroDeleteLine(ResolveActiveMetroCompany(), static_cast<uint16_t>(std::max(0, line_id)), err);
+	});
+	return ok;
+}
+
+bool Godot3DMetroAddLineStop(int32_t line_id, int32_t station_id, std::string &err)
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		if (station_id < 0) {
+			err = "Invalid station";
+			return;
+		}
+		ok = MetroAddLineStop(ResolveActiveMetroCompany(), static_cast<uint16_t>(std::max(0, line_id)), StationID{static_cast<uint16_t>(station_id)}, err);
+	});
+	return ok;
+}
+
+bool Godot3DMetroRemoveLineStop(int32_t line_id, int32_t stop_idx, std::string &err)
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		if (stop_idx < 0) {
+			err = "Invalid stop index";
+			return;
+		}
+		ok = MetroRemoveLineStop(ResolveActiveMetroCompany(), static_cast<uint16_t>(std::max(0, line_id)), static_cast<size_t>(stop_idx), err);
+	});
+	return ok;
+}
+
+bool Godot3DMetroToggleLineLoop(int32_t line_id, std::string &err)
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		ok = MetroToggleLineLoop(ResolveActiveMetroCompany(), static_cast<uint16_t>(std::max(0, line_id)), err);
+	});
+	return ok;
+}
+
+bool Godot3DMetroSetLineColor(int32_t line_id, int32_t color_index, std::string &err)
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		ok = MetroSetLineColor(ResolveActiveMetroCompany(), static_cast<uint16_t>(std::max(0, line_id)), static_cast<uint8_t>(std::max(0, color_index)), err);
+	});
+	return ok;
+}
+
+int32_t Godot3DMetroBuyTrain(int32_t line_id, int32_t model, std::string &err)
+{
+	int32_t res = 0;
+	GodotVideoWithStateLock([&]() {
+		uint8_t m = static_cast<uint8_t>(std::clamp(model, 0, static_cast<int>(MetroTrainModel::End) - 1));
+		res = static_cast<int32_t>(MetroBuyTrain(ResolveActiveMetroCompany(), static_cast<uint16_t>(std::max(0, line_id)), static_cast<MetroTrainModel>(m), err));
+	});
+	return res;
+}
+
+bool Godot3DMetroSellTrain(int32_t train_id, std::string &err)
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		ok = MetroSellTrain(ResolveActiveMetroCompany(), static_cast<uint16_t>(std::max(0, train_id)), err);
+	});
+	return ok;
 }

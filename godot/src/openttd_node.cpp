@@ -763,6 +763,14 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 			this->update_mouse_mode(false);
 
 			if (!Godot3DIsPointOverUI(fb_pos.x, fb_pos.y)) {
+				if (this->world_3d->is_metro_tool_active()) {
+					this->world_3d->clear_label_hover();
+					this->world_3d->update_metro_hover(to_subvp_pos(mpos));
+					return;
+				}
+				if (this->world_3d->is_underground_view()) {
+					this->world_3d->update_metro_hover(to_subvp_pos(mpos));
+				}
 				this->world_3d->raycast_screen(to_subvp_pos(mpos));
 			} else {
 				this->world_3d->clear_label_hover();
@@ -797,6 +805,13 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 			}
 			if (btn == MOUSE_BUTTON_LEFT && this->alt_orbit_dragging) {
 				this->alt_orbit_dragging = false;
+				ended_drag = true;
+			}
+			if (btn == MOUSE_BUTTON_LEFT && this->metro_lmb_down) {
+				this->metro_lmb_down = false;
+				if (this->world_3d != nullptr) {
+					this->world_3d->handle_metro_mouse_button(to_subvp_pos(mpos), false);
+				}
 				ended_drag = true;
 			}
 			if (btn == MOUSE_BUTTON_LEFT && this->lmb_pan_dragging) {
@@ -903,6 +918,10 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 				if (was_drag) {
 					return;
 				}
+				if (this->world_3d->is_metro_tool_active()) {
+					this->world_3d->clear_metro_tools();
+					return;
+				}
 				this->world_3d->raycast_screen(to_subvp_pos(mpos));
 				for (bool p : {true, false}) {
 					GodotInputEvent ev;
@@ -938,6 +957,17 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 				GodotVideoPushInputEvent(std::move(ev));
 			}
 			return;
+		}
+
+		if (use_3d && !over_ui && btn == MOUSE_BUTTON_LEFT && mb->is_pressed() && !mb->is_alt_pressed()) {
+			if (this->world_3d->is_metro_tool_active()) {
+				this->metro_lmb_down = true;
+				this->world_3d->handle_metro_mouse_button(to_subvp_pos(mpos), true);
+				return;
+			}
+			if (this->world_3d->is_underground_view() && this->world_3d->try_click_metro_depot(to_subvp_pos(mpos))) {
+				return;
+			}
 		}
 
 		if (use_3d && !over_ui) {
@@ -1056,6 +1086,27 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 		}
 		if (this->render_3d_mode && !this->edit_box_focused && !ke->is_ctrl_pressed() && !ke->is_alt_pressed() && !ke->is_meta_pressed()) {
 			Key kc = ke->get_keycode();
+			if (ke->is_pressed() && !ke->is_echo() && this->world_3d != nullptr) {
+				if (kc == KEY_U) {
+					this->world_3d->set_underground_view(!this->world_3d->is_underground_view(), this->world_3d->get_underground_level());
+					if (Viewport *vp = this->get_viewport(); vp != nullptr) vp->set_input_as_handled();
+					return;
+				}
+				if ((kc == KEY_BRACKETLEFT || kc == KEY_BRACKETRIGHT) && this->world_3d->is_underground_view()) {
+					int cur = this->world_3d->get_underground_level();
+					static constexpr int kLevels[3] = {0, 1, -1};
+					int idx = (cur == 1) ? 1 : ((cur == -1) ? 2 : 0);
+					idx = (kc == KEY_BRACKETRIGHT) ? ((idx + 1) % 3) : ((idx + 2) % 3);
+					this->world_3d->set_underground_view(true, kLevels[idx]);
+					if (Viewport *vp = this->get_viewport(); vp != nullptr) vp->set_input_as_handled();
+					return;
+				}
+				if (kc == KEY_ESCAPE && this->world_3d->is_metro_tool_active()) {
+					this->world_3d->clear_metro_tools();
+					if (Viewport *vp = this->get_viewport(); vp != nullptr) vp->set_input_as_handled();
+					return;
+				}
+			}
 			if (kc == KEY_Q || kc == KEY_E || kc == KEY_R || kc == KEY_F ||
 			    kc == KEY_LEFT || kc == KEY_RIGHT || kc == KEY_UP || kc == KEY_DOWN) {
 				return;

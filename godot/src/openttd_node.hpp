@@ -183,6 +183,7 @@ private:
 
 	bool alt_orbit_dragging = false;
 	godot::Vector2 alt_last_pos;
+	bool metro_lmb_down = false;
 };
 
 #endif /* OPENTTD_GODOT_NODE_HPP */

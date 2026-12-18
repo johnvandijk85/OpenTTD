@@ -64,4 +64,8 @@ inline Money StationMaintenanceCost(uint32_t num)
 
 Money AirportMaintenanceCost(Owner owner);
 
+struct Station;
+Station *CreateOrJoinMetroStation(CompanyID owner, const TileArea &area, StationID preferred_join = StationID::Invalid());
+void UpdateMetroStationAfterRemoval(Station *st, bool has_remaining_metro_tiles);
+
 #endif /* STATION_FUNC_H */

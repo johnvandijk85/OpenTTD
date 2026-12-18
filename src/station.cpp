@@ -21,6 +21,7 @@
 #include "station_base.h"
 #include "station_func.h"
 #include "station_kdtree.h"
+#include "metro.h"
 #include "roadstop_base.h"
 #include "industry.h"
 #include "town.h"
@@ -353,8 +354,9 @@ uint Station::GetCatchmentRadius() const
 		if (!this->train_station.IsEmpty()) ret = std::max<uint>(ret, CA_TRAIN);
 		if (!this->ship_station.IsEmpty()) ret = std::max<uint>(ret, CA_DOCK);
 		if (!this->airport.IsEmpty()) ret = std::max<uint>(ret, this->airport.GetSpec()->catchment);
+		if (this->facilities.Test(StationFacility::Metro)) ret = std::max<uint>(ret, CA_METRO);
 	} else {
-		if (this->bus_stops != nullptr || this->truck_stops != nullptr || !this->train_station.IsEmpty() || !this->ship_station.IsEmpty() || !this->airport.IsEmpty()) {
+		if (this->bus_stops != nullptr || this->truck_stops != nullptr || !this->train_station.IsEmpty() || !this->ship_station.IsEmpty() || !this->airport.IsEmpty() || this->facilities.Test(StationFacility::Metro)) {
 			ret = CA_UNMODIFIED;
 		}
 	}
@@ -449,6 +451,12 @@ void Station::RecomputeCatchment(bool no_clear_nearby_lists)
 	this->industries_near.clear();
 	if (!no_clear_nearby_lists) this->RemoveFromAllNearbyLists();
 
+	if (this->facilities.Test(StationFacility::Metro)) {
+		for (TileIndex mtile : GetMetroSystem().GetStationTiles(this->index)) {
+			this->spread.Add(mtile);
+		}
+	}
+
 	if (this->spread.IsEmpty()) {
 		this->catchment_tiles.Clear();
 		return;
@@ -484,6 +492,15 @@ void Station::RecomputeCatchment(bool no_clear_nearby_lists)
 		/* This tile sub-loop doesn't need to test any tiles, they are simply added to the catchment set. */
 		TileArea ta2 = TileArea(tile, 1, 1).Expand(r);
 		for (TileIndex tile2 : ta2) this->catchment_tiles.Add(tile2);
+	}
+
+	/* Include catchment around underground metro station platforms. */
+	if (this->facilities.Test(StationFacility::Metro)) {
+		uint r = _settings_game.station.modified_catchment ? CA_METRO : CA_UNMODIFIED;
+		for (TileIndex mtile : GetMetroSystem().GetStationTiles(this->index)) {
+			TileArea ta2 = TileArea(mtile, 1, 1).Expand(r);
+			for (TileIndex tile2 : ta2) this->catchment_tiles.Add(tile2);
+		}
 	}
 
 	/* Search catchment tiles for towns and industries */

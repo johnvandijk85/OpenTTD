@@ -42,6 +42,7 @@
 #include "elrail_func.h"
 #include "station_base.h"
 #include "station_func.h"
+#include "metro.h"
 #include "station_kdtree.h"
 #include "roadstop_base.h"
 #include "newgrf_railtype.h"
@@ -646,7 +647,7 @@ void UpdateStationAcceptance(Station *st, bool show_msg)
 		/* Make sure the station can accept the goods type. */
 		bool is_passengers = IsCargoInClass(cargo, CargoClass::Passengers);
 		if ((!is_passengers && !st->facilities.Any({StationFacility::Train, StationFacility::TruckStop, StationFacility::Airport, StationFacility::Dock})) ||
-				(is_passengers && !st->facilities.Any({StationFacility::Train, StationFacility::BusStop, StationFacility::Airport, StationFacility::Dock}))) {
+				(is_passengers && !st->facilities.Any({StationFacility::Train, StationFacility::BusStop, StationFacility::Airport, StationFacility::Dock, StationFacility::Metro}))) {
 			amt = 0;
 		}
 
@@ -1700,7 +1701,19 @@ restart:
  */
 static void MakeStationSpreadAreaSmaller(BaseStation *st)
 {
-	static constexpr auto func = [](BaseStation *st, TileIndex tile) { return IsTileType(tile, TileType::Station) && GetStationIndex(tile) == st->index; };
+	static constexpr auto func = [](BaseStation *st, TileIndex tile) {
+		if (IsTileType(tile, TileType::Station) && GetStationIndex(tile) == st->index) return true;
+		if (st->facilities.Test(StationFacility::Metro)) {
+			const MetroSystem &ms = GetMetroSystem();
+			if (ms.IsInitialized()) {
+				for (uint8_t lv = 0; lv < METRO_NUM_LEVELS; lv++) {
+					const MetroCell &mc = ms.GetCellConst(tile, lv);
+					if (mc.kind == MetroCellKind::Station && mc.station_id == st->index) return true;
+				}
+			}
+		}
+		return false;
+	};
 	st->spread = MakeStationAreaSmaller(st, st->spread, func);
 }
 
@@ -5452,3 +5465,50 @@ extern const TileTypeProcs _tile_type_station_procs = {
 	.terraform_tile_proc = TerraformTile_Station,
 	.check_build_above_proc = CheckBuildAbove_Station,
 };
+
+Station *CreateOrJoinMetroStation(CompanyID owner, const TileArea &area, StationID preferred_join)
+{
+	AutoRestoreBackup cur_comp(_current_company, owner);
+	Station *st = nullptr;
+	if (preferred_join != StationID::Invalid()) {
+		Station *cand = Station::GetIfValid(preferred_join);
+		if (cand != nullptr && cand->owner == owner && CheckStationSpread(cand->spread, area).Succeeded()) {
+			st = cand;
+		}
+	}
+	if (st == nullptr) {
+		if (FindJoiningStation(StationID::Invalid(), StationID::Invalid(), false, area, &st).Failed()) {
+			st = nullptr;
+		}
+	}
+	if (st == nullptr) {
+		if (BuildStationPart(&st, {DoCommandFlag::Execute}, false, area, StationNaming::Rail).Failed()) {
+			return nullptr;
+		}
+	} else {
+		if (CheckStationSpread(st->spread, area).Failed()) return nullptr;
+	}
+	if (st == nullptr) return nullptr;
+
+	st->AddFacility(StationFacility::Metro, area.tile);
+	st->spread.Add(area);
+	st->UpdateVirtCoord();
+	st->RecomputeCatchment();
+	UpdateStationAcceptance(st, false);
+	InvalidateWindowData(WindowClass::StationList, owner, 0);
+	return st;
+}
+
+void UpdateMetroStationAfterRemoval(Station *st, bool has_remaining_metro_tiles)
+{
+	if (st == nullptr) return;
+	if (!has_remaining_metro_tiles) {
+		st->facilities.Reset(StationFacility::Metro);
+	}
+	MakeStationSpreadAreaSmaller(st);
+	st->RecomputeCatchment();
+	UpdateStationAcceptance(st, false);
+	st->UpdateVirtCoord();
+	DeleteStationIfEmpty(st);
+	InvalidateWindowData(WindowClass::StationList, st->owner, 0);
+}

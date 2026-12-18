@@ -56,6 +56,7 @@
 #include "../error.h"
 #include "../disaster_vehicle.h"
 #include "../ship.h"
+#include "../metro.h"
 #include "../timer/timer.h"
 #include "../timer/timer_game_calendar.h"
 #include "../timer/timer_game_economy.h"
@@ -992,6 +993,16 @@ bool AfterLoadGame()
 			}
 
 			default: break;
+		}
+	}
+
+	/* Include underground metro station tiles in station spread (surface tiles are not TileType::Station). */
+	if (const MetroSystem &ms = GetMetroSystem(); ms.IsInitialized()) {
+		for (Station *st : Station::Iterate()) {
+			if (!st->facilities.Test(StationFacility::Metro)) continue;
+			for (TileIndex mtile : ms.GetStationTiles(st->index)) {
+				st->spread.Add(mtile);
+			}
 		}
 	}
 

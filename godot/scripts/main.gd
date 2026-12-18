@@ -10,6 +10,7 @@ extends Control
 @onready var worldmap_panel: Control = $WorldMapPanel
 @onready var finances_panel: Control = $FinancesPanel
 @onready var saveload_panel: Control = $SaveLoadPanel
+@onready var metro_panel: Control = $MetroPanel
 @onready var camera_hud: PanelContainer = $CameraHUD
 
 func _ready() -> void:
@@ -22,7 +23,10 @@ func _ready() -> void:
 	worldmap_panel.setup(openttd, world_3d)
 	finances_panel.setup(openttd, world_3d)
 	saveload_panel.setup(openttd, world_3d)
+	metro_panel.setup(openttd, world_3d)
 	camera_hud.setup(openttd, world_3d)
+	game_toolbar.metro_button_pressed.connect(metro_panel.toggle_panel)
+	metro_panel.panel_visibility_changed.connect(game_toolbar.set_metro_active)
 
 	openttd.render_mode_changed.connect(_on_render_mode_changed)
 	openttd.game_exited.connect(_on_game_exited)

@@ -1,5 +1,7 @@
 extends Control
 
+signal metro_button_pressed
+
 const MenuIconScript = preload("res://scripts/menu_icon.gd")
 
 # Normal Toolbar Widget IDs (mirrors src/widgets/toolbar_widget.h)
@@ -27,6 +29,7 @@ const WID_TN_ZOOM_OUT := 20
 const WID_TN_RAILS := 21
 const WID_TN_ROADS := 22
 const WID_TN_TRAMS := 23
+const WID_TN_METRO := 100
 const WID_TN_WATER := 24
 const WID_TN_AIR := 25
 const WID_TN_LANDSCAPE := 26
@@ -105,6 +108,10 @@ var _built_editor_mode: int = -1
 var _last_dd_sig: String = ""
 var _last_dd_widget: int = -1
 var _last_layout_sig: String = ""
+var _metro_panel_open: bool = false
+
+func set_metro_active(active: bool) -> void:
+	_metro_panel_open = active
 
 func setup(p_openttd: OpenTTDGame, p_world_3d: OpenTTDWorld3D) -> void:
 	openttd = p_openttd
@@ -277,6 +284,7 @@ func _build_toolbar_panel() -> void:
 	_add_tb_btn(false, toolbar_row, WID_TN_RAILS, "build_rail", "Build Railway", emerald)
 	_add_tb_btn(false, toolbar_row, WID_TN_ROADS, "build_road", "Build Road", emerald)
 	_add_tb_btn(false, toolbar_row, WID_TN_TRAMS, "build_tram", "Build Tramway", emerald)
+	_add_tb_btn(false, toolbar_row, WID_TN_METRO, "build_metro", "Underground Metro Builder (U)", Color(0.28, 0.90, 0.98, 1.0))
 	_add_tb_btn(false, toolbar_row, WID_TN_WATER, "build_water", "Build Waterways & Docks", emerald)
 	_add_tb_btn(false, toolbar_row, WID_TN_AIR, "build_air", "Build Airports", emerald)
 	_add_tb_btn(false, toolbar_row, WID_TN_LANDSCAPE, "landscape", "Landscaping", emerald)
@@ -362,7 +370,12 @@ func _add_tb_btn(is_editor: bool, target_row: HBoxContainer, widget_id: int, ico
 	btn.add_child(ic)
 
 	btn.pressed.connect(func() -> void:
-		if openttd == null or btn.disabled:
+		if btn.disabled:
+			return
+		if not is_editor and widget_id == WID_TN_METRO:
+			metro_button_pressed.emit()
+			return
+		if openttd == null:
 			return
 		openttd.trigger_toolbar_button(widget_id)
 	)
@@ -658,6 +671,8 @@ func _sync_button_states(is_editor: bool, st: Dictionary) -> void:
 			style_norm = _sb_active_amber
 		elif w_id == WID_TN_FAST_FORWARD and is_ff:
 			style_norm = _sb_active_sky
+		elif not is_editor and w_id == WID_TN_METRO and _metro_panel_open:
+			style_norm = _sb_active_sky
 		btn.add_theme_stylebox_override("normal", style_norm)
 
 	if is_editor:
@@ -667,7 +682,7 @@ func _sync_button_states(is_editor: bool, st: Dictionary) -> void:
 		(_normal_buttons[WID_TN_PAUSE] as Button).disabled = pause_dis
 		(_normal_buttons[WID_TN_FAST_FORWARD] as Button).disabled = ff_dis
 		var build_dis := bool(st.get("build_disabled", false))
-		for bw in [WID_TN_RAILS, WID_TN_ROADS, WID_TN_TRAMS, WID_TN_WATER, WID_TN_AIR, WID_TN_LANDSCAPE]:
+		for bw in [WID_TN_RAILS, WID_TN_ROADS, WID_TN_TRAMS, WID_TN_METRO, WID_TN_WATER, WID_TN_AIR, WID_TN_LANDSCAPE]:
 			(_normal_buttons[bw] as Button).disabled = build_dis
 		var comp_empty := bool(st.get("companies_empty", false))
 		for cw in [WID_TN_STATIONS, WID_TN_FINANCES, WID_TN_TRAINS, WID_TN_ROADVEHS, WID_TN_SHIPS, WID_TN_AIRCRAFT]:
