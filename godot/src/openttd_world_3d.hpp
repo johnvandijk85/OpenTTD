@@ -70,6 +70,7 @@ public:
 	void spawn_wagon_showcase_at(int tx, int ty);
 	void spawn_aircraft_showcase_at(int tx, int ty);
 	void spawn_truck_showcase_at(int tx, int ty);
+	void spawn_tram_showcase_at(int tx, int ty);
 	godot::Dictionary setup_urbanist_demo();
 	int open_urbanist_window(int mode, int arg1, int arg2);
 	godot::Dictionary get_tile_info(int tx, int ty) const;
@@ -168,7 +169,9 @@ private:
 	std::array<godot::Ref<godot::ArrayMesh>, static_cast<size_t>(Godot3DWagonKind::Count)> truck_loaded_meshes{};
 	godot::Node3D *truck_showcase_root = nullptr;
 	godot::MultiMeshInstance3D *mm_road_bus = nullptr;
-	godot::MultiMeshInstance3D *mm_road_tram = nullptr;
+	std::array<godot::MultiMeshInstance3D *, static_cast<size_t>(Godot3DTramKind::Count)> mm_road_trams{};
+	std::array<godot::Ref<godot::ArrayMesh>, static_cast<size_t>(Godot3DTramKind::Count)> tram_meshes{};
+	godot::Node3D *tram_showcase_root = nullptr;
 	godot::MultiMeshInstance3D *mm_ship = nullptr;
 	std::array<godot::MultiMeshInstance3D *, static_cast<size_t>(Godot3DAircraftKind::Count)> mm_aircraft{};
 	std::array<godot::Ref<godot::ArrayMesh>, static_cast<size_t>(Godot3DAircraftKind::Count)> aircraft_meshes{};

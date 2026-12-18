@@ -93,6 +93,34 @@ uint8_t GetOriginalEngineOffset(VehicleType type)
 
 static_assert(lengthof(_orig_rail_vehicle_info) + lengthof(_orig_road_vehicle_info) + lengthof(_orig_ship_vehicle_info) + lengthof(_orig_aircraft_vehicle_info) == lengthof(_orig_engine_info));
 
+struct BuiltinTramSpec {
+	EngineInfo info;
+	RoadVehicleInfo rvi;
+	StringID name;
+};
+
+#define BTRAM_INFO(a, b, c, d, e) { CalendarTime::DAYS_TILL_ORIGINAL_BASE_YEAR + a, TimerGameCalendar::Year{c}, TimerGameCalendar::Year{d}, b, 5, LandscapeTypes({LandscapeType::Temperate, LandscapeType::Arctic, LandscapeType::Tropic, LandscapeType::Toyland}), INVALID_CARGO, e, CargoTypes{}, 8, EngineMiscFlags{EngineMiscFlag::RoadIsTram}, VehicleCallbackMasks{}, 0, {}, STR_EMPTY, Ticks::CARGO_AGING_TICKS, EngineID::Invalid() }
+#define BTRAM_RVI(img, cost, run, sfx, spd, cap, wt, pwr) { img, cost, run, Price::RunningRoadveh, sfx, spd, cap, wt, pwr, 76, 0, VE_DEFAULT, 0, ROADTYPE_TRAM }
+
+static constexpr BuiltinTramSpec _builtin_tram_specs[BUILTIN_TRAM_COUNT] = {
+	{ BTRAM_INFO(    0, 20, 20,   45, CT_PASSENGERS), BTRAM_RVI( 0, 135,  96, SND_1C_DEPARTURE_OLD_BUS,    96,  48,  56, 14), STR_VEHICLE_NAME_TRAM_HERITAGE_STREETCAR },
+	{ BTRAM_INFO(10958, 20, 22,   42, CT_PASSENGERS), BTRAM_RVI(17, 155, 132, SND_1B_DEPARTURE_MODERN_BUS, 128,  64,  72, 20), STR_VEHICLE_NAME_TRAM_STREAMLINER_PCC },
+	{ BTRAM_INFO(20454, 20, 24,   45, CT_PASSENGERS), BTRAM_RVI(17, 180, 176, SND_1B_DEPARTURE_MODERN_BUS, 152,  88,  96, 28), STR_VEHICLE_NAME_TRAM_ARTICULATED_METRO },
+	{ BTRAM_INFO(28489, 20, 25, 0xFF, CT_PASSENGERS), BTRAM_RVI(34, 205, 215, SND_1B_DEPARTURE_MODERN_BUS, 176, 115, 118, 38), STR_VEHICLE_NAME_TRAM_MODERN_LOWFLOOR },
+	{ BTRAM_INFO( 3653, 20, 22, 0xFF, CT_MAIL),       BTRAM_RVI(22, 165, 148, SND_19_DEPARTURE_OLD_RV_1,   128,  42,  84, 26), STR_VEHICLE_NAME_TRAM_CITY_CARGO },
+};
+
+#undef BTRAM_INFO
+#undef BTRAM_RVI
+
+/**
+ * Determine whether a local engine ID represents one of the built-in urban trams.
+ */
+bool IsBuiltinTramLocalID(VehicleType type, uint16_t local_id)
+{
+	return type == VehicleType::Road && local_id >= BUILTIN_TRAM_LOCAL_ID_BASE && local_id < BUILTIN_TRAM_LOCAL_ID_BASE + BUILTIN_TRAM_COUNT;
+}
+
 Engine::Engine(EngineID index, VehicleType type, uint16_t local_id) : EnginePool::PoolItem<&_engine_pool>(index)
 {
 	this->type = type;
@@ -107,6 +135,15 @@ Engine::Engine(EngineID index, VehicleType type, uint16_t local_id) : EnginePool
 
 	/* Check if this base engine is within the original engine data range */
 	if (local_id >= GetOriginalEngineCount(type)) {
+		if (IsBuiltinTramLocalID(type, local_id)) {
+			const BuiltinTramSpec &spec = _builtin_tram_specs[local_id - BUILTIN_TRAM_LOCAL_ID_BASE];
+			this->info = spec.info;
+			RoadVehicleInfo &rvi = this->vehicle_info.emplace<RoadVehicleInfo>(spec.rvi);
+			this->original_image_index = rvi.image_index;
+			this->info.string_id = spec.name;
+			this->list_position = GetOriginalEngineCount(VehicleType::Road) + (local_id - BUILTIN_TRAM_LOCAL_ID_BASE);
+			return;
+		}
 		/* Initialise default type-specific information. */
 		switch (type) {
 			case VehicleType::Train: this->vehicle_info.emplace<RailVehicleInfo>(); break;
@@ -545,6 +582,26 @@ void EngineOverrideManager::ResetToDefaultMapping()
 			map.emplace_back(INVALID_GRFID, internal_id, type, internal_id, id);
 		}
 	}
+	EnsureBuiltinTramMappings();
+}
+
+/**
+ * Guarantee that built-in urban trams are always mapped after any original or NewGRF engines.
+ */
+void EnsureBuiltinTramMappings()
+{
+	uint16_t next_id = 256;
+	for (VehicleType type : EnumRange(VehicleType::CompanyEnd)) {
+		for (const EngineIDMapping &eid : _engine_mngr.mappings[type]) {
+			next_id = std::max<uint16_t>(next_id, eid.engine.base() + 1);
+		}
+	}
+	for (uint16_t i = 0; i < BUILTIN_TRAM_COUNT; ++i) {
+		uint16_t local_id = BUILTIN_TRAM_LOCAL_ID_BASE + i;
+		if (_engine_mngr.GetID(VehicleType::Road, local_id, BUILTIN_TRAM_GRFID) == EngineID::Invalid()) {
+			_engine_mngr.SetID(VehicleType::Road, local_id, BUILTIN_TRAM_GRFID, 0, EngineID(next_id++));
+		}
+	}
 }
 
 /**
@@ -637,6 +694,7 @@ bool EngineOverrideManager::ResetToCurrentNewGRFConfig()
  */
 void SetupEngines()
 {
+	EnsureBuiltinTramMappings();
 	CloseWindowByClass(WindowClass::EnginePreview);
 	_engine_pool.CleanPool();
 
@@ -860,6 +918,18 @@ void StartupEngines()
 
 	SetWindowClassesDirty(WindowClass::BuildVehicle);
 	SetWindowClassesDirty(WindowClass::ReplaceVehicle);
+}
+
+/**
+ * Initialise a built-in engine added after an older savegame's ENGN table was loaded.
+ */
+void StartupBuiltinEngine(Engine *e)
+{
+	if (e == nullptr) return;
+	if (_year_engine_aging_stops == TimerGameCalendar::Year{0}) SetYearEngineAgingStops();
+	const TimerGameCalendar::Date aging_date = std::min(TimerGameCalendar::date, TimerGameCalendar::ConvertYMDToDate(std::max(_year_engine_aging_stops, TimerGameCalendar::Year{2050}), 0, 1));
+	StartupOneEngine(e, TimerGameCalendar::ConvertDateToYMD(aging_date), FlattenNewGRFLabel(BUILTIN_TRAM_GRFID));
+	CalcEngineReliability(e, false);
 }
 
 /**

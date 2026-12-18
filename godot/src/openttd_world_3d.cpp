@@ -1078,8 +1078,10 @@ void BuildRoadAndTram(MeshData &terrain, int tx, int ty, const Godot3DTileData &
 		return Vector3(static_cast<float>(tx) + u, TerrainSurfaceHeight(td, u, v, true) + y_off, static_cast<float>(ty) + v);
 	};
 
-	uint8_t bits = td.road_bits | td.tram_bits;
-	if (bits == 0) return;
+	uint8_t rbits = td.has_road ? td.road_bits : 0;
+	uint8_t tbits = td.has_tram ? td.tram_bits : 0;
+	if ((rbits | tbits) == 0) return;
+	uint8_t t_only = tbits & static_cast<uint8_t>(~rbits);
 
 	constexpr float kHw = 0.22f;
 	constexpr float kCw = 0.055f;
@@ -1092,10 +1094,26 @@ void BuildRoadAndTram(MeshData &terrain, int tx, int ty, const Godot3DTileData &
 	constexpr float kCurbY = 0.046f;
 	constexpr float kStripeY = 0.030f;
 
+	// Dedicated grass-inlaid tramway bed constants (strictly outside kH1..kH2 boundaries when branching)
+	constexpr float kTramTurfHw = 0.155f;
+	constexpr float kTramEdgeW = 0.022f;
+	constexpr float kT1 = 0.5f - kTramTurfHw;               // 0.345
+	constexpr float kT2 = 0.5f + kTramTurfHw;               // 0.655
+	constexpr float kTE1 = kT1 - kTramEdgeW;                // 0.323
+	constexpr float kTE2 = kT2 + kTramEdgeW;                // 0.677
+	constexpr float kTurfBotY = -0.010f;
+	constexpr float kTurfTopY = 0.025f;
+	constexpr float kEdgeTopY = 0.032f;
+
 	Color asphalt(0.21f, 0.22f, 0.25f, 1.0f);
 	Color curb(0.58f, 0.59f, 0.61f, 1.0f);
 	Color stripe(0.92f, 0.86f, 0.54f, 1.0f);
 	Color rail_col(0.72f, 0.76f, 0.80f, 1.0f);
+
+	uint32_t tile_hash = static_cast<uint32_t>(tx * 73856093) ^ static_cast<uint32_t>(ty * 19349663);
+	float green_var = static_cast<float>(tile_hash & 15U) / 15.0f;
+	Color green_bed(0.20f + green_var * 0.03f, 0.50f + green_var * 0.04f, 0.17f + green_var * 0.02f, 1.0f);
+	Color tram_edge(0.68f, 0.67f, 0.63f, 1.0f);
 
 	// Emit a disjoint terrain-conforming quad with optional outer skirt walls (side mask bits: 1=p0-p1, 2=p1-p2, 4=p2-p3, 8=p3-p0)
 	auto emit_patch = [&](float u0, float v0, float u1, float v1, float u2, float v2, float u3, float v3,
@@ -1127,280 +1145,356 @@ void BuildRoadAndTram(MeshData &terrain, int tx, int ty, const Godot3DTileData &
 		emit_patch(u0, v0, u1, v0, u1, v1, u0, v1, y_top, y_bot, wall_mask, col, mat_id, det);
 	};
 
-	// Level Crossing: continuous road asphalt (0..1) + gapped curbs outside rail bed + crossing timber deck + barrier posts
+	auto emit_arc_ring = [&](float cu, float cv, float ang0, float ang1, float r_in, float r_out,
+		float y_top, float y_bot, bool add_walls, const Color &col, float mat_id, float det) {
+		float u0 = cu + std::cos(ang0) * r_in,  v0 = cv + std::sin(ang0) * r_in;
+		float u1 = cu + std::cos(ang0) * r_out, v1 = cv + std::sin(ang0) * r_out;
+		float u2 = cu + std::cos(ang1) * r_out, v2 = cv + std::sin(ang1) * r_out;
+		float u3 = cu + std::cos(ang1) * r_in,  v3 = cv + std::sin(ang1) * r_in;
+		emit_patch(u0, v0, u1, v1, u2, v2, u3, v3, y_top, y_bot, 0, col, mat_id, det);
+		if (!add_walls) return;
+		float am = 0.5f * (ang0 + ang1);
+		Vector3 rad_out(std::cos(am), 0.0f, std::sin(am));
+		Vector3 b0 = pt(u0, v0, y_bot), b1 = pt(u1, v1, y_bot), b2 = pt(u2, v2, y_bot), b3 = pt(u3, v3, y_bot);
+		Vector3 t0 = pt(u0, v0, y_top), t1 = pt(u1, v1, y_top), t2 = pt(u2, v2, y_top), t3 = pt(u3, v3, y_top);
+		terrain.add_quad_facing(b1, b2, t2, t1, rad_out, ShadeCol(col, 0.90f), Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), mat_id, det);
+		terrain.add_quad_facing(b3, b0, t0, t3, -rad_out, ShadeCol(col, 0.86f), Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), mat_id, det);
+	};
+
+	auto emit_tram_rails_span = [&](float u0, float v0, float u1, float v1, const Vector3 &s, float y_eps) {
+		float um = 0.5f * (u0 + u1);
+		float vm = 0.5f * (v0 + v1);
+		std::vector<Vector3> p = {pt(u0, v0, y_eps), pt(um, vm, y_eps), pt(u1, v1, y_eps)};
+		std::vector<Vector3> l = {p[0] - s * 0.068f, p[1] - s * 0.068f, p[2] - s * 0.068f};
+		std::vector<Vector3> r = {p[0] + s * 0.068f, p[1] + s * 0.068f, p[2] + s * 0.068f};
+		std::vector<Vector3> ss = {s, s, s};
+		AddExtrudedRibbon(terrain, l, ss, 0.014f, 0.011f, 0.024f, 0.036f, rail_col, ShadeCol(rail_col, 0.85f), 9.0f, 0.8f);
+		AddExtrudedRibbon(terrain, r, ss, 0.014f, 0.011f, 0.024f, 0.036f, rail_col, ShadeCol(rail_col, 0.85f), 9.0f, 0.8f);
+	};
+
+	// Level Crossing: road asphalt + gapped curbs if road present, else grass-inlaid tram bed outside crossing deck
 	if (td.tile_class == Godot3DTileClass::RoadRailCrossing) {
 		bool road_x = (td.dir == 0);
-		if (road_x) {
-			emit_rect(0.0f, 0.5f, kH1, kH2, kRoadY + 0.002f, kBaseY, 1 | 4, asphalt, 6.0f, 0.0f);
-			emit_rect(0.5f, 1.0f, kH1, kH2, kRoadY + 0.002f, kBaseY, 1 | 4, asphalt, 6.0f, 0.0f);
-			// Curbs split neatly around track clearance [0.30 .. 0.70]
-			for (float xa : {0.0f, 0.72f}) {
-				float xb = (xa < 0.5f) ? 0.28f : 1.0f;
-				emit_rect(xa, xb, kC1, kH1, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
-				emit_rect(xa, xb, kH2, kC2, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
+		if (td.has_road) {
+			if (road_x) {
+				emit_rect(0.0f, 0.5f, kH1, kH2, kRoadY + 0.002f, kBaseY, 1 | 4, asphalt, 6.0f, 0.0f);
+				emit_rect(0.5f, 1.0f, kH1, kH2, kRoadY + 0.002f, kBaseY, 1 | 4, asphalt, 6.0f, 0.0f);
+				for (float xa : {0.0f, 0.72f}) {
+					float xb = (xa < 0.5f) ? 0.28f : 1.0f;
+					emit_rect(xa, xb, kC1, kH1, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
+					emit_rect(xa, xb, kH2, kC2, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
+				}
+			} else {
+				emit_rect(kH1, kH2, 0.0f, 0.5f, kRoadY + 0.002f, kBaseY, 2 | 8, asphalt, 6.0f, 0.0f);
+				emit_rect(kH1, kH2, 0.5f, 1.0f, kRoadY + 0.002f, kBaseY, 2 | 8, asphalt, 6.0f, 0.0f);
+				for (float za : {0.0f, 0.72f}) {
+					float zb = (za < 0.5f) ? 0.28f : 1.0f;
+					emit_rect(kC1, kH1, za, zb, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
+					emit_rect(kH2, kC2, za, zb, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
+				}
 			}
-		} else {
-			emit_rect(kH1, kH2, 0.0f, 0.5f, kRoadY + 0.002f, kBaseY, 2 | 8, asphalt, 6.0f, 0.0f);
-			emit_rect(kH1, kH2, 0.5f, 1.0f, kRoadY + 0.002f, kBaseY, 2 | 8, asphalt, 6.0f, 0.0f);
-			for (float za : {0.0f, 0.72f}) {
-				float zb = (za < 0.5f) ? 0.28f : 1.0f;
-				emit_rect(kC1, kH1, za, zb, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
-				emit_rect(kH2, kC2, za, zb, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
+		} else if (td.has_tram) {
+			if (road_x) {
+				for (float xa : {0.0f, 0.68f}) {
+					float xb = (xa < 0.5f) ? 0.32f : 1.0f;
+					emit_rect(xa, xb, kT1, kT2, kTurfTopY, kTurfBotY, 1 | 4, green_bed, 2.0f, 0.0f);
+					emit_rect(xa, xb, kTE1, kT1, kEdgeTopY, kTurfBotY, 1 | 2 | 4 | 8, tram_edge, 5.0f, 0.0f);
+					emit_rect(xa, xb, kT2, kTE2, kEdgeTopY, kTurfBotY, 1 | 2 | 4 | 8, tram_edge, 5.0f, 0.0f);
+				}
+			} else {
+				for (float za : {0.0f, 0.68f}) {
+					float zb = (za < 0.5f) ? 0.32f : 1.0f;
+					emit_rect(kT1, kT2, za, zb, kTurfTopY, kTurfBotY, 2 | 8, green_bed, 2.0f, 0.0f);
+					emit_rect(kTE1, kT1, za, zb, kEdgeTopY, kTurfBotY, 1 | 2 | 4 | 8, tram_edge, 5.0f, 0.0f);
+					emit_rect(kT2, kTE2, za, zb, kEdgeTopY, kTurfBotY, 1 | 2 | 4 | 8, tram_edge, 5.0f, 0.0f);
+				}
 			}
 		}
 		// Timber/concrete crossing deck flush between rail heads
 		emit_rect(0.32f, 0.68f, 0.32f, 0.68f, 0.044f, 0.024f, 15, Color(0.46f, 0.39f, 0.32f), 9.0f, 0.3f);
 		if (td.has_tram) {
-			Color rail = rail_col;
 			if (road_x) {
-				std::vector<Vector3> l = {pt(0.0f, 0.5f - 0.068f, 0.0f), pt(1.0f, 0.5f - 0.068f, 0.0f)};
-				std::vector<Vector3> r = {pt(0.0f, 0.5f + 0.068f, 0.0f), pt(1.0f, 0.5f + 0.068f, 0.0f)};
-				std::vector<Vector3> ss = {Vector3(0, 0, 1), Vector3(0, 0, 1)};
-				AddExtrudedRibbon(terrain, l, ss, 0.014f, 0.011f, 0.025f, 0.036f, rail, ShadeCol(rail, 0.85f), 9.0f, 0.8f);
-				AddExtrudedRibbon(terrain, r, ss, 0.014f, 0.011f, 0.025f, 0.036f, rail, ShadeCol(rail, 0.85f), 9.0f, 0.8f);
+				emit_tram_rails_span(0.0f, 0.5f, 1.0f, 0.5f, Vector3(0, 0, 1), 0.0f);
 			} else {
-				std::vector<Vector3> l = {pt(0.5f - 0.068f, 0.0f, 0.0f), pt(0.5f - 0.068f, 1.0f, 0.0f)};
-				std::vector<Vector3> r = {pt(0.5f + 0.068f, 0.0f, 0.0f), pt(0.5f + 0.068f, 1.0f, 0.0f)};
-				std::vector<Vector3> ss = {Vector3(-1, 0, 0), Vector3(-1, 0, 0)};
-				AddExtrudedRibbon(terrain, l, ss, 0.014f, 0.011f, 0.025f, 0.036f, rail, ShadeCol(rail, 0.85f), 9.0f, 0.8f);
-				AddExtrudedRibbon(terrain, r, ss, 0.014f, 0.011f, 0.025f, 0.036f, rail, ShadeCol(rail, 0.85f), 9.0f, 0.8f);
+				emit_tram_rails_span(0.5f, 0.0f, 0.5f, 1.0f, Vector3(-1, 0, 0), 0.0f);
 			}
 		}
 		return;
 	}
 
 	// OpenTTD RoadBits: 0=NW(v=0), 1=SW(u=1), 2=SE(v=1), 3=NE(u=0)
-	bool has_nw = (bits & 1U) != 0;
-	bool has_sw = (bits & 2U) != 0;
-	bool has_se = (bits & 4U) != 0;
-	bool has_ne = (bits & 8U) != 0;
-	int arm_count = (has_nw ? 1 : 0) + (has_sw ? 1 : 0) + (has_se ? 1 : 0) + (has_ne ? 1 : 0);
+	// Pass 1: Existing road surfaces ALWAYS render strictly as asphalt roads along rbits (never grass).
+	if (rbits != 0) {
+		bool r_nw = (rbits & 1U) != 0;
+		bool r_sw = (rbits & 2U) != 0;
+		bool r_se = (rbits & 4U) != 0;
+		bool r_ne = (rbits & 8U) != 0;
+		int r_cnt = (r_nw ? 1 : 0) + (r_sw ? 1 : 0) + (r_se ? 1 : 0) + (r_ne ? 1 : 0);
 
-	// Green-track European tramways: urban paved roads (Roadside >= Paved=2) or dedicated standalone tram corridors
-	bool green_tram_track = td.has_tram && td.tram_bits != 0 && (td.roadside >= 2 || !td.has_road);
-	int road_arm_count = ((td.road_bits & 1U) ? 1 : 0) + ((td.road_bits & 2U) ? 1 : 0) + ((td.road_bits & 4U) ? 1 : 0) + ((td.road_bits & 8U) ? 1 : 0);
-	bool is_road_crossing = td.has_road && road_arm_count >= 3;
-	bool t_nw_mask = (td.tram_bits & 1U) != 0;
-	bool t_sw_mask = (td.tram_bits & 2U) != 0;
-	bool t_se_mask = (td.tram_bits & 4U) != 0;
-	bool t_ne_mask = (td.tram_bits & 8U) != 0;
-
-	uint32_t tile_hash = static_cast<uint32_t>(tx * 73856093) ^ static_cast<uint32_t>(ty * 19349663);
-	float green_var = static_cast<float>(tile_hash & 15U) / 15.0f;
-	Color green_bed(0.23f + green_var * 0.03f, 0.49f + green_var * 0.04f, 0.20f + green_var * 0.02f, 1.0f);
-	Color tram_edge(0.68f, 0.67f, 0.63f, 1.0f);
-
-	// 1. Straight roads (X or Y)
-	if (arm_count == 2 && ((has_ne && has_sw) || (has_nw && has_se))) {
-		if (has_ne && has_sw) {
-			emit_rect(0.0f, 0.5f, kH1, kH2, kRoadY, kBaseY, 1 | 4, asphalt, 6.0f, 0.0f);
-			emit_rect(0.5f, 1.0f, kH1, kH2, kRoadY, kBaseY, 1 | 4, asphalt, 6.0f, 0.0f);
-			for (float x_a : {0.0f, 0.5f}) {
-				float x_b = x_a + 0.5f;
-				emit_rect(x_a, x_b, kC1, kH1, kCurbY, kBaseY, 1 | 4, curb, 5.0f, 0.0f);
-				emit_rect(x_a, x_b, kH2, kC2, kCurbY, kBaseY, 1 | 4, curb, 5.0f, 0.0f);
+		if (r_cnt == 2 && ((r_ne && r_sw) || (r_nw && r_se))) {
+			// 1a. Straight asphalt road
+			if (r_ne && r_sw) {
+				emit_rect(0.0f, 0.5f, kH1, kH2, kRoadY, kBaseY, 1 | 4, asphalt, 6.0f, 0.0f);
+				emit_rect(0.5f, 1.0f, kH1, kH2, kRoadY, kBaseY, 1 | 4, asphalt, 6.0f, 0.0f);
+				if ((t_only & 1U) != 0) {
+					emit_rect(0.0f, kTE1, kC1, kH1, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
+					emit_rect(kTE2, 1.0f, kC1, kH1, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
+				} else {
+					emit_rect(0.0f, 0.5f, kC1, kH1, kCurbY, kBaseY, 1 | 4, curb, 5.0f, 0.0f);
+					emit_rect(0.5f, 1.0f, kC1, kH1, kCurbY, kBaseY, 1 | 4, curb, 5.0f, 0.0f);
+				}
+				if ((t_only & 4U) != 0) {
+					emit_rect(0.0f, kTE1, kH2, kC2, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
+					emit_rect(kTE2, 1.0f, kH2, kC2, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
+				} else {
+					emit_rect(0.0f, 0.5f, kH2, kC2, kCurbY, kBaseY, 1 | 4, curb, 5.0f, 0.0f);
+					emit_rect(0.5f, 1.0f, kH2, kC2, kCurbY, kBaseY, 1 | 4, curb, 5.0f, 0.0f);
+				}
+				if ((tbits & rbits) == 0) {
+					emit_rect(0.12f, 0.38f, 0.487f, 0.513f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
+					emit_rect(0.62f, 0.88f, 0.487f, 0.513f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
+				}
+			} else {
+				emit_rect(kH1, kH2, 0.0f, 0.5f, kRoadY, kBaseY, 2 | 8, asphalt, 6.0f, 0.0f);
+				emit_rect(kH1, kH2, 0.5f, 1.0f, kRoadY, kBaseY, 2 | 8, asphalt, 6.0f, 0.0f);
+				if ((t_only & 8U) != 0) {
+					emit_rect(kC1, kH1, 0.0f, kTE1, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
+					emit_rect(kC1, kH1, kTE2, 1.0f, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
+				} else {
+					emit_rect(kC1, kH1, 0.0f, 0.5f, kCurbY, kBaseY, 2 | 8, curb, 5.0f, 0.0f);
+					emit_rect(kC1, kH1, 0.5f, 1.0f, kCurbY, kBaseY, 2 | 8, curb, 5.0f, 0.0f);
+				}
+				if ((t_only & 2U) != 0) {
+					emit_rect(kH2, kC2, 0.0f, kTE1, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
+					emit_rect(kH2, kC2, kTE2, 1.0f, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
+				} else {
+					emit_rect(kH2, kC2, 0.0f, 0.5f, kCurbY, kBaseY, 2 | 8, curb, 5.0f, 0.0f);
+					emit_rect(kH2, kC2, 0.5f, 1.0f, kCurbY, kBaseY, 2 | 8, curb, 5.0f, 0.0f);
+				}
+				if ((tbits & rbits) == 0) {
+					emit_rect(0.487f, 0.513f, 0.12f, 0.38f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
+					emit_rect(0.487f, 0.513f, 0.62f, 0.88f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
+				}
 			}
-			if (!green_tram_track) {
-				emit_rect(0.12f, 0.38f, 0.487f, 0.513f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
-				emit_rect(0.62f, 0.88f, 0.487f, 0.513f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
+		} else if (r_cnt == 2) {
+			// 1b. Smooth 90-degree curved road corner
+			float cu = 0.0f, cv = 0.0f, a0 = 0.0f, a1 = 0.0f;
+			if (r_ne && r_nw) { cu = 0.0f; cv = 0.0f; a0 = 0.0f;        a1 = 0.5f * kPi; }
+			else if (r_nw && r_sw) { cu = 1.0f; cv = 0.0f; a0 = 0.5f * kPi; a1 = kPi; }
+			else if (r_sw && r_se) { cu = 1.0f; cv = 1.0f; a0 = kPi;        a1 = 1.5f * kPi; }
+			else /* r_se && r_ne */ { cu = 0.0f; cv = 1.0f; a0 = 1.5f * kPi; a1 = 2.0f * kPi; }
+
+			constexpr int kSegs = 8;
+			for (int i = 0; i < kSegs; i++) {
+				float f0 = static_cast<float>(i) / static_cast<float>(kSegs);
+				float f1 = static_cast<float>(i + 1) / static_cast<float>(kSegs);
+				float ang0 = a0 + (a1 - a0) * f0;
+				float ang1 = a0 + (a1 - a0) * f1;
+
+				emit_arc_ring(cu, cv, ang0, ang1, 0.5f - kHw, 0.5f + kHw, kRoadY, kBaseY, false, asphalt, 6.0f, 0.0f);
+				emit_arc_ring(cu, cv, ang0, ang1, 0.5f - kHw - kCw, 0.5f - kHw, kCurbY, kBaseY, true, curb, 5.0f, 0.0f);
+				emit_arc_ring(cu, cv, ang0, ang1, 0.5f + kHw, 0.5f + kHw + kCw, kCurbY, kBaseY, true, curb, 5.0f, 0.0f);
+
+				if ((tbits & rbits) == 0 && (i == 1 || i == 2 || i == 5 || i == 6)) {
+					emit_arc_ring(cu, cv, ang0, ang1, 0.5f - 0.013f, 0.5f + 0.013f, kStripeY, kRoadY, false, stripe, 9.0f, 0.0f);
+				}
 			}
 		} else {
-			emit_rect(kH1, kH2, 0.0f, 0.5f, kRoadY, kBaseY, 2 | 8, asphalt, 6.0f, 0.0f);
-			emit_rect(kH1, kH2, 0.5f, 1.0f, kRoadY, kBaseY, 2 | 8, asphalt, 6.0f, 0.0f);
-			for (float z_a : {0.0f, 0.5f}) {
-				float z_b = z_a + 0.5f;
-				emit_rect(kC1, kH1, z_a, z_b, kCurbY, kBaseY, 2 | 8, curb, 5.0f, 0.0f);
-				emit_rect(kH2, kC2, z_a, z_b, kCurbY, kBaseY, 2 | 8, curb, 5.0f, 0.0f);
-			}
-			if (!green_tram_track) {
-				emit_rect(0.487f, 0.513f, 0.12f, 0.38f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
-				emit_rect(0.487f, 0.513f, 0.62f, 0.88f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
-			}
-		}
-	} else if (arm_count == 2) {
-		// 2. Smooth 90-degree curved road corner (zero overlap, radial asphalt + inner/outer curbs + curved centerline)
-		float cu = 0.0f, cv = 0.0f, a0 = 0.0f, a1 = 0.0f;
-		if (has_ne && has_nw) { cu = 0.0f; cv = 0.0f; a0 = 0.0f;             a1 = 0.5f * kPi; }
-		else if (has_nw && has_sw) { cu = 1.0f; cv = 0.0f; a0 = 0.5f * kPi; a1 = kPi; }
-		else if (has_sw && has_se) { cu = 1.0f; cv = 1.0f; a0 = kPi;        a1 = 1.5f * kPi; }
-		else /* has_se && has_ne */ { cu = 0.0f; cv = 1.0f; a0 = 1.5f * kPi; a1 = 2.0f * kPi; }
+			// 1c. Road T-junction, 4-way intersection, or dead-end: strictly disjoint rects!
+			emit_rect(kH1, kH2, kH1, kH2, kRoadY, kBaseY, 0, asphalt, 6.0f, 0.0f);
 
-		constexpr int kSegs = 8;
-		auto arc_uv = [&](float ang, float rad, float &u, float &v) {
-			u = cu + std::cos(ang) * rad;
-			v = cv + std::sin(ang) * rad;
-		};
-		auto emit_arc_ring = [&](float ang0, float ang1, float r_in, float r_out, float y_top, float y_bot, bool add_walls, const Color &col, float mat_id, float det) {
-			float u0, v0, u1, v1, u2, v2, u3, v3;
-			arc_uv(ang0, r_in, u0, v0);
-			arc_uv(ang0, r_out, u1, v1);
-			arc_uv(ang1, r_out, u2, v2);
-			arc_uv(ang1, r_in, u3, v3);
-			emit_patch(u0, v0, u1, v1, u2, v2, u3, v3, y_top, y_bot, 0, col, mat_id, det);
-			if (!add_walls) return;
-			float am = 0.5f * (ang0 + ang1);
-			Vector3 rad_out(std::cos(am), 0.0f, std::sin(am));
-			Vector3 b0 = pt(u0, v0, y_bot), b1 = pt(u1, v1, y_bot), b2 = pt(u2, v2, y_bot), b3 = pt(u3, v3, y_bot);
-			Vector3 t0 = pt(u0, v0, y_top), t1 = pt(u1, v1, y_top), t2 = pt(u2, v2, y_top), t3 = pt(u3, v3, y_top);
-			terrain.add_quad_facing(b1, b2, t2, t1, rad_out, ShadeCol(col, 0.90f), Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), mat_id, det);
-			terrain.add_quad_facing(b3, b0, t0, t3, -rad_out, ShadeCol(col, 0.86f), Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), mat_id, det);
-		};
-		for (int i = 0; i < kSegs; i++) {
-			float f0 = static_cast<float>(i) / static_cast<float>(kSegs);
-			float f1 = static_cast<float>(i + 1) / static_cast<float>(kSegs);
-			float ang0 = a0 + (a1 - a0) * f0;
-			float ang1 = a0 + (a1 - a0) * f1;
+			if (r_nw) {
+				emit_rect(kH1, kH2, 0.0f, kH1, kRoadY, kBaseY, 0, asphalt, 6.0f, 0.0f);
+				emit_rect(kC1, kH1, 0.0f, kH1, kCurbY, kBaseY, 2 | 8, curb, 5.0f, 0.0f);
+				emit_rect(kH2, kC2, 0.0f, kH1, kCurbY, kBaseY, 2 | 8, curb, 5.0f, 0.0f);
+				if ((tbits & 1U) == 0) emit_rect(0.487f, 0.513f, 0.05f, 0.21f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
+			} else if ((t_only & 1U) != 0) {
+				emit_rect(kH1, kTE1, kC1, kH1, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
+				emit_rect(kTE2, kH2, kC1, kH1, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
+			} else {
+				emit_rect(kH1, kH2, kC1, kH1, kCurbY, kBaseY, 1 | 4, curb, 5.0f, 0.0f);
+			}
 
-			// Asphalt ring [0.5 - kHw .. 0.5 + kHw]
-			emit_arc_ring(ang0, ang1, 0.5f - kHw, 0.5f + kHw, kRoadY, kBaseY, false, asphalt, 6.0f, 0.0f);
-			// Inner & Outer curb rings with properly oriented radial vertical side faces
-			emit_arc_ring(ang0, ang1, 0.5f - kHw - kCw, 0.5f - kHw, kCurbY, kBaseY, true, curb, 5.0f, 0.0f);
-			emit_arc_ring(ang0, ang1, 0.5f + kHw, 0.5f + kHw + kCw, kCurbY, kBaseY, true, curb, 5.0f, 0.0f);
+			if (r_sw) {
+				emit_rect(kH2, 1.0f, kH1, kH2, kRoadY, kBaseY, 0, asphalt, 6.0f, 0.0f);
+				emit_rect(kH2, 1.0f, kC1, kH1, kCurbY, kBaseY, 1 | 4, curb, 5.0f, 0.0f);
+				emit_rect(kH2, 1.0f, kH2, kC2, kCurbY, kBaseY, 1 | 4, curb, 5.0f, 0.0f);
+				if ((tbits & 2U) == 0) emit_rect(0.79f, 0.95f, 0.487f, 0.513f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
+			} else if ((t_only & 2U) != 0) {
+				emit_rect(kH2, kC2, kH1, kTE1, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
+				emit_rect(kH2, kC2, kTE2, kH2, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
+			} else {
+				emit_rect(kH2, kC2, kH1, kH2, kCurbY, kBaseY, 2 | 8, curb, 5.0f, 0.0f);
+			}
 
-			// Curved dashed lane stripe
-			if (!green_tram_track && (i == 1 || i == 2 || i == 5 || i == 6)) {
-				emit_arc_ring(ang0, ang1, 0.5f - 0.013f, 0.5f + 0.013f, kStripeY, kRoadY, false, stripe, 9.0f, 0.0f);
+			if (r_se) {
+				emit_rect(kH1, kH2, kH2, 1.0f, kRoadY, kBaseY, 0, asphalt, 6.0f, 0.0f);
+				emit_rect(kC1, kH1, kH2, 1.0f, kCurbY, kBaseY, 2 | 8, curb, 5.0f, 0.0f);
+				emit_rect(kH2, kC2, kH2, 1.0f, kCurbY, kBaseY, 2 | 8, curb, 5.0f, 0.0f);
+				if ((tbits & 4U) == 0) emit_rect(0.487f, 0.513f, 0.79f, 0.95f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
+			} else if ((t_only & 4U) != 0) {
+				emit_rect(kH1, kTE1, kH2, kC2, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
+				emit_rect(kTE2, kH2, kH2, kC2, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
+			} else {
+				emit_rect(kH1, kH2, kH2, kC2, kCurbY, kBaseY, 1 | 4, curb, 5.0f, 0.0f);
 			}
-		}
-	} else {
-		// 3. T-Junction (3 arms), 4-Way Intersection (4 arms), or Dead-End (1 arm): strictly disjoint rects!
-		// Center asphalt square emitted ONCE
-		emit_rect(kH1, kH2, kH1, kH2, kRoadY, kBaseY, 0, asphalt, 6.0f, 0.0f);
 
-		// Exterior arm asphalt & arm side curbs strictly outside [kH1..kH2]^2
-		if (has_nw) {
-			emit_rect(kH1, kH2, 0.0f, kH1, kRoadY, kBaseY, 0, asphalt, 6.0f, 0.0f);
-			emit_rect(kC1, kH1, 0.0f, kH1, kCurbY, kBaseY, 2 | 8, curb, 5.0f, 0.0f);
-			emit_rect(kH2, kC2, 0.0f, kH1, kCurbY, kBaseY, 2 | 8, curb, 5.0f, 0.0f);
-			if (!(green_tram_track && t_nw_mask)) {
-				emit_rect(0.487f, 0.513f, 0.05f, 0.21f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
+			if (r_ne) {
+				emit_rect(0.0f, kH1, kH1, kH2, kRoadY, kBaseY, 0, asphalt, 6.0f, 0.0f);
+				emit_rect(0.0f, kH1, kC1, kH1, kCurbY, kBaseY, 1 | 4, curb, 5.0f, 0.0f);
+				emit_rect(0.0f, kH1, kH2, kC2, kCurbY, kBaseY, 1 | 4, curb, 5.0f, 0.0f);
+				if ((tbits & 8U) == 0) emit_rect(0.05f, 0.21f, 0.487f, 0.513f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
+			} else if ((t_only & 8U) != 0) {
+				emit_rect(kC1, kH1, kH1, kTE1, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
+				emit_rect(kC1, kH1, kTE2, kH2, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
+			} else {
+				emit_rect(kC1, kH1, kH1, kH2, kCurbY, kBaseY, 2 | 8, curb, 5.0f, 0.0f);
 			}
-		} else {
-			emit_rect(kH1, kH2, kC1, kH1, kCurbY, kBaseY, 1 | 4, curb, 5.0f, 0.0f);
-		}
-		if (has_sw) {
-			emit_rect(kH2, 1.0f, kH1, kH2, kRoadY, kBaseY, 0, asphalt, 6.0f, 0.0f);
-			emit_rect(kH2, 1.0f, kC1, kH1, kCurbY, kBaseY, 1 | 4, curb, 5.0f, 0.0f);
-			emit_rect(kH2, 1.0f, kH2, kC2, kCurbY, kBaseY, 1 | 4, curb, 5.0f, 0.0f);
-			if (!(green_tram_track && t_sw_mask)) {
-				emit_rect(0.79f, 0.95f, 0.487f, 0.513f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
-			}
-		} else {
-			emit_rect(kH2, kC2, kH1, kH2, kCurbY, kBaseY, 2 | 8, curb, 5.0f, 0.0f);
-		}
-		if (has_se) {
-			emit_rect(kH1, kH2, kH2, 1.0f, kRoadY, kBaseY, 0, asphalt, 6.0f, 0.0f);
-			emit_rect(kC1, kH1, kH2, 1.0f, kCurbY, kBaseY, 2 | 8, curb, 5.0f, 0.0f);
-			emit_rect(kH2, kC2, kH2, 1.0f, kCurbY, kBaseY, 2 | 8, curb, 5.0f, 0.0f);
-			if (!(green_tram_track && t_se_mask)) {
-				emit_rect(0.487f, 0.513f, 0.79f, 0.95f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
-			}
-		} else {
-			emit_rect(kH1, kH2, kH2, kC2, kCurbY, kBaseY, 1 | 4, curb, 5.0f, 0.0f);
-		}
-		if (has_ne) {
-			emit_rect(0.0f, kH1, kH1, kH2, kRoadY, kBaseY, 0, asphalt, 6.0f, 0.0f);
-			emit_rect(0.0f, kH1, kC1, kH1, kCurbY, kBaseY, 1 | 4, curb, 5.0f, 0.0f);
-			emit_rect(0.0f, kH1, kH2, kC2, kCurbY, kBaseY, 1 | 4, curb, 5.0f, 0.0f);
-			if (!(green_tram_track && t_ne_mask)) {
-				emit_rect(0.05f, 0.21f, 0.487f, 0.513f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
-			}
-		} else {
-			emit_rect(kC1, kH1, kH1, kH2, kCurbY, kBaseY, 2 | 8, curb, 5.0f, 0.0f);
-		}
 
-		// 4 disjoint corner curb cap blocks connecting arm & closed-side curbs
-		emit_rect(kC1, kH1, kC1, kH1, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f); // NW/NE corner
-		emit_rect(kH2, kC2, kC1, kH1, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f); // NW/SW corner
-		emit_rect(kH2, kC2, kH2, kC2, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f); // SW/SE corner
-		emit_rect(kC1, kH1, kH2, kC2, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f); // SE/NE corner
+			emit_rect(kC1, kH1, kC1, kH1, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f); // NW/NE corner
+			emit_rect(kH2, kC2, kC1, kH1, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f); // NW/SW corner
+			emit_rect(kH2, kC2, kH2, kC2, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f); // SW/SE corner
+			emit_rect(kC1, kH1, kH2, kC2, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f); // SE/NE corner
+		}
 	}
 
-	// Tram twin steel rails cleanly inlaid along tram_bits
-	if (td.has_tram && td.tram_bits != 0) {
-		uint8_t tb = td.tram_bits;
-		bool t_nw = (tb & 1U) != 0;
-		bool t_sw = (tb & 2U) != 0;
-		bool t_se = (tb & 4U) != 0;
-		bool t_ne = (tb & 8U) != 0;
+	// Pass 2 & Pass 3: Grass-inlaid tram turf bed (ONLY where there is NO road) + Twin steel tram rails
+	if (tbits != 0) {
+		bool t_nw = (tbits & 1U) != 0;
+		bool t_sw = (tbits & 2U) != 0;
+		bool t_se = (tbits & 4U) != 0;
+		bool t_ne = (tbits & 8U) != 0;
 		int t_cnt = (t_nw ? 1 : 0) + (t_sw ? 1 : 0) + (t_se ? 1 : 0) + (t_ne ? 1 : 0);
+		bool is_curved_tram = (t_cnt == 2 && !((t_ne && t_sw) || (t_nw && t_se)));
 
-		if (t_cnt == 2 && !((t_ne && t_sw) || (t_nw && t_se))) {
+		// Pass 2A: Standalone tram-only tile renders manicured green lawn bed + granite edging (NO car asphalt)
+		if (rbits == 0) {
+			if (t_cnt == 2 && ((t_ne && t_sw) || (t_nw && t_se))) {
+				if (t_ne && t_sw) {
+					emit_rect(0.0f, 0.5f, kT1, kT2, kTurfTopY, kTurfBotY, 1 | 4, green_bed, 2.0f, 0.0f);
+					emit_rect(0.5f, 1.0f, kT1, kT2, kTurfTopY, kTurfBotY, 1 | 4, green_bed, 2.0f, 0.0f);
+					for (float x_a : {0.0f, 0.5f}) {
+						float x_b = x_a + 0.5f;
+						emit_rect(x_a, x_b, kTE1, kT1, kEdgeTopY, kTurfBotY, 1 | 4, tram_edge, 5.0f, 0.0f);
+						emit_rect(x_a, x_b, kT2, kTE2, kEdgeTopY, kTurfBotY, 1 | 4, tram_edge, 5.0f, 0.0f);
+					}
+				} else {
+					emit_rect(kT1, kT2, 0.0f, 0.5f, kTurfTopY, kTurfBotY, 2 | 8, green_bed, 2.0f, 0.0f);
+					emit_rect(kT1, kT2, 0.5f, 1.0f, kTurfTopY, kTurfBotY, 2 | 8, green_bed, 2.0f, 0.0f);
+					for (float z_a : {0.0f, 0.5f}) {
+						float z_b = z_a + 0.5f;
+						emit_rect(kTE1, kT1, z_a, z_b, kEdgeTopY, kTurfBotY, 2 | 8, tram_edge, 5.0f, 0.0f);
+						emit_rect(kT2, kTE2, z_a, z_b, kEdgeTopY, kTurfBotY, 2 | 8, tram_edge, 5.0f, 0.0f);
+					}
+				}
+			} else if (is_curved_tram) {
+				float cu = 0.0f, cv = 0.0f, a0 = 0.0f, a1 = 0.0f;
+				if (t_ne && t_nw) { cu = 0.0f; cv = 0.0f; a0 = 0.0f;        a1 = 0.5f * kPi; }
+				else if (t_nw && t_sw) { cu = 1.0f; cv = 0.0f; a0 = 0.5f * kPi; a1 = kPi; }
+				else if (t_sw && t_se) { cu = 1.0f; cv = 1.0f; a0 = kPi;        a1 = 1.5f * kPi; }
+				else /* t_se && t_ne */ { cu = 0.0f; cv = 1.0f; a0 = 1.5f * kPi; a1 = 2.0f * kPi; }
+
+				constexpr int kSegs = 8;
+				for (int i = 0; i < kSegs; i++) {
+					float f0 = static_cast<float>(i) / static_cast<float>(kSegs);
+					float f1 = static_cast<float>(i + 1) / static_cast<float>(kSegs);
+					float ang0 = a0 + (a1 - a0) * f0;
+					float ang1 = a0 + (a1 - a0) * f1;
+					emit_arc_ring(cu, cv, ang0, ang1, 0.5f - kTramTurfHw, 0.5f + kTramTurfHw, kTurfTopY, kTurfBotY, false, green_bed, 2.0f, 0.0f);
+					emit_arc_ring(cu, cv, ang0, ang1, 0.5f - kTramTurfHw - kTramEdgeW, 0.5f - kTramTurfHw, kEdgeTopY, kTurfBotY, true, tram_edge, 5.0f, 0.0f);
+					emit_arc_ring(cu, cv, ang0, ang1, 0.5f + kTramTurfHw, 0.5f + kTramTurfHw + kTramEdgeW, kEdgeTopY, kTurfBotY, true, tram_edge, 5.0f, 0.0f);
+				}
+			} else {
+				// Tram-only T-junction, 4-way, or dead-end: strictly disjoint turf + outer granite edging
+				emit_rect(kT1, kT2, kT1, kT2, kTurfTopY, kTurfBotY, 0, green_bed, 2.0f, 0.0f);
+				if (t_nw) {
+					emit_rect(kT1, kT2, 0.0f, kT1, kTurfTopY, kTurfBotY, 0, green_bed, 2.0f, 0.0f);
+					emit_rect(kTE1, kT1, 0.0f, kT1, kEdgeTopY, kTurfBotY, 2 | 8, tram_edge, 5.0f, 0.0f);
+					emit_rect(kT2, kTE2, 0.0f, kT1, kEdgeTopY, kTurfBotY, 2 | 8, tram_edge, 5.0f, 0.0f);
+				} else {
+					emit_rect(kT1, kT2, kTE1, kT1, kEdgeTopY, kTurfBotY, 1 | 4, tram_edge, 5.0f, 0.0f);
+				}
+				if (t_sw) {
+					emit_rect(kT2, 1.0f, kT1, kT2, kTurfTopY, kTurfBotY, 0, green_bed, 2.0f, 0.0f);
+					emit_rect(kT2, 1.0f, kTE1, kT1, kEdgeTopY, kTurfBotY, 1 | 4, tram_edge, 5.0f, 0.0f);
+					emit_rect(kT2, 1.0f, kT2, kTE2, kEdgeTopY, kTurfBotY, 1 | 4, tram_edge, 5.0f, 0.0f);
+				} else {
+					emit_rect(kT2, kTE2, kT1, kT2, kEdgeTopY, kTurfBotY, 2 | 8, tram_edge, 5.0f, 0.0f);
+				}
+				if (t_se) {
+					emit_rect(kT1, kT2, kT2, 1.0f, kTurfTopY, kTurfBotY, 0, green_bed, 2.0f, 0.0f);
+					emit_rect(kTE1, kT1, kT2, 1.0f, kEdgeTopY, kTurfBotY, 2 | 8, tram_edge, 5.0f, 0.0f);
+					emit_rect(kT2, kTE2, kT2, 1.0f, kEdgeTopY, kTurfBotY, 2 | 8, tram_edge, 5.0f, 0.0f);
+				} else {
+					emit_rect(kT1, kT2, kT2, kTE2, kEdgeTopY, kTurfBotY, 1 | 4, tram_edge, 5.0f, 0.0f);
+				}
+				if (t_ne) {
+					emit_rect(0.0f, kT1, kT1, kT2, kTurfTopY, kTurfBotY, 0, green_bed, 2.0f, 0.0f);
+					emit_rect(0.0f, kT1, kTE1, kT1, kEdgeTopY, kTurfBotY, 1 | 4, tram_edge, 5.0f, 0.0f);
+					emit_rect(0.0f, kT1, kT2, kTE2, kEdgeTopY, kTurfBotY, 1 | 4, tram_edge, 5.0f, 0.0f);
+				} else {
+					emit_rect(kTE1, kT1, kT1, kT2, kEdgeTopY, kTurfBotY, 2 | 8, tram_edge, 5.0f, 0.0f);
+				}
+				emit_rect(kTE1, kT1, kTE1, kT1, kEdgeTopY, kTurfBotY, 1 | 2 | 4 | 8, tram_edge, 5.0f, 0.0f);
+				emit_rect(kT2, kTE2, kTE1, kT1, kEdgeTopY, kTurfBotY, 1 | 2 | 4 | 8, tram_edge, 5.0f, 0.0f);
+				emit_rect(kT2, kTE2, kT2, kTE2, kEdgeTopY, kTurfBotY, 1 | 2 | 4 | 8, tram_edge, 5.0f, 0.0f);
+				emit_rect(kTE1, kT1, kT2, kTE2, kEdgeTopY, kTurfBotY, 1 | 2 | 4 | 8, tram_edge, 5.0f, 0.0f);
+			}
+		} else if (t_only != 0) {
+			// Pass 2B: Tram-only branch arms exiting an existing asphalt road strictly outside [kH1..kH2]^2
+			if ((t_only & 1U) != 0) {
+				emit_rect(kT1, kT2, 0.0f, kH1, kTurfTopY, kTurfBotY, 0, green_bed, 2.0f, 0.0f);
+				emit_rect(kTE1, kT1, 0.0f, kH1, kEdgeTopY, kTurfBotY, 2 | 8, tram_edge, 5.0f, 0.0f);
+				emit_rect(kT2, kTE2, 0.0f, kH1, kEdgeTopY, kTurfBotY, 2 | 8, tram_edge, 5.0f, 0.0f);
+			}
+			if ((t_only & 2U) != 0) {
+				emit_rect(kH2, 1.0f, kT1, kT2, kTurfTopY, kTurfBotY, 0, green_bed, 2.0f, 0.0f);
+				emit_rect(kH2, 1.0f, kTE1, kT1, kEdgeTopY, kTurfBotY, 1 | 4, tram_edge, 5.0f, 0.0f);
+				emit_rect(kH2, 1.0f, kT2, kTE2, kEdgeTopY, kTurfBotY, 1 | 4, tram_edge, 5.0f, 0.0f);
+			}
+			if ((t_only & 4U) != 0) {
+				emit_rect(kT1, kT2, kH2, 1.0f, kTurfTopY, kTurfBotY, 0, green_bed, 2.0f, 0.0f);
+				emit_rect(kTE1, kT1, kH2, 1.0f, kEdgeTopY, kTurfBotY, 2 | 8, tram_edge, 5.0f, 0.0f);
+				emit_rect(kT2, kTE2, kH2, 1.0f, kEdgeTopY, kTurfBotY, 2 | 8, tram_edge, 5.0f, 0.0f);
+			}
+			if ((t_only & 8U) != 0) {
+				emit_rect(0.0f, kH1, kT1, kT2, kTurfTopY, kTurfBotY, 0, green_bed, 2.0f, 0.0f);
+				emit_rect(0.0f, kH1, kTE1, kT1, kEdgeTopY, kTurfBotY, 1 | 4, tram_edge, 5.0f, 0.0f);
+				emit_rect(0.0f, kH1, kT2, kTE2, kEdgeTopY, kTurfBotY, 1 | 4, tram_edge, 5.0f, 0.0f);
+			}
+		}
+
+		// Pass 3: Twin steel tram rails inlaid along all tram_bits
+		if (is_curved_tram) {
 			float cu = 0.0f, cv = 0.0f, a0 = 0.0f, a1 = 0.0f;
 			if (t_ne && t_nw) { cu = 0.0f; cv = 0.0f; a0 = 0.0f;        a1 = 0.5f * kPi; }
 			else if (t_nw && t_sw) { cu = 1.0f; cv = 0.0f; a0 = 0.5f * kPi; a1 = kPi; }
 			else if (t_sw && t_se) { cu = 1.0f; cv = 1.0f; a0 = kPi;        a1 = 1.5f * kPi; }
 			else /* t_se && t_ne */ { cu = 0.0f; cv = 1.0f; a0 = 1.5f * kPi; a1 = 2.0f * kPi; }
 
-			constexpr int kSegs = 6;
-			std::vector<Vector3> tp, ts;
+			constexpr int kSegs = 8;
+			std::vector<Vector3> tl, tr, ts;
 			for (int i = 0; i <= kSegs; i++) {
 				float ang = a0 + (a1 - a0) * (static_cast<float>(i) / static_cast<float>(kSegs));
-				float u = cu + std::cos(ang) * 0.5f;
-				float v = cv + std::sin(ang) * 0.5f;
-				tp.push_back(pt(u, v, 0.0f));
+				Vector3 cp = pt(cu + std::cos(ang) * 0.5f, cv + std::sin(ang) * 0.5f, 0.0f);
 				Vector3 tang(-std::sin(ang), 0.0f, std::cos(ang));
-				ts.push_back(tang.cross(Vector3(0, 1, 0)).normalized());
+				Vector3 s = tang.cross(Vector3(0, 1, 0)).normalized();
+				tl.push_back(cp - s * 0.068f);
+				tr.push_back(cp + s * 0.068f);
+				ts.push_back(s);
 			}
-			std::vector<Vector3> tl(tp.size()), tr(tp.size());
-			std::vector<Vector3> tel(tp.size()), ter(tp.size());
-			for (size_t i = 0; i < tp.size(); i++) {
-				tl[i] = tp[i] - ts[i] * 0.068f;
-				tr[i] = tp[i] + ts[i] * 0.068f;
-				tel[i] = tp[i] - ts[i] * 0.080f;
-				ter[i] = tp[i] + ts[i] * 0.080f;
-			}
-			if (green_tram_track && !is_road_crossing) {
-				AddExtrudedRibbon(terrain, tp, ts, 0.140f, 0.136f, 0.025f, 0.0305f, green_bed, ShadeCol(green_bed, 0.88f), 2.0f, 0.0f);
-				AddExtrudedRibbon(terrain, tel, ts, 0.018f, 0.016f, 0.025f, 0.0300f, tram_edge, ShadeCol(tram_edge, 0.88f), 5.0f, 0.0f);
-				AddExtrudedRibbon(terrain, ter, ts, 0.018f, 0.016f, 0.025f, 0.0300f, tram_edge, ShadeCol(tram_edge, 0.88f), 5.0f, 0.0f);
-			}
-			AddExtrudedRibbon(terrain, tl, ts, 0.014f, 0.011f, 0.024f, 0.034f, rail_col, ShadeCol(rail_col, 0.85f), 9.0f, 0.8f);
-			AddExtrudedRibbon(terrain, tr, ts, 0.014f, 0.011f, 0.024f, 0.034f, rail_col, ShadeCol(rail_col, 0.85f), 9.0f, 0.8f);
+			AddExtrudedRibbon(terrain, tl, ts, 0.014f, 0.011f, 0.024f, 0.036f, rail_col, ShadeCol(rail_col, 0.85f), 9.0f, 0.8f);
+			AddExtrudedRibbon(terrain, tr, ts, 0.014f, 0.011f, 0.024f, 0.036f, rail_col, ShadeCol(rail_col, 0.85f), 9.0f, 0.8f);
 		} else {
-			auto emit_green_bed = [&](float u0, float v0, float u1, float v1, const Vector3 &s, float y_eps) {
-				std::vector<Vector3> p = {pt(u0, v0, y_eps), pt(u1, v1, y_eps)};
-				std::vector<Vector3> el = {p[0] - s * 0.080f, p[1] - s * 0.080f};
-				std::vector<Vector3> er = {p[0] + s * 0.080f, p[1] + s * 0.080f};
-				std::vector<Vector3> ss = {s, s};
-				AddExtrudedRibbon(terrain, p, ss, 0.140f, 0.136f, 0.025f, 0.0305f, green_bed, ShadeCol(green_bed, 0.88f), 2.0f, 0.0f);
-				AddExtrudedRibbon(terrain, el, ss, 0.018f, 0.016f, 0.025f, 0.0300f, tram_edge, ShadeCol(tram_edge, 0.88f), 5.0f, 0.0f);
-				AddExtrudedRibbon(terrain, er, ss, 0.018f, 0.016f, 0.025f, 0.0300f, tram_edge, ShadeCol(tram_edge, 0.88f), 5.0f, 0.0f);
-			};
-			auto emit_tram_arm = [&](float u0, float v0, float u1, float v1, const Vector3 &s, float y_eps) {
-				std::vector<Vector3> p = {pt(u0, v0, y_eps), pt(u1, v1, y_eps)};
-				std::vector<Vector3> l = {p[0] - s * 0.068f, p[1] - s * 0.068f};
-				std::vector<Vector3> r = {p[0] + s * 0.068f, p[1] + s * 0.068f};
-				std::vector<Vector3> ss = {s, s};
-				AddExtrudedRibbon(terrain, l, ss, 0.014f, 0.011f, 0.024f, 0.034f, rail_col, ShadeCol(rail_col, 0.85f), 9.0f, 0.8f);
-				AddExtrudedRibbon(terrain, r, ss, 0.014f, 0.011f, 0.024f, 0.034f, rail_col, ShadeCol(rail_col, 0.85f), 9.0f, 0.8f);
-			};
-			bool tram_junction = (t_ne || t_sw) && (t_nw || t_se);
 			if (t_ne || t_sw) {
 				float u_min = t_ne ? 0.0f : 0.432f;
 				float u_max = t_sw ? 1.0f : 0.568f;
-				if (green_tram_track) {
-					if (!is_road_crossing && !tram_junction) {
-						emit_green_bed(u_min, 0.5f, u_max, 0.5f, Vector3(0, 0, 1), 0.0f);
-					} else {
-						if (t_ne) emit_green_bed(0.0f, 0.5f, kH1, 0.5f, Vector3(0, 0, 1), 0.0f);
-						if (t_sw) emit_green_bed(kH2, 0.5f, 1.0f, 0.5f, Vector3(0, 0, 1), 0.0f);
-					}
-				}
-				emit_tram_arm(u_min, 0.5f, u_max, 0.5f, Vector3(0, 0, 1), 0.0f);
+				emit_tram_rails_span(u_min, 0.5f, u_max, 0.5f, Vector3(0, 0, 1), 0.0f);
 			}
 			if (t_nw || t_se) {
 				float v_min = t_nw ? 0.0f : 0.432f;
 				float v_max = t_se ? 1.0f : 0.568f;
-				if (green_tram_track) {
-					if (!is_road_crossing && !tram_junction) {
-						emit_green_bed(0.5f, v_min, 0.5f, v_max, Vector3(-1, 0, 0), 0.0004f);
-					} else {
-						if (t_nw) emit_green_bed(0.5f, 0.0f, 0.5f, kH1, Vector3(-1, 0, 0), 0.0004f);
-						if (t_se) emit_green_bed(0.5f, kH2, 0.5f, 1.0f, Vector3(-1, 0, 0), 0.0004f);
-					}
-				}
-				emit_tram_arm(0.5f, v_min, 0.5f, v_max, Vector3(-1, 0, 0), 0.0006f);
+				emit_tram_rails_span(0.5f, v_min, 0.5f, v_max, Vector3(-1, 0, 0), 0.0005f);
 			}
 		}
 	}
@@ -1409,6 +1503,7 @@ void BuildRoadAndTram(MeshData &terrain, int tx, int ty, const Godot3DTileData &
 #include "openttd_wagons_3d.inl"
 #include "openttd_aircraft_3d.inl"
 #include "openttd_trucks_3d.inl"
+#include "openttd_trams_3d.inl"
 
 void BuildVehicleMeshes(
 	Ref<ArrayMesh> &loco,
@@ -1939,6 +2034,7 @@ void OpenTTDWorld3D::_bind_methods()
 	ClassDB::bind_method(D_METHOD("spawn_wagon_showcase_at", "tx", "ty"), &OpenTTDWorld3D::spawn_wagon_showcase_at);
 	ClassDB::bind_method(D_METHOD("spawn_aircraft_showcase_at", "tx", "ty"), &OpenTTDWorld3D::spawn_aircraft_showcase_at);
 	ClassDB::bind_method(D_METHOD("spawn_truck_showcase_at", "tx", "ty"), &OpenTTDWorld3D::spawn_truck_showcase_at);
+	ClassDB::bind_method(D_METHOD("spawn_tram_showcase_at", "tx", "ty"), &OpenTTDWorld3D::spawn_tram_showcase_at);
 	ClassDB::bind_method(D_METHOD("setup_urbanist_demo"), &OpenTTDWorld3D::setup_urbanist_demo);
 	ClassDB::bind_method(D_METHOD("open_urbanist_window", "mode", "arg1", "arg2"), &OpenTTDWorld3D::open_urbanist_window);
 	ClassDB::bind_method(D_METHOD("get_tile_info", "tx", "ty"), &OpenTTDWorld3D::get_tile_info);
@@ -2121,6 +2217,7 @@ void OpenTTDWorld3D::SetupVehicleMultiMeshes()
 	BuildVehicleMeshes(loco, bus, tram, ship, rotor, effect);
 	BuildTrainWagonMeshes(this->wagon_empty_meshes, this->wagon_loaded_meshes);
 	BuildRoadTruckMeshes(this->truck_empty_meshes, this->truck_loaded_meshes);
+	BuildTramMeshes(this->tram_meshes);
 	BuildAircraftMeshes(this->aircraft_meshes);
 	this->rotor_mesh = rotor;
 
@@ -2171,7 +2268,13 @@ void OpenTTDWorld3D::SetupVehicleMultiMeshes()
 		}
 	}
 	this->mm_road_bus = make_mm("RoadBuses", bus);
-	this->mm_road_tram = make_mm("RoadTrams", tram);
+	constexpr size_t kTramCount = static_cast<size_t>(Godot3DTramKind::Count);
+	for (size_t i = 0; i < kTramCount; i++) {
+		Godot3DTramKind tk = static_cast<Godot3DTramKind>(i);
+		String nm = String("RoadTram_") + String::utf8(Godot3DTramKindName(tk));
+		CharString utf = nm.utf8();
+		this->mm_road_trams[i] = make_mm(utf.get_data(), this->tram_meshes[i]);
+	}
 	this->mm_ship = make_mm("Ships", ship);
 	constexpr size_t kAircraftCount = static_cast<size_t>(Godot3DAircraftKind::Count);
 	for (size_t i = 0; i < kAircraftCount; i++) {
@@ -3185,8 +3288,10 @@ void OpenTTDWorld3D::UpdateVehicles(double delta)
 	Godot3DCollectVehicles(this->latest_vehicles);
 
 	constexpr size_t kWagonCount = static_cast<size_t>(Godot3DWagonKind::Count);
+	constexpr size_t kTramCount = static_cast<size_t>(Godot3DTramKind::Count);
 	constexpr size_t kAircraftCount = static_cast<size_t>(Godot3DAircraftKind::Count);
-	std::vector<std::pair<Transform3D, Color>> v_loco, v_bus, v_tram, v_ship, v_rotor, v_effect;
+	std::vector<std::pair<Transform3D, Color>> v_loco, v_bus, v_ship, v_rotor, v_effect;
+	std::array<std::vector<std::pair<Transform3D, Color>>, kTramCount> v_trams;
 	std::array<std::vector<std::pair<Transform3D, Color>>, kWagonCount> v_wagons_empty, v_wagons_loaded;
 	std::array<std::vector<std::pair<Transform3D, Color>>, kWagonCount> v_trucks_empty, v_trucks_loaded;
 	std::array<std::vector<std::pair<Transform3D, Color>>, kAircraftCount> v_aircraft;
@@ -3259,8 +3364,10 @@ void OpenTTDWorld3D::UpdateVehicles(double delta)
 				break;
 			case Godot3DVehicleKind::Road:
 				if (vd.subtype == 1) v_bus.emplace_back(tr, col);
-				else if (vd.subtype == 2) v_tram.emplace_back(tr, col);
-				else {
+				else if (vd.subtype == 2) {
+					size_t ti = std::min(static_cast<size_t>(vd.tram_kind), kTramCount - 1);
+					v_trams[ti].emplace_back(tr, col);
+				} else {
 					size_t wi = std::min(static_cast<size_t>(vd.wagon_kind), kWagonCount - 1);
 					if (Godot3DWagonHasOpenCargo(vd.wagon_kind) && vd.cargo_fill > 0) {
 						v_trucks_loaded[wi].emplace_back(tr, col);
@@ -3307,7 +3414,9 @@ void OpenTTDWorld3D::UpdateVehicles(double delta)
 		}
 	}
 	UpdateMultiMeshList(this->mm_road_bus, v_bus);
-	UpdateMultiMeshList(this->mm_road_tram, v_tram);
+	for (size_t ti = 0; ti < kTramCount; ti++) {
+		UpdateMultiMeshList(this->mm_road_trams[ti], v_trams[ti]);
+	}
 	UpdateMultiMeshList(this->mm_ship, v_ship);
 	for (size_t ai = 0; ai < kAircraftCount; ai++) {
 		UpdateMultiMeshList(this->mm_aircraft[ai], v_aircraft[ai]);
@@ -4518,6 +4627,50 @@ void OpenTTDWorld3D::spawn_truck_showcase_at(int tx, int ty)
 			col = 0;
 			row++;
 		}
+	}
+}
+
+void OpenTTDWorld3D::spawn_tram_showcase_at(int tx, int ty)
+{
+	if (this->tram_showcase_root != nullptr) {
+		this->tram_showcase_root->queue_free();
+		this->tram_showcase_root = nullptr;
+	}
+	this->tram_showcase_root = memnew(Node3D);
+	this->tram_showcase_root->set_name("TramShowcase");
+	this->add_child(this->tram_showcase_root);
+
+	const Color kLiveries[5] = {
+		Color(0.78f, 0.18f, 0.16f, 1.0f),
+		Color(0.16f, 0.46f, 0.84f, 1.0f),
+		Color(0.16f, 0.60f, 0.34f, 1.0f),
+		Color(0.84f, 0.62f, 0.14f, 1.0f),
+		Color(0.24f, 0.44f, 0.58f, 1.0f),
+	};
+
+	constexpr size_t kTramCount = static_cast<size_t>(Godot3DTramKind::Count);
+	for (size_t i = 0; i < kTramCount; i++) {
+		Ref<ArrayMesh> mesh = this->tram_meshes[i];
+		if (mesh.is_null()) continue;
+		Ref<MultiMesh> mm;
+		mm.instantiate();
+		mm->set_transform_format(MultiMesh::TRANSFORM_3D);
+		mm->set_use_colors(false);
+		mm->set_use_custom_data(true);
+		mm->set_mesh(mesh);
+		mm->set_instance_count(1);
+		mm->set_visible_instance_count(1);
+
+		float px = static_cast<float>(tx) + 0.5f + static_cast<float>(i) * 0.62f;
+		float pz = static_cast<float>(ty) + 0.5f;
+		float py = this->SampleHeightAt(px, pz) + 0.025f;
+		mm->set_instance_transform(0, Transform3D(Basis(), Vector3(px, py, pz)));
+		mm->set_instance_custom_data(0, kLiveries[i % 5]);
+
+		MultiMeshInstance3D *inst = memnew(MultiMeshInstance3D);
+		inst->set_multimesh(mm);
+		inst->set_material_override(this->vehicle_mat);
+		this->tram_showcase_root->add_child(inst);
 	}
 }
 

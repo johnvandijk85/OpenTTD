@@ -1480,6 +1480,20 @@ bool AfterLoadGame()
 		}
 	}
 
+	/* Initialize any built-in urban trams added since this savegame was created. */
+	bool initialized_builtin_trams = false;
+	for (Engine *e : Engine::IterateType(VehicleType::Road)) {
+		if (IsBuiltinTramLocalID(e->type, e->grf_prop.local_id) && e->reliability == 0) {
+			StartupBuiltinEngine(e);
+			initialized_builtin_trams = true;
+		}
+	}
+	if (initialized_builtin_trams) {
+		for (Company *c : Company::Iterate()) {
+			c->avail_roadtypes = GetCompanyRoadTypes(c->index);
+		}
+	}
+
 	/* From 32 on we save the industry who made the farmland.
 	 *  To give this prettiness to old savegames, we remove all farmfields and
 	 *  plant new ones. */

@@ -22,6 +22,9 @@ void CheckEngines();
 /* Original engine data counts and offsets */
 uint8_t GetOriginalEngineCount(VehicleType type);
 uint8_t GetOriginalEngineOffset(VehicleType type);
+bool IsBuiltinTramLocalID(VehicleType type, uint16_t local_id);
+void EnsureBuiltinTramMappings();
+void StartupBuiltinEngine(Engine *e);
 
 bool IsEngineBuildable(EngineID engine, VehicleType type, CompanyID company);
 bool IsEngineRefittable(EngineID engine);

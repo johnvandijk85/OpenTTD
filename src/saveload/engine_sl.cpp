@@ -14,6 +14,7 @@
 
 #include "saveload_internal.h"
 #include "../engine_base.h"
+#include "../engine_func.h"
 #include "../string_func.h"
 
 #include "../safeguards.h"
@@ -103,7 +104,7 @@ struct ENGNChunkHandler : ChunkHandler {
 void CopyTempEngineData()
 {
 	for (Engine *e : Engine::Iterate()) {
-		if (e->index >= _temp_engine.size()) break;
+		if (e->index >= _temp_engine.size()) continue;
 
 		const Engine *se = GetTempDataEngine(e->index);
 		e->intro_date          = se->intro_date;

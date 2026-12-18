@@ -725,6 +725,10 @@ static void CalculateRefitMasks()
 					 * Trains loading multiple cargoes may start stations accepting unwanted cargoes. */
 					_gted[engine].cargo_allowed = {CargoClass::Passengers, CargoClass::Mail, CargoClass::Armoured, CargoClass::Express, CargoClass::Bulk, CargoClass::PieceGoods, CargoClass::Liquid};
 					_gted[engine].cargo_disallowed = {};
+				} else if (e->type == VehicleType::Road && IsBuiltinTramLocalID(e->type, e->grf_prop.local_id) && GetActiveCargoLabel(ei->cargo_label) == CT_MAIL) {
+					/* City Cargo Tram can carry urban mail, parcel express, goods, refrigerated food, and valuables. */
+					_gted[engine].cargo_allowed = {CargoClass::Mail, CargoClass::Express, CargoClass::PieceGoods, CargoClass::Refrigerated, CargoClass::Armoured};
+					_gted[engine].cargo_disallowed = {CargoClass::Passengers, CargoClass::Liquid};
 				} else {
 					/* Train wagons and road vehicles are classified by their default cargo type */
 					CargoLabel label = GetActiveCargoLabel(ei->cargo_label);
@@ -857,7 +861,9 @@ static void FinaliseEngineArray()
 	for (Engine *e : Engine::Iterate()) {
 		if (e->GetGRF() == nullptr) {
 			auto found = std::ranges::find(_engine_mngr.mappings[e->type], e->index, &EngineIDMapping::engine);
-			if (found == std::end(_engine_mngr.mappings[e->type]) || found->grfid != INVALID_GRFID || found->internal_id != found->substitute_id) {
+			bool is_builtin_tram = (found != std::end(_engine_mngr.mappings[e->type]) &&
+				found->grfid == BUILTIN_TRAM_GRFID && IsBuiltinTramLocalID(e->type, found->internal_id));
+			if (!is_builtin_tram && (found == std::end(_engine_mngr.mappings[e->type]) || found->grfid != INVALID_GRFID || found->internal_id != found->substitute_id)) {
 				e->info.string_id = STR_NEWGRF_INVALID_ENGINE;
 			}
 		}

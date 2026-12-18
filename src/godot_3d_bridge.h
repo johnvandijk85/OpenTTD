@@ -426,6 +426,39 @@ inline uint8_t Godot3DComputeAircraftScalePct(Godot3DAircraftKind kind, uint16_t
 	return static_cast<uint8_t>(std::clamp<int32_t>(pct, 92, 108));
 }
 
+enum class Godot3DTramKind : uint8_t {
+	HeritageStreetcar = 0,
+	StreamlinerPCC = 1,
+	ArticulatedMetro = 2,
+	ModernLowFloor = 3,
+	CargoTram = 4,
+	Count = 5,
+};
+
+inline const char *Godot3DTramKindName(Godot3DTramKind kind)
+{
+	switch (kind) {
+		case Godot3DTramKind::HeritageStreetcar: return "heritage_streetcar";
+		case Godot3DTramKind::StreamlinerPCC:    return "streamliner_pcc";
+		case Godot3DTramKind::ArticulatedMetro:  return "articulated_metro";
+		case Godot3DTramKind::ModernLowFloor:    return "modern_lowfloor";
+		case Godot3DTramKind::CargoTram:         return "cargo_tram";
+		default:                                 return "heritage_streetcar";
+	}
+}
+
+inline Godot3DTramKind Godot3DClassifyTram(bool is_cargo, uint16_t max_speed_kmh, uint16_t capacity, uint16_t local_id)
+{
+	if (local_id >= 200 && local_id < 205) {
+		return static_cast<Godot3DTramKind>(local_id - 200);
+	}
+	if (is_cargo) return Godot3DTramKind::CargoTram;
+	if (capacity >= 100 || max_speed_kmh >= 82) return Godot3DTramKind::ModernLowFloor;
+	if (capacity >= 75 || max_speed_kmh >= 70) return Godot3DTramKind::ArticulatedMetro;
+	if (capacity >= 55 || max_speed_kmh >= 58) return Godot3DTramKind::StreamlinerPCC;
+	return Godot3DTramKind::HeritageStreetcar;
+}
+
 struct Godot3DVehicleData {
 	int32_t id = -1;
 	Godot3DVehicleKind kind = Godot3DVehicleKind::Train;
@@ -435,6 +468,7 @@ struct Godot3DVehicleData {
 	uint8_t cargo_fill = 0; ///< 0=empty, 1=partial, 2=full
 	Godot3DAircraftKind aircraft_kind = Godot3DAircraftKind::NarrowbodyJet;
 	uint8_t aircraft_scale_pct = 100;
+	Godot3DTramKind tram_kind = Godot3DTramKind::HeritageStreetcar;
 	float gx = 0.0f;
 	float gy = 0.0f;
 	float gz = 0.0f;

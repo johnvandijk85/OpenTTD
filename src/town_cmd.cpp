@@ -1043,6 +1043,29 @@ static bool IsNeighbourRoadTile(TileIndex tile, const DiagDirection dir, uint di
  * @param dir The direction in which we want to extend the town.
  * @return true if it is allowed.
  */
+/**
+ * Checks whether @p tile is a normal road tile containing tram tracks but no road.
+ * @param tile The tile to inspect.
+ * @return true if the tile holds grass-inlaid tram-only trackage without road asphalt.
+ */
+static bool IsTramOnlyNormalRoadTile(TileIndex tile)
+{
+	return IsValidTile(tile) && IsTileType(tile, TileType::Road) && IsNormalRoad(tile) &&
+			!HasTileRoadType(tile, RoadTramType::Road) && HasTileRoadType(tile, RoadTramType::Tram);
+}
+
+/**
+ * Compute the RoadBits a town should pave when expanding over a tram-only tile.
+ * Preserves all existing tram track directions and optionally adds the town's approach arm.
+ * @param desired_road_bits Extra road connection bits from adjacent town streets.
+ * @param existing_tram_bits Existing tram track bits on the tile.
+ * @return Combined RoadBits to construct for RoadTramType::Road.
+ */
+RoadBits ComputeRoadBitsForTownTramConversion(RoadBits desired_road_bits, RoadBits existing_tram_bits)
+{
+	return existing_tram_bits | desired_road_bits;
+}
+
 static bool IsRoadAllowedHere(Town *t, TileIndex tile, DiagDirection dir)
 {
 	if (DistanceFromEdge(tile) == 0) return false;
@@ -1056,7 +1079,10 @@ static bool IsRoadAllowedHere(Town *t, TileIndex tile, DiagDirection dir)
 		 * If that fails clear the land, and if that fails exit.
 		 * This is to make sure that we can build a road here later. */
 		RoadType rt = GetTownRoadType();
-		if (Command<Commands::BuildRoad>::Do({DoCommandFlag::Auto, DoCommandFlag::NoWater}, tile, (dir == DiagDirection::NW || dir == DiagDirection::SE) ? ROAD_Y : ROAD_X, rt, {}, t->index).Failed() &&
+		RoadBits probe_rb = IsTramOnlyNormalRoadTile(tile)
+				? GetRoadBits(tile, RoadTramType::Tram)
+				: ((dir == DiagDirection::NW || dir == DiagDirection::SE) ? ROAD_Y : ROAD_X);
+		if (Command<Commands::BuildRoad>::Do({DoCommandFlag::Auto, DoCommandFlag::NoWater}, tile, probe_rb, rt, {}, t->index).Failed() &&
 				Command<Commands::LandscapeClear>::Do({DoCommandFlag::Auto, DoCommandFlag::NoWater}, tile).Failed()) {
 			return false;
 		}
@@ -1100,8 +1126,8 @@ static void LevelTownLand(TileIndex tile)
 {
 	assert(tile < Map::Size());
 
-	/* Don't terraform if land is plain or if there's a house there. */
-	if (IsTileType(tile, TileType::House)) return;
+	/* Don't terraform if land is plain, if there's a house, or if tram tracks already sit here. */
+	if (IsTileType(tile, TileType::House) || IsTramOnlyNormalRoadTile(tile)) return;
 	Slope tileh = GetTileSlope(tile);
 	if (tileh == SLOPE_FLAT) return;
 
@@ -1224,6 +1250,29 @@ static bool GrowTownWithRoad(const Town *t, TileIndex tile, RoadBits rcmd)
 }
 
 /**
+ * Convert a grass-inlaid tram-only tile into a normal town road while preserving its tram tracks.
+ * Tries paving @p existing_tram_bits | @p extra_bits first, falling back to @p existing_tram_bits
+ * if adding @p extra_bits fails (e.g. slope foundation mismatch).
+ * @param t The expanding town.
+ * @param tile The tram-only tile to convert.
+ * @param extra_bits Optional approach RoadBits toward the town street.
+ * @return true if ROADTYPE_ROAD was built onto the tram tile.
+ */
+static bool TryTownConvertTramTileToRoad(const Town *t, TileIndex tile, RoadBits extra_bits)
+{
+	if (!IsTramOnlyNormalRoadTile(tile)) return false;
+	if (DistanceFromEdge(tile) == 0 || HasTileWaterGround(tile)) return false;
+
+	RoadBits tram_rb = GetRoadBits(tile, RoadTramType::Tram);
+	if (tram_rb.None()) return false;
+
+	RoadBits combined = ComputeRoadBitsForTownTramConversion(extra_bits, tram_rb);
+	if (GrowTownWithRoad(t, tile, combined)) return true;
+	if (combined != tram_rb && GrowTownWithRoad(t, tile, tram_rb)) return true;
+	return false;
+}
+
+/**
  * Checks if a town road can be continued into the next tile.
  *  Road vehicle stations, bridges, and tunnels are fine, as long as they are facing the right direction.
  *
@@ -1255,8 +1304,16 @@ static bool CanRoadContinueIntoNextTile(const Town *t, const TileIndex tile, con
 		return false;
 	}
 
-	/* If the next tile is a road depot, allow if it's facing the right way. */
+	/* If the next tile is a road depot, allow if it's facing the right way.
+	 * If it is a grass-inlaid tram-only tile, allow town roads to pave onto it. */
 	if (IsTileType(next_tile, TileType::Road)) {
+		if (IsTramOnlyNormalRoadTile(next_tile)) {
+			RoadBits tram_rb = GetRoadBits(next_tile, RoadTramType::Tram);
+			if (Command<Commands::BuildRoad>::Do({DoCommandFlag::Auto, DoCommandFlag::NoWater}, next_tile, ComputeRoadBitsForTownTramConversion(rcmd, tram_rb), rt, {}, t->index).Succeeded()) {
+				return true;
+			}
+			return Command<Commands::BuildRoad>::Do({DoCommandFlag::Auto, DoCommandFlag::NoWater}, next_tile, tram_rb, rt, {}, t->index).Succeeded();
+		}
 		return IsRoadDepot(next_tile) && GetRoadDepotDirection(next_tile) == ReverseDiagDir(road_dir);
 	}
 
@@ -1517,6 +1574,14 @@ static TownGrowthResult GrowTownInTile(TileIndex *tile_ptr, RoadBits cur_rb, Dia
 		if (!TownAllowedToBuildRoads(modes)) return TownGrowthResult::SearchStopped;
 		if (!_settings_game.economy.allow_town_level_crossings && IsTileType(tile, TileType::Railway)) return TownGrowthResult::SearchStopped;
 
+		if (IsTramOnlyNormalRoadTile(tile)) {
+			RoadBits extra = (target_dir < DiagDirection::End) ? DiagDirToRoadBits(ReverseDiagDir(target_dir)) : RoadBits{};
+			if (TryTownConvertTramTileToRoad(t1, tile, extra)) {
+				return TownGrowthResult::Succeed;
+			}
+			return TownGrowthResult::SearchStopped;
+		}
+
 		/* Remove hills etc */
 		if (!_settings_game.construction.build_on_slopes || Chance16(1, 6)) LevelTownLand(tile);
 
@@ -1669,6 +1734,19 @@ static TownGrowthResult GrowTownInTile(TileIndex *tile_ptr, RoadBits cur_rb, Dia
 			}
 		}
 
+		if (target_dir != DiagDirection::End && TownAllowedToBuildRoads(modes) && IsTramOnlyNormalRoadTile(house_tile)) {
+			RoadBits back_rb = DiagDirToRoadBits(ReverseDiagDir(target_dir));
+			RoadBits extra_rb = (!allow_house && TownCanGrowRoad(tile) &&
+					Command<Commands::BuildRoad>::Do({DoCommandFlag::Auto, DoCommandFlag::NoWater}, tile, target_rb, GetTownRoadType(), {}, t1->index).Succeeded())
+					? back_rb : RoadBits{};
+			if (TryTownConvertTramTileToRoad(t1, house_tile, extra_rb)) {
+				if (extra_rb.Any() && GetRoadBits(house_tile, RoadTramType::Road).Any(back_rb)) {
+					GrowTownWithRoad(t1, tile, target_rb);
+				}
+				return TownGrowthResult::Succeed;
+			}
+		}
+
 		allow_house &= RoadTypesAllowHouseHere(house_tile);
 
 		if (allow_house) {
@@ -1731,7 +1809,7 @@ static bool CanFollowRoad(TileIndex tile, DiagDirection dir, TownExpandModes mod
 		/* Check whether a road connection exists or can be build. */
 		switch (GetTileType(target_tile)) {
 			case TileType::Road:
-				return target_rb.Any();
+				return target_rb.Any() || IsTramOnlyNormalRoadTile(target_tile);
 
 			case TileType::Station:
 				return IsDriveThroughStopTile(target_tile);

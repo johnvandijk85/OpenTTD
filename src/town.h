@@ -299,6 +299,7 @@ static constexpr int HISTORIC_HOUSE_CUTOFF_YEAR = 1955;
 int ComputeHouseBuiltYear(int age, int current_year, int min_year, int max_year);
 bool IsHistoricHouseYear(int age, int current_year, int min_year, int max_year);
 HouseZone ComputeTransitOrientedZone(HouseZone base_zone, uint8_t transit_tier, uint32_t dist_sq_to_station);
+RoadBits ComputeRoadBitsForTownTramConversion(RoadBits desired_road_bits, RoadBits existing_tram_bits);
 
 /** Town actions of a company. */
 enum class TownAction : uint8_t {

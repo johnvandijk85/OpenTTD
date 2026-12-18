@@ -259,6 +259,10 @@ struct EngineOverrideManager {
 
 extern EngineOverrideManager _engine_mngr;
 
+static constexpr GrfID BUILTIN_TRAM_GRFID{"GTRM"}; ///< Reserved built-in GRF ID ('GTRM') for Godot OpenTTD built-in trams.
+static constexpr uint16_t BUILTIN_TRAM_LOCAL_ID_BASE = 200; ///< First local ID for built-in trams.
+static constexpr uint16_t BUILTIN_TRAM_COUNT = 5; ///< Number of built-in tram vehicles.
+
 inline const EngineInfo *EngInfo(EngineID e)
 {
 	return &Engine::Get(e)->info;

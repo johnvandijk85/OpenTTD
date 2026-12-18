@@ -5930,6 +5930,13 @@ STR_VEHICLE_NAME_ROAD_VEHICLE_MIGHTYMOVER_BUBBLE_TRUCK          :MightyMover Bub
 STR_VEHICLE_NAME_ROAD_VEHICLE_POWERNAUGHT_BUBBLE_TRUCK          :Powernaught Bubble Truck
 STR_VEHICLE_NAME_ROAD_VEHICLE_WIZZOWOW_BUBBLE_TRUCK             :Wizzowow Bubble Truck
 
+###length 5
+STR_VEHICLE_NAME_TRAM_HERITAGE_STREETCAR                        :Heritage Streetcar
+STR_VEHICLE_NAME_TRAM_STREAMLINER_PCC                           :Streamliner PCC Tram
+STR_VEHICLE_NAME_TRAM_ARTICULATED_METRO                         :Articulated Metro Tram
+STR_VEHICLE_NAME_TRAM_MODERN_LOWFLOOR                           :Eurotram Low-Floor LRV
+STR_VEHICLE_NAME_TRAM_CITY_CARGO                                :City Cargo Tram
+
 ###length 11
 STR_VEHICLE_NAME_SHIP_MPS_OIL_TANKER                            :MPS Oil Tanker
 STR_VEHICLE_NAME_SHIP_CS_INC_OIL_TANKER                         :CS-Inc. Oil Tanker

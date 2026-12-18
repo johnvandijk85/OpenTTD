@@ -12,6 +12,8 @@
 #include "../3rdparty/catch2/catch.hpp"
 
 #include "../town.h"
+#include "../engine_func.h"
+#include "../godot_3d_bridge.h"
 
 #include "../safeguards.h"
 
@@ -88,4 +90,42 @@ TEST_CASE("TownActions bitset supports ProtectHistoricCore")
 	CHECK(actions.Test(TownAction::ProtectHistoricCore));
 	CHECK_FALSE(actions.Test(TownAction::Bribe));
 	CHECK(GetTownActionCost(TownAction::ProtectHistoricCore) > 0);
+}
+
+TEST_CASE("Built-in trams - LocalID bounds and 3D tram archetype classification")
+{
+	CHECK_FALSE(IsBuiltinTramLocalID(VehicleType::Road, 199));
+	for (uint16_t lid = 200; lid < 205; lid++) {
+		CHECK(IsBuiltinTramLocalID(VehicleType::Road, lid));
+	}
+	CHECK_FALSE(IsBuiltinTramLocalID(VehicleType::Road, 205));
+	CHECK_FALSE(IsBuiltinTramLocalID(VehicleType::Train, 200));
+
+	/* Built-in trams map directly to their 5 distinct 3D archetypes. */
+	CHECK(Godot3DClassifyTram(false, 48, 48, 200) == Godot3DTramKind::HeritageStreetcar);
+	CHECK(Godot3DClassifyTram(false, 64, 64, 201) == Godot3DTramKind::StreamlinerPCC);
+	CHECK(Godot3DClassifyTram(false, 76, 88, 202) == Godot3DTramKind::ArticulatedMetro);
+	CHECK(Godot3DClassifyTram(false, 88, 115, 203) == Godot3DTramKind::ModernLowFloor);
+	CHECK(Godot3DClassifyTram(true, 64, 42, 204) == Godot3DTramKind::CargoTram);
+
+	/* Third-party tram fallback classification by cargo, capacity, and speed. */
+	CHECK(Godot3DClassifyTram(true, 80, 40, 10) == Godot3DTramKind::CargoTram);
+	CHECK(Godot3DClassifyTram(false, 85, 110, 11) == Godot3DTramKind::ModernLowFloor);
+	CHECK(Godot3DClassifyTram(false, 72, 80, 12) == Godot3DTramKind::ArticulatedMetro);
+	CHECK(Godot3DClassifyTram(false, 60, 60, 13) == Godot3DTramKind::StreamlinerPCC);
+	CHECK(Godot3DClassifyTram(false, 45, 35, 14) == Godot3DTramKind::HeritageStreetcar);
+}
+
+TEST_CASE("Town tram conversion - preserves tram alignment and merges town connection")
+{
+	/* Straight tram corridor meeting an expanding town street from SE turns into a full T-junction road. */
+	CHECK(ComputeRoadBitsForTownTramConversion(RoadBits{RoadBit::SE}, ROAD_X) == (ROAD_X | RoadBit::SE));
+
+	/* Curved 90-degree tram corner retains both curved arms when paved by a town. */
+	RoadBits curved_tram{RoadBit::NE, RoadBit::NW};
+	CHECK(ComputeRoadBitsForTownTramConversion(RoadBits{}, curved_tram) == curved_tram);
+
+	/* Parallel road connection adds only matching corridor bits cleanly. */
+	CHECK(ComputeRoadBitsForTownTramConversion(RoadBits{RoadBit::NW}, ROAD_Y) == ROAD_Y);
+	CHECK(ComputeRoadBitsForTownTramConversion(RoadBits{RoadBit::NE}, ROAD_Y) == (ROAD_Y | RoadBit::NE));
 }

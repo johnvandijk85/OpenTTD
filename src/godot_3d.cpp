@@ -46,6 +46,7 @@
 #include "rail_map.h"
 #include "rev.h"
 #include "road.h"
+#include "road_cmd.h"
 #include "road_func.h"
 #include "road_gui.h"
 #include "road_map.h"
@@ -77,7 +78,9 @@
 #include "ship.h"
 #include "aircraft.h"
 #include "engine_base.h"
+#include "engine_func.h"
 #include "effectvehicle_base.h"
+#include "vehicle_cmd.h"
 #include "vehicle_gui.h"
 #include "video/godot_v.h"
 #include "viewport_func.h"
@@ -1607,14 +1610,19 @@ void Godot3DCollectVehicles(std::vector<Godot3DVehicleData> &out)
 			} else if (v->type == VehicleType::Road) {
 				const RoadVehicle *rv = RoadVehicle::From(v);
 				vd.kind = Godot3DVehicleKind::Road;
-				if (rv->IsBus()) {
-					vd.subtype = 1;
-					vd.variant = 0;
-					vd.secondary_rgb = 0xEAE4D6u;
-				} else if (rv->roadtype != INVALID_ROADTYPE && RoadTypeIsTram(rv->roadtype)) {
+				if (rv->roadtype != INVALID_ROADTYPE && RoadTypeIsTram(rv->roadtype)) {
 					vd.subtype = 2;
 					vd.variant = 0;
 					vd.secondary_rgb = 0xE2DCCEu;
+					const Engine *eng = Engine::GetIfValid(rv->engine_type);
+					uint16_t max_spd = (eng != nullptr) ? static_cast<uint16_t>(eng->GetDisplayMaxSpeed()) : 60;
+					uint16_t cap = (eng != nullptr) ? static_cast<uint16_t>(eng->GetDisplayDefaultCapacity()) : 50;
+					uint16_t local_id = (eng != nullptr) ? eng->grf_prop.local_id : 0;
+					vd.tram_kind = Godot3DClassifyTram(!rv->IsBus(), max_spd, cap, local_id);
+				} else if (rv->IsBus()) {
+					vd.subtype = 1;
+					vd.variant = 0;
+					vd.secondary_rgb = 0xEAE4D6u;
 				} else {
 					vd.subtype = 0;
 					const Vehicle *cargo_src = (v->cargo_cap == 0 && v->Next() != nullptr) ? v->Next() : v;
@@ -2531,7 +2539,7 @@ bool Godot3DSetupUrbanistDemo(Godot3DUrbanistDemoInfo &out)
 
 		out.town_id = static_cast<int32_t>(best_town->index.base());
 		uint32_t best_tram_dist = UINT32_MAX;
-		for (TileIndex tile : SpiralTileSequence(best_town->xy, 11)) {
+		for (TileIndex tile : SpiralTileSequence(best_town->xy, 15)) {
 			if (!IsValidTile(tile)) continue;
 			if (IsTileType(tile, TileType::Road) && IsNormalRoad(tile) && !IsRoadDepot(tile) && !IsLevelCrossing(tile)) {
 				RoadBits rb = GetRoadBits(tile, RoadTramType::Road);
@@ -2614,6 +2622,150 @@ int32_t Godot3DOpenUrbanistWindow(int32_t mode, int32_t arg1, int32_t arg2)
 					}
 				}
 				result = protected_count;
+			}
+		} else if (mode == 4 || mode == 5) {
+			/* mode == 4: Build a real tram depot adjacent to tram tracks around (arg1, arg2), buy & start built-in trams.
+			 * mode == 5: Find existing tram depot around (arg1, arg2) and open ShowBuildVehicleWindow(depot, Road). */
+			if (Company *c = Company::GetIfValid(_current_company); c != nullptr) {
+				if (c->money < 5000000) c->money = 5000000;
+				c->avail_roadtypes = GetCompanyRoadTypes(c->index);
+			}
+			TileIndex center_tile = TileXY(arg1, arg2);
+			TileIndex depot_tile = INVALID_TILE;
+			if (mode == 5) {
+				for (TileIndex t : SpiralTileSequence(center_tile, 12)) {
+					if (IsValidTile(t) && IsTileType(t, TileType::Road) && IsRoadDepot(t) && HasRoadTypeTram(t)) {
+						depot_tile = t;
+						break;
+					}
+				}
+				if (depot_tile != INVALID_TILE) {
+					CloseNonVitalWindows();
+					ShowBuildVehicleWindow(depot_tile, VehicleType::Road);
+					result = 1;
+				}
+			} else {
+				TileIndex connect_road = INVALID_TILE;
+				DiagDirection connect_dir = DiagDirection::End;
+				for (TileIndex t : SpiralTileSequence(center_tile, 19)) {
+					if (!IsValidTile(t) || !IsTileType(t, TileType::Road) || !IsNormalRoad(t) || !HasRoadTypeTram(t)) continue;
+					for (DiagDirection dd : EnumRange(DiagDirection::End)) {
+						TileIndex adj = TileAddByDiagDir(t, dd);
+						if (!IsValidTile(adj) || IsTileType(adj, TileType::Void)) continue;
+						if (!IsTileType(adj, TileType::Clear) && !IsTileType(adj, TileType::Trees)) continue;
+						if (IsBridgeAbove(adj)) continue;
+						CommandCost probe = Command<Commands::BuildRoadDepot>::Do(DoCommandFlags{}, adj, ROADTYPE_TRAM, ReverseDiagDir(dd));
+						if (probe.Succeeded()) {
+							depot_tile = adj;
+							connect_road = t;
+							connect_dir = dd;
+							break;
+						}
+					}
+					if (depot_tile != INVALID_TILE) break;
+				}
+				if (depot_tile == INVALID_TILE) {
+					Debug(Facility::Misc, Severity::Error, "URBANIST mode4: no valid tram depot site near ({},{})", arg1, arg2);
+				} else {
+					RoadBits rb = GetRoadBits(connect_road, RoadTramType::Tram) | DiagDirToRoadBits(connect_dir);
+					SetRoadBits(connect_road, rb, RoadTramType::Tram);
+					MarkTileDirtyByTile(connect_road);
+					CommandCost build_depot = Command<Commands::BuildRoadDepot>::Do(DoCommandFlag::Execute, depot_tile, ROADTYPE_TRAM, ReverseDiagDir(connect_dir));
+					if (build_depot.Failed()) {
+						Debug(Facility::Misc, Severity::Error, "URBANIST mode4: BuildRoadDepot failed at ({},{})", TileX(depot_tile), TileY(depot_tile));
+					} else {
+						int built = 0;
+						for (Engine *e : Engine::IterateType(VehicleType::Road)) {
+							if (!e->IsEnabled()) continue;
+							if (e->VehInfo<RoadVehicleInfo>().roadtype != ROADTYPE_TRAM) continue;
+							if (!IsEngineBuildable(e->index, VehicleType::Road, _current_company)) continue;
+							auto res = Command<Commands::BuildVehicle>::Do(DoCommandFlag::Execute, depot_tile, e->index, true, INVALID_CARGO, ClientID::Invalid);
+							if (std::get<0>(res).Succeeded()) {
+								VehicleID vid = std::get<1>(res);
+								Command<Commands::StartStopVehicle>::Do(DoCommandFlag::Execute, vid, false);
+								built++;
+								if (built >= 3) break;
+							} else {
+								Debug(Facility::Misc, Severity::Error, "URBANIST mode4: BuildVehicle failed for engine {}", e->index.base());
+							}
+						}
+						Godot3DNotifyMapChanged();
+						result = built;
+					}
+				}
+			}
+		} else if (mode == 6) {
+			/* mode == 6: Build a grass-inlaid tram-only corridor extending outside town arg1,
+			 * connected via ROADTYPE_TRAM onto an edge town road tile. Returns packed (tx | (ty << 16)) of first outside tile. */
+			Town *t = Town::GetIfValid(TownID(arg1));
+			if (t != nullptr) {
+				if (Company *c = Company::GetIfValid(_current_company); c != nullptr) {
+					if (c->money < 5000000) c->money = 5000000;
+					c->avail_roadtypes = GetCompanyRoadTypes(c->index);
+				}
+				for (TileIndex rtile : SpiralTileSequence(t->xy, 17)) {
+					if (!IsValidTile(rtile) || !IsTileType(rtile, TileType::Road) || !IsNormalRoad(rtile) || !HasRoadTypeRoad(rtile)) continue;
+					for (DiagDirection dd : EnumRange(DiagDirection::End)) {
+						TileIndex t1 = TileAddByDiagDir(rtile, dd);
+						TileIndex t2 = IsValidTile(t1) ? TileAddByDiagDir(t1, dd) : INVALID_TILE;
+						TileIndex t3 = IsValidTile(t2) ? TileAddByDiagDir(t2, dd) : INVALID_TILE;
+						if (!IsValidTile(t1) || !IsValidTile(t2) || !IsValidTile(t3)) continue;
+						auto is_open_land = [](TileIndex ti) {
+							return (IsTileType(ti, TileType::Clear) || IsTileType(ti, TileType::Trees)) && !HasTileWaterGround(ti) && !IsBridgeAbove(ti);
+						};
+						if (!is_open_land(t1) || !is_open_land(t2) || !is_open_land(t3)) continue;
+
+						RoadBits fwd_rb = DiagDirToRoadBits(dd);
+						RoadBits back_rb = DiagDirToRoadBits(ReverseDiagDir(dd));
+						RoadBits straight_rb = fwd_rb | back_rb;
+						DiagDirection turn_dd = ChangeDiagDir(dd, DiagDirDiff::Right90);
+						TileIndex t4 = TileAddByDiagDir(t3, turn_dd);
+						bool can_turn = IsValidTile(t4) && is_open_land(t4) &&
+								Command<Commands::BuildRoad>::Do(DoCommandFlags{}, t3, back_rb | DiagDirToRoadBits(turn_dd), ROADTYPE_TRAM, {}, {}).Succeeded() &&
+								Command<Commands::BuildRoad>::Do(DoCommandFlags{}, t4, DiagDirToRoadBits(ReverseDiagDir(turn_dd)), ROADTYPE_TRAM, {}, {}).Succeeded();
+
+						if (Command<Commands::BuildRoad>::Do(DoCommandFlags{}, rtile, fwd_rb, ROADTYPE_TRAM, {}, {}).Failed()) continue;
+						if (Command<Commands::BuildRoad>::Do(DoCommandFlags{}, t1, straight_rb, ROADTYPE_TRAM, {}, {}).Failed()) continue;
+						if (Command<Commands::BuildRoad>::Do(DoCommandFlags{}, t2, straight_rb, ROADTYPE_TRAM, {}, {}).Failed()) continue;
+						if (!can_turn && Command<Commands::BuildRoad>::Do(DoCommandFlags{}, t3, back_rb, ROADTYPE_TRAM, {}, {}).Failed()) continue;
+
+						Command<Commands::BuildRoad>::Do(DoCommandFlag::Execute, rtile, fwd_rb, ROADTYPE_TRAM, {}, {});
+						Command<Commands::BuildRoad>::Do(DoCommandFlag::Execute, t1, straight_rb, ROADTYPE_TRAM, {}, {});
+						Command<Commands::BuildRoad>::Do(DoCommandFlag::Execute, t2, straight_rb, ROADTYPE_TRAM, {}, {});
+						if (can_turn) {
+							Command<Commands::BuildRoad>::Do(DoCommandFlag::Execute, t3, back_rb | DiagDirToRoadBits(turn_dd), ROADTYPE_TRAM, {}, {});
+							Command<Commands::BuildRoad>::Do(DoCommandFlag::Execute, t4, DiagDirToRoadBits(ReverseDiagDir(turn_dd)), ROADTYPE_TRAM, {}, {});
+						} else {
+							Command<Commands::BuildRoad>::Do(DoCommandFlag::Execute, t3, back_rb, ROADTYPE_TRAM, {}, {});
+						}
+						Godot3DNotifyMapChanged();
+						result = static_cast<int32_t>(TileX(t1) | (TileY(t1) << 16));
+						break;
+					}
+					if (result != 0) break;
+				}
+			}
+		} else if (mode == 7) {
+			/* mode == 7: Expand town arg1 using real CmdExpandTown and count converted road+tram tiles around packed arg2. */
+			Town *t = Town::GetIfValid(TownID(arg1));
+			if (t != nullptr) {
+				Backup<CompanyID> deity(_current_company, OWNER_DEITY);
+				Command<Commands::ExpandTown>::Do(DoCommandFlag::Execute, t->index, 50, TownExpandModes{TownExpandMode::Buildings, TownExpandMode::Roads});
+				deity.Restore();
+				Godot3DNotifyMapChanged();
+				TileIndex anchor = TileXY(arg2 & 0xFFFF, (arg2 >> 16) & 0xFFFF);
+				for (TileIndex ti : SpiralTileSequence(anchor, 5)) {
+					if (IsValidTile(ti) && IsTileType(ti, TileType::Road) && IsNormalRoad(ti) && HasRoadTypeRoad(ti) && HasRoadTypeTram(ti)) {
+						result++;
+					}
+				}
+			}
+		} else if (mode == 8) {
+			/* mode == 8: Query tile (arg1, arg2) road/tram bitmask: bit 0 = HasRoadTypeRoad, bit 1 = HasRoadTypeTram. */
+			TileIndex tile = TileXY(arg1, arg2);
+			if (IsValidTile(tile) && IsTileType(tile, TileType::Road)) {
+				if (HasRoadTypeRoad(tile)) result |= 1;
+				if (HasRoadTypeTram(tile)) result |= 2;
 			}
 		}
 		cur_company.Restore();
