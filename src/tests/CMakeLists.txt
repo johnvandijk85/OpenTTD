@@ -23,5 +23,6 @@ add_test_files(
     test_window_desc.cpp
     tilearea.cpp
     town_growth.cpp
+    urbanist_features.cpp
     utf8.cpp
 )

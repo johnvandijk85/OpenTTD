@@ -31,6 +31,8 @@
 #include "viewport_func.h"
 #include "landscape_cmd.h"
 #include "station_cmd.h"
+#include "town_cmd.h"
+#include "town_map.h"
 #include "waypoint_cmd.h"
 #include "rev.h"
 #include "timer/timer.h"
@@ -56,6 +58,9 @@ static constexpr std::initializer_list<NWidgetPart> _nested_land_info_widgets = 
 		NWidget(WWT_DEBUGBOX, Colours::Grey),
 	EndContainer(),
 	NWidget(WWT_PANEL, Colours::Grey, WID_LI_BACKGROUND), EndContainer(),
+	NWidget(NWID_SELECTION, Colours::Invalid, WID_LI_PROTECT_SEL),
+		NWidget(WWT_PUSHTXTBTN, Colours::Grey, WID_LI_PROTECT), SetFill(1, 0), SetMinimalSize(0, 14),
+	EndContainer(),
 };
 
 /** Window definition for the land information window. */
@@ -129,6 +134,15 @@ public:
 		Debug(Facility::Misc, severity, "m8     = 0x{:x}", tile.m8());
 
 		PrintWaterRegionDebugInfo(tile);
+	}
+
+	bool IsHouseProtected() const
+	{
+		if (!IsValidTile(this->tile) || !IsTileType(this->tile, TileType::House)) return false;
+		HouseID house = GetHouseType(this->tile);
+		TileIndexDiff off = GetHouseNorthPart(house);
+		TileIndex north = (off != 0 && IsValidTile(this->tile + off) && IsTileType(this->tile + off, TileType::House)) ? (this->tile + off) : this->tile;
+		return IsHousePlayerProtected(north);
 	}
 
 	void OnInit() override
@@ -259,6 +273,9 @@ public:
 		if (td.town_can_upgrade.has_value()) {
 			this->landinfo_data.push_back(GetString(td.town_can_upgrade.value() ? STR_LAND_AREA_INFORMATION_TOWN_CAN_UPGRADE : STR_LAND_AREA_INFORMATION_TOWN_CANNOT_UPGRADE));
 		}
+		if (this->IsHouseProtected()) {
+			this->landinfo_data.push_back(GetString(STR_LAND_AREA_INFORMATION_HISTORIC_PROTECTED));
+		}
 
 		/* NewGRF name */
 		if (td.grf.has_value()) {
@@ -272,6 +289,25 @@ public:
 		} else {
 			this->cargo_acceptance.clear();
 		}
+
+		bool is_house = IsTileType(this->tile, TileType::House);
+		if (auto *sel = this->GetWidget<NWidgetStacked>(WID_LI_PROTECT_SEL); sel != nullptr) {
+			sel->SetDisplayedPlane(is_house ? 0 : SZSP_NONE);
+		}
+		if (is_house) {
+			if (auto *btn = this->GetWidget<NWidgetCore>(WID_LI_PROTECT); btn != nullptr) {
+				btn->SetToolTip(this->IsHouseProtected() ? STR_LAND_AREA_INFORMATION_UNPROTECT_BUILDING_TOOLTIP : STR_LAND_AREA_INFORMATION_PROTECT_BUILDING_TOOLTIP);
+			}
+			this->SetWidgetDisabledState(WID_LI_PROTECT, _local_company == COMPANY_SPECTATOR && _game_mode != GameMode::Editor);
+		}
+	}
+
+	std::string GetWidgetString(WidgetID widget, StringID stringid) const override
+	{
+		if (widget == WID_LI_PROTECT) {
+			return GetString(this->IsHouseProtected() ? STR_LAND_AREA_INFORMATION_UNPROTECT_BUILDING : STR_LAND_AREA_INFORMATION_PROTECT_BUILDING);
+		}
+		return this->Window::GetWidgetString(widget, stringid);
 	}
 
 	bool IsNewGRFInspectable() const override
@@ -294,6 +330,10 @@ public:
 					ScrollMainWindowToTile(this->tile);
 				}
 				break;
+
+			case WID_LI_PROTECT:
+				Command<Commands::ToggleHouseProtection>::Post(STR_ERROR_CAN_T_DO_THIS, this->tile, this->tile);
+				break;
 		}
 	}
 
@@ -306,8 +346,8 @@ public:
 	{
 		if (!gui_scope) return;
 
-		/* ReInit, "debug" sprite might have changed */
-		if (data == 1) this->ReInit();
+		/* ReInit, "debug" sprite or landmark protection status might have changed */
+		if (data == 1 || data == 2) this->ReInit();
 	}
 };
 

@@ -23,6 +23,7 @@
 #include "company_func.h"
 #include "industry.h"
 #include "station_base.h"
+#include "roadstop_base.h"
 #include "station_func.h"
 #include "waypoint_base.h"
 #include "station_kdtree.h"
@@ -2526,6 +2527,133 @@ HouseZone GetTownRadiusGroup(const Town *t, TileIndex tile)
 }
 
 /**
+ * Compute the effective calendar construction year for a building, clamped to its HouseSpec era bounds.
+ * @param age Building age in years (255 indicates historic sentinel pre-1955 stock).
+ * @param current_year Current calendar year.
+ * @param min_year Minimum introduction year from HouseSpec (0 if unbounded).
+ * @param max_year Maximum year from HouseSpec (>= 5000 if unbounded).
+ * @return Effective built year.
+ */
+int ComputeHouseBuiltYear(int age, int current_year, int min_year, int max_year)
+{
+	int built_year = (age >= 255) ? 1950 : (current_year - age);
+	if (min_year > 0 && built_year < min_year) built_year = min_year;
+	if (max_year < 5000 && built_year > max_year) built_year = max_year;
+	return built_year;
+}
+
+/**
+ * Determine whether a building qualifies as pre-1955 historic stock.
+ * @param age Building age in years.
+ * @param current_year Current calendar year.
+ * @param min_year Minimum introduction year from HouseSpec.
+ * @param max_year Maximum year from HouseSpec.
+ * @return True if built before HISTORIC_HOUSE_CUTOFF_YEAR (1955).
+ */
+bool IsHistoricHouseYear(int age, int current_year, int min_year, int max_year)
+{
+	return ComputeHouseBuiltYear(age, current_year, min_year, max_year) < HISTORIC_HOUSE_CUTOFF_YEAR;
+}
+
+/**
+ * Promote a town zone based on proximity to an active transit station (Transit-Oriented Development).
+ * @param base_zone Intrinsic radial zone of the tile relative to the town centre.
+ * @param transit_tier Highest transit tier serving the station (0=none, 1=bus, 2=tram/airport, 3=rail).
+ * @param dist_sq_to_station Squared tile distance from the tile to the nearest station tile.
+ * @return Effective HouseZone for new building selection, never lower than base_zone.
+ */
+HouseZone ComputeTransitOrientedZone(HouseZone base_zone, uint8_t transit_tier, uint32_t dist_sq_to_station)
+{
+	int base = static_cast<int>(base_zone);
+	int promoted = base;
+
+	if (transit_tier == 1) {
+		/* Active bus stop: local corridor intensification within 2 tiles. */
+		if (dist_sq_to_station <= 4) {
+			promoted = std::max(base, std::min<int>(static_cast<int>(HouseZone::TownInnerSuburb), base + 1));
+		}
+	} else if (transit_tier == 2) {
+		/* Active tram stop or airport: medium-high urban corridor within 2-4 tiles. */
+		if (dist_sq_to_station <= 4) {
+			promoted = std::max<int>(static_cast<int>(HouseZone::TownInnerSuburb), std::min<int>(static_cast<int>(HouseZone::TownCentre), base + 2));
+		} else if (dist_sq_to_station <= 16) {
+			promoted = std::max(base, std::min<int>(static_cast<int>(HouseZone::TownInnerSuburb), base + 1));
+		}
+	} else if (transit_tier >= 3) {
+		/* Active rail station / multimodal hub: full polycentric urban node up to 5 tiles out. */
+		if (dist_sq_to_station <= 4) {
+			promoted = static_cast<int>(HouseZone::TownCentre);
+		} else if (dist_sq_to_station <= 9) {
+			promoted = std::max<int>(static_cast<int>(HouseZone::TownInnerSuburb), std::min<int>(static_cast<int>(HouseZone::TownCentre), base + 2));
+		} else if (dist_sq_to_station <= 25) {
+			promoted = std::min<int>(static_cast<int>(HouseZone::TownCentre), base + 1);
+		}
+	}
+
+	promoted = std::clamp(promoted, base, static_cast<int>(HouseZone::TownCentre));
+	return static_cast<HouseZone>(promoted);
+}
+
+static uint32_t DistanceSquareToTileArea(TileIndex tile, const TileArea &ta)
+{
+	if (ta.tile == INVALID_TILE || ta.w == 0 || ta.h == 0) return UINT32_MAX;
+	uint tx = TileX(tile);
+	uint ty = TileY(tile);
+	uint ax = TileX(ta.tile);
+	uint ay = TileY(ta.tile);
+	uint cx = std::clamp(tx, ax, ax + ta.w - 1);
+	uint cy = std::clamp(ty, ay, ay + ta.h - 1);
+	int dx = static_cast<int>(tx) - static_cast<int>(cx);
+	int dy = static_cast<int>(ty) - static_cast<int>(cy);
+	return static_cast<uint32_t>(dx * dx + dy * dy);
+}
+
+/**
+ * Compute the effective building zone of a tile combining town radial zones with Transit-Oriented Development
+ * around active passenger stations.
+ */
+static HouseZone GetEffectiveBuildingZone(const Town *t, TileIndex tile, uint8_t &best_tier, uint32_t &best_dist_sq)
+{
+	HouseZone base_zone = GetTownRadiusGroup(t, tile);
+	HouseZone best_zone = base_zone;
+	best_tier = 0;
+	best_dist_sq = UINT32_MAX;
+
+	auto consider = [&](uint8_t tier, uint32_t dist_sq) {
+		if (dist_sq == UINT32_MAX) return;
+		HouseZone candidate = ComputeTransitOrientedZone(base_zone, tier, dist_sq);
+		if (to_underlying(candidate) > to_underlying(best_zone) ||
+				(candidate == best_zone && tier > best_tier) ||
+				(candidate == best_zone && tier == best_tier && dist_sq < best_dist_sq)) {
+			best_zone = candidate;
+			best_tier = tier;
+			best_dist_sq = dist_sq;
+		}
+	};
+
+	for (const Station *st : t->stations_near) {
+		if (st == nullptr || !st->IsInUse()) continue;
+		if (st->time_since_load > 20 && st->time_since_unload > 20) continue;
+
+		if (st->facilities.Test(StationFacility::Train) && st->train_station.tile != INVALID_TILE) {
+			consider(3, DistanceSquareToTileArea(tile, st->train_station));
+		}
+		if (st->facilities.Test(StationFacility::Airport) && st->airport.tile != INVALID_TILE) {
+			consider(2, DistanceSquareToTileArea(tile, st->airport));
+		}
+		if (st->facilities.Test(StationFacility::BusStop)) {
+			for (const RoadStop *rs = st->bus_stops; rs != nullptr; rs = rs->next) {
+				if (!IsValidTile(rs->xy)) continue;
+				uint8_t tier = (IsTileType(rs->xy, TileType::Station) && HasRoadTypeTram(rs->xy)) ? 2 : 1;
+				consider(tier, DistanceSquare(tile, rs->xy));
+			}
+		}
+	}
+
+	return best_zone;
+}
+
+/**
  * Clears tile and builds a house or house part.
  * @param tile The tile to build upon.
  * @param t The town which will own the house.
@@ -2827,9 +2955,11 @@ static bool TryBuildTownHouse(Town *t, TileIndex tile, TownExpandModes modes)
 	Slope slope = GetTileSlope(tile);
 	int maxz = GetTileMaxZ(tile);
 
-	/* Get the town zone type of the current tile, as well as the climate.
+	/* Get the town zone type of the current tile (boosted around active transit hubs for TOD), as well as the climate.
 	 * This will allow to easily compare with the specs of the new house to build */
-	HouseZones zones = GetTownRadiusGroup(t, tile);
+	uint8_t tod_tier = 0;
+	uint32_t tod_dist_sq = UINT32_MAX;
+	HouseZones zones = GetEffectiveBuildingZone(t, tile, tod_tier, tod_dist_sq);
 
 	switch (_settings_game.game_creation.landscape) {
 		case LandscapeType::Temperate: zones.Set(HouseZone::ClimateTemperate); break;
@@ -2861,6 +2991,10 @@ static bool TryBuildTownHouse(Town *t, TileIndex tile, TownExpandModes modes)
 		}
 
 		uint cur_prob = hs.probability;
+		/* Near active tram/rail hubs, mildly favour mixed-use / higher-density infill buildings. */
+		if (tod_tier >= 2 && tod_dist_sq <= 9 && hs.population >= 25) {
+			cur_prob += std::max<uint>(1, cur_prob / 2);
+		}
 		probability_max += cur_prob;
 		probs.emplace_back(hs.Index(), cur_prob);
 	}
@@ -3452,7 +3586,7 @@ uint8_t GetTownActionCost(TownAction action)
 	 * @see TownActions
 	 */
 	static const uint8_t town_action_costs[] = {
-		2, 4, 9, 35, 48, 53, 117, 175
+		2, 4, 9, 35, 48, 53, 117, 175, 12
 	};
 	static_assert(std::size(town_action_costs) == to_underlying(TownAction::End));
 
@@ -3706,6 +3840,99 @@ static CommandCost TownActionBribe(Town *t, DoCommandFlags flags)
 }
 
 typedef CommandCost TownActionProc(Town *t, DoCommandFlags flags);
+
+static TileIndex ResolveNorthHouseTile(TileIndex tile, HouseID &north_house)
+{
+	north_house = GetHouseType(tile);
+	TileIndexDiff off = GetHouseNorthPart(north_house);
+	if (off != 0) {
+		TileIndex north = tile + off;
+		if (IsValidTile(north) && IsTileType(north, TileType::House)) {
+			return north;
+		}
+	}
+	return tile;
+}
+
+static void SetWholeHousePlayerProtected(TileIndex north_tile, HouseID north_house, bool is_protected)
+{
+	BuildingFlags size = HouseSpec::Get(north_house)->building_flags;
+	auto apply = [&](TileIndex t) {
+		if (!IsValidTile(t) || !IsTileType(t, TileType::House)) return;
+		SetHousePlayerProtected(t, is_protected);
+		MarkTileDirtyByTile(t);
+	};
+
+	apply(north_tile);
+	if (size.Any(BUILDING_2_TILES_Y))   apply(north_tile + TileDiffXY(0, 1));
+	if (size.Any(BUILDING_2_TILES_X))   apply(north_tile + TileDiffXY(1, 0));
+	if (size.Any(BUILDING_HAS_4_TILES)) apply(north_tile + TileDiffXY(1, 1));
+}
+
+/**
+ * Toggle historic landmark protection on an individual town building (all tiles of its footprint).
+ * @param flags Type of operation.
+ * @param tile Any tile of the town house to protect or unprotect.
+ * @return Empty cost on success or command error.
+ */
+CommandCost CmdToggleHouseProtection(DoCommandFlags flags, TileIndex tile)
+{
+	if (!IsValidTile(tile) || !IsTileType(tile, TileType::House)) return CMD_ERROR;
+	if (_current_company == COMPANY_SPECTATOR && _game_mode != GameMode::Editor) return CMD_ERROR;
+
+	HouseID north_house = 0;
+	TileIndex north_tile = ResolveNorthHouseTile(tile, north_house);
+	bool new_protected = !IsHousePlayerProtected(north_tile);
+
+	if (flags.Test(DoCommandFlag::Execute)) {
+		SetWholeHousePlayerProtected(north_tile, north_house, new_protected);
+		InvalidateWindowData(WindowClass::LandInfo, 0, 2);
+	}
+	return CommandCost();
+}
+
+/**
+ * Preserve all existing pre-1955 historic buildings in this town from town-initiated redevelopment.
+ * @param t The town whose historic core to protect.
+ * @param flags Type of operation.
+ * @return Empty cost on success or an error if no unprotected pre-1955 buildings exist.
+ */
+static CommandCost TownActionProtectHistoricCore(Town *t, DoCommandFlags flags)
+{
+	uint protected_count = 0;
+	int cur_year = TimerGameCalendar::year.base();
+
+	for (TileIndex tile : Map::Iterate()) {
+		if (!IsTileType(tile, TileType::House) || GetTownIndex(tile) != t->index) continue;
+
+		HouseID north_house = 0;
+		TileIndex north_tile = ResolveNorthHouseTile(tile, north_house);
+		if (tile != north_tile) continue;
+		if (IsHousePlayerProtected(north_tile)) continue;
+
+		const HouseSpec *hs = HouseSpec::Get(north_house);
+		int min_y = (hs != nullptr) ? hs->min_year.base() : 0;
+		int max_y = (hs != nullptr) ? hs->max_year.base() : 5000;
+		if (!IsHistoricHouseYear(GetHouseAge(north_tile).base(), cur_year, min_y, max_y)) continue;
+
+		protected_count++;
+		if (flags.Test(DoCommandFlag::Execute)) {
+			SetWholeHousePlayerProtected(north_tile, north_house, true);
+		}
+	}
+
+	if (protected_count == 0) {
+		return CommandCost(STR_ERROR_NO_HISTORIC_BUILDINGS_TO_PROTECT);
+	}
+
+	if (flags.Test(DoCommandFlag::Execute)) {
+		ChangeTownRating(t, RATING_TUNNEL_BRIDGE_UP_STEP, RATING_MAXIMUM, DoCommandFlag::Execute);
+		InvalidateWindowData(WindowClass::LandInfo, 0, 2);
+		SetWindowDirty(WindowClass::TownAuthority, t->index);
+	}
+	return CommandCost();
+}
+
 static TownActionProc * const _town_action_proc[] = {
 	TownActionAdvertiseSmall,
 	TownActionAdvertiseMedium,
@@ -3714,7 +3941,8 @@ static TownActionProc * const _town_action_proc[] = {
 	TownActionBuildStatue,
 	TownActionFundBuildings,
 	TownActionBuyRights,
-	TownActionBribe
+	TownActionBribe,
+	TownActionProtectHistoricCore
 };
 static_assert(std::size(_town_action_proc) == to_underlying(TownAction::End));
 

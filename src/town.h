@@ -293,6 +293,13 @@ Town *CalcClosestTownFromTile(TileIndex tile, uint threshold = UINT_MAX);
 
 void ResetHouses();
 
+/** Cutoff calendar year separating pre-1955 historic buildings from modern stock. */
+static constexpr int HISTORIC_HOUSE_CUTOFF_YEAR = 1955;
+
+int ComputeHouseBuiltYear(int age, int current_year, int min_year, int max_year);
+bool IsHistoricHouseYear(int age, int current_year, int min_year, int max_year);
+HouseZone ComputeTransitOrientedZone(HouseZone base_zone, uint8_t transit_tier, uint32_t dist_sq_to_station);
+
 /** Town actions of a company. */
 enum class TownAction : uint8_t {
 	AdvertiseSmall, ///< Small advertising campaign.
@@ -303,11 +310,12 @@ enum class TownAction : uint8_t {
 	FundBuildings, ///< Fund new buildings.
 	BuyRights, ///< Buy exclusive transport rights.
 	Bribe, ///< Try to bribe the council.
+	ProtectHistoricCore, ///< Preserve pre-1955 historic buildings from redevelopment.
 	End, ///< End marker.
 };
 
 /** Bitset of \c TownAction elements. */
-using TownActions = EnumBitSet<TownAction, uint8_t>;
+using TownActions = EnumBitSet<TownAction, uint16_t, TownAction::End>;
 
 void ClearTownHouse(Town *t, TileIndex tile);
 void UpdateTownMaxPass(Town *t);

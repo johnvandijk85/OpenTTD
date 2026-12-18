@@ -70,6 +70,8 @@ public:
 	void spawn_wagon_showcase_at(int tx, int ty);
 	void spawn_aircraft_showcase_at(int tx, int ty);
 	void spawn_truck_showcase_at(int tx, int ty);
+	godot::Dictionary setup_urbanist_demo();
+	int open_urbanist_window(int mode, int arg1, int arg2);
 	godot::Dictionary get_tile_info(int tx, int ty) const;
 	bool is_world_ready() const { return this->meta.has_valid_map; }
 

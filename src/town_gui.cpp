@@ -98,7 +98,7 @@ private:
 	static TownActions GetEnabledActions()
 	{
 		TownActions enabled{};
-		enabled.Set();
+		for (TownAction cur : EnumRange(TownAction::End)) enabled.Set(cur);
 
 		if (!_settings_game.economy.fund_roads) enabled.Reset(TownAction::RoadRebuild);
 		if (!_settings_game.economy.fund_buildings) enabled.Reset(TownAction::FundBuildings);
@@ -123,6 +123,7 @@ public:
 		this->action_tooltips[5] = STR_LOCAL_AUTHORITY_ACTION_TOOLTIP_NEW_BUILDINGS;
 		this->action_tooltips[6] = realtime ? STR_LOCAL_AUTHORITY_ACTION_TOOLTIP_EXCLUSIVE_TRANSPORT_MINUTES : STR_LOCAL_AUTHORITY_ACTION_TOOLTIP_EXCLUSIVE_TRANSPORT_MONTHS;
 		this->action_tooltips[7] = STR_LOCAL_AUTHORITY_ACTION_TOOLTIP_BRIBE;
+		this->action_tooltips[to_underlying(TownAction::ProtectHistoricCore)] = STR_LOCAL_AUTHORITY_ACTION_TOOLTIP_PROTECT_HISTORIC_CORE;
 
 		this->InitNested(window_number);
 	}
@@ -336,7 +337,7 @@ static WindowDesc _town_authority_desc(
 	_nested_town_authority_widgets
 );
 
-static void ShowTownAuthorityWindow(uint town)
+void ShowTownAuthorityWindow(uint town)
 {
 	AllocateWindowDescFront<TownAuthorityWindow>(_town_authority_desc, town);
 }

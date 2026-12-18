@@ -45,6 +45,7 @@ void ShowHeightmapLoad();
 
 /* misc_gui.cpp */
 void ShowLandInfo(TileIndex tile);
+void ShowTownAuthorityWindow(uint town);
 void ShowAboutWindow();
 void ShowEstimatedCostOrIncome(Money cost, int x, int y);
 

@@ -14,6 +14,8 @@
 enum LandInfoWidgets : WidgetID {
 	WID_LI_LOCATION, ///< Scroll to location.
 	WID_LI_BACKGROUND, ///< Background of the window.
+	WID_LI_PROTECT_SEL, ///< Optional protection action container.
+	WID_LI_PROTECT, ///< Protect / unprotect historic landmark button.
 };
 
 /** Widgets of the #TooltipsWindow class. */

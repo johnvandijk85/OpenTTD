@@ -205,6 +205,7 @@ struct Godot3DTileData {
 	uint8_t signal_red_mask = 0;
 	uint8_t road_bits = 0;     ///< 4-bit RoadBits (NW=1, SW=2, SE=4, NE=8)
 	uint8_t tram_bits = 0;
+	uint8_t roadside = 0;      ///< RoadTiles Roadside enum (0=barren,1=grass,2=paved,3=streetlights,5=trees,7=roadworks)
 	bool has_road = false;
 	bool has_tram = false;
 
@@ -761,5 +762,17 @@ void Godot3DNotifyZoom(int32_t delta_steps);
 void Godot3DSetCameraYaw(float yaw_deg);
 uint8_t Godot3DMapScreenDiagDir(uint8_t screen_dir_2d);
 uint8_t Godot3DMapScreenAxis(uint8_t screen_axis_2d);
+
+struct Godot3DUrbanistDemoInfo {
+	int32_t tram_tx = -1;
+	int32_t tram_ty = -1;
+	int32_t house_tx = -1;
+	int32_t house_ty = -1;
+	int32_t town_id = -1;
+	int32_t tram_tiles_count = 0;
+};
+
+bool Godot3DSetupUrbanistDemo(Godot3DUrbanistDemoInfo &out);
+int32_t Godot3DOpenUrbanistWindow(int32_t mode, int32_t arg1, int32_t arg2);
 
 #endif /* GODOT_3D_BRIDGE_H */

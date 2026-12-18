@@ -3241,6 +3241,11 @@ STR_LANG_AREA_INFORMATION_ROAD_SPEED_LIMIT                      :{BLACK}Road spe
 STR_LANG_AREA_INFORMATION_TRAM_SPEED_LIMIT                      :{BLACK}Tram speed limit: {LTBLUE}{VELOCITY}
 STR_LAND_AREA_INFORMATION_TOWN_CAN_UPGRADE                      :{BLACK}Town can upgrade: {LTBLUE}Yes
 STR_LAND_AREA_INFORMATION_TOWN_CANNOT_UPGRADE                   :{BLACK}Town can upgrade: {LTBLUE}No
+STR_LAND_AREA_INFORMATION_HISTORIC_PROTECTED                    :{BLACK}Historic landmark: {GREEN}Protected
+STR_LAND_AREA_INFORMATION_PROTECT_BUILDING                      :{BLACK}Protect Historic Landmark
+STR_LAND_AREA_INFORMATION_UNPROTECT_BUILDING                    :{BLACK}Remove Landmark Protection
+STR_LAND_AREA_INFORMATION_PROTECT_BUILDING_TOOLTIP              :{BLACK}Protect this building from being demolished or redeveloped by the town
+STR_LAND_AREA_INFORMATION_UNPROTECT_BUILDING_TOOLTIP            :{BLACK}Allow the town to redevelop or upgrade this building again
 
 # Description of land area of different tiles
 STR_LAI_CLEAR_DESCRIPTION_ROCKS                                 :Rocks
@@ -3830,7 +3835,7 @@ STR_LOCAL_AUTHORITY_ACTIONS_TOOLTIP                             :{BLACK}List of 
 STR_LOCAL_AUTHORITY_DO_IT_BUTTON                                :{BLACK}Do it
 STR_LOCAL_AUTHORITY_DO_IT_TOOLTIP                               :{BLACK}Carry out the highlighted action in the list above
 
-###length 8
+###length 9
 STR_LOCAL_AUTHORITY_ACTION_SMALL_ADVERTISING_CAMPAIGN           :Small advertising campaign
 STR_LOCAL_AUTHORITY_ACTION_MEDIUM_ADVERTISING_CAMPAIGN          :Medium advertising campaign
 STR_LOCAL_AUTHORITY_ACTION_LARGE_ADVERTISING_CAMPAIGN           :Large advertising campaign
@@ -3839,6 +3844,7 @@ STR_LOCAL_AUTHORITY_ACTION_STATUE_OF_COMPANY                    :Build statue of
 STR_LOCAL_AUTHORITY_ACTION_NEW_BUILDINGS                        :Fund new buildings
 STR_LOCAL_AUTHORITY_ACTION_EXCLUSIVE_TRANSPORT                  :Buy exclusive transport rights
 STR_LOCAL_AUTHORITY_ACTION_BRIBE                                :Bribe the local authority
+STR_LOCAL_AUTHORITY_ACTION_PROTECT_HISTORIC_CORE                :Protect historic core (Pre-1955)
 ###next-name-looks-similar
 
 STR_LOCAL_AUTHORITY_ACTION_TOOLTIP_SMALL_ADVERTISING            :{PUSH_COLOUR}{YELLOW}Initiate a small local advertising campaign, to attract more passengers and cargo to your transport services.{}Provides a temporary boost to station rating in a small radius around the town centre.{}{POP_COLOUR}Cost: {CURRENCY_LONG}
@@ -3851,6 +3857,7 @@ STR_LOCAL_AUTHORITY_ACTION_TOOLTIP_NEW_BUILDINGS                :{PUSH_COLOUR}{Y
 STR_LOCAL_AUTHORITY_ACTION_TOOLTIP_EXCLUSIVE_TRANSPORT_MONTHS   :{PUSH_COLOUR}{YELLOW}Buy exclusive transport rights in town for 12 months.{}Town authority will not allow passengers and cargo to use your competitors' stations. A successful bribe from a competitor will cancel this contract.{}{POP_COLOUR}Cost: {CURRENCY_LONG}
 STR_LOCAL_AUTHORITY_ACTION_TOOLTIP_EXCLUSIVE_TRANSPORT_MINUTES  :{PUSH_COLOUR}{YELLOW}Buy exclusive transport rights in town for 12 minutes.{}Town authority will not allow passengers and cargo to use your competitors' stations. A successful bribe from a competitor will cancel this contract.{}{POP_COLOUR}Cost: {CURRENCY_LONG}
 STR_LOCAL_AUTHORITY_ACTION_TOOLTIP_BRIBE                        :{PUSH_COLOUR}{YELLOW}Bribe the local authority to increase your rating and abort a competitor's exclusive transport rights, at the risk of a severe penalty if caught.{}{POP_COLOUR}Cost: {CURRENCY_LONG}
+STR_LOCAL_AUTHORITY_ACTION_TOOLTIP_PROTECT_HISTORIC_CORE        :{PUSH_COLOUR}{YELLOW}Preserve all pre-1955 historic buildings in this town from being demolished or redeveloped.{}{POP_COLOUR}Cost: {CURRENCY_LONG}
 
 # Goal window
 STR_GOALS_CAPTION                                               :{WHITE}{COMPANY} Goals
@@ -5204,6 +5211,7 @@ STR_ERROR_NO_SPACE_FOR_TOWN                                     :there is no mor
 STR_ERROR_ROAD_WORKS_IN_PROGRESS                                :road works in progress
 STR_ERROR_TOWN_CAN_T_DELETE                                     :Can't delete this town...{}{}A station or depot is referring to the town or a town owned tile can't be removed
 STR_ERROR_STATUE_NO_SUITABLE_PLACE                              :there is no suitable place for a statue in the centre of this town
+STR_ERROR_NO_HISTORIC_BUILDINGS_TO_PROTECT                      :there are no unprotected pre-1955 historic buildings in this town
 STR_ERROR_CAN_T_BUILD_HOUSE                                     :Can't build house...
 
 # Industry related errors

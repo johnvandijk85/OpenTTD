@@ -17,6 +17,8 @@
 #include "company_base.h"
 #include "company_func.h"
 #include "company_gui.h"
+#include "command_func.h"
+#include "core/backup_type.hpp"
 #include "core/utf8.hpp"
 #include "direction_func.h"
 #include "dropdown_func.h"
@@ -57,11 +59,13 @@
 #include "strings_func.h"
 #include "texteff.hpp"
 #include "tile_map.h"
+#include "tilearea_spiral.h"
 #include "tilehighlight_func.h"
 #include "transparency.h"
 #include "timer/timer_game_calendar.h"
 #include "timer/timer_game_tick.h"
 #include "town.h"
+#include "town_cmd.h"
 #include "town_map.h"
 #include "tree_map.h"
 #include "tunnel_map.h"
@@ -255,14 +259,10 @@ Godot3DHouseKind ClassifyHouseKind(HouseID north_hid)
 uint8_t ComputeHouseEra(Tile north_tile, const HouseSpec *hs)
 {
 	int age = GetHouseAge(north_tile).base();
-	int built_year = (age >= 255) ? 1950 : (TimerGameCalendar::year.base() - age);
-	if (hs != nullptr) {
-		int min_y = hs->min_year.base();
-		int max_y = hs->max_year.base();
-		if (min_y > 0 && built_year < min_y) built_year = min_y;
-		if (max_y < 5000 && built_year > max_y) built_year = max_y;
-	}
-	if (built_year < 1955) return 0;
+	int min_y = (hs != nullptr) ? hs->min_year.base() : 0;
+	int max_y = (hs != nullptr) ? hs->max_year.base() : 5000;
+	int built_year = ComputeHouseBuiltYear(age, TimerGameCalendar::year.base(), min_y, max_y);
+	if (built_year < HISTORIC_HOUSE_CUTOFF_YEAR) return 0;
 	if (built_year < 1975) return 1;
 	if (built_year < 2000) return 2;
 	return 3;
@@ -449,6 +449,7 @@ void PopulateTileData(uint32_t tx, uint32_t ty, Godot3DTileData &out)
 				out.has_tram = HasRoadTypeTram(tile);
 				out.road_bits = out.has_road ? GetRoadBits(tile, RoadTramType::Road).base() : 0;
 				out.tram_bits = out.has_tram ? GetRoadBits(tile, RoadTramType::Tram).base() : 0;
+				out.roadside = static_cast<uint8_t>(GetRoadside(tile));
 			}
 			break;
 
@@ -671,7 +672,8 @@ uint64_t HashTile(uint32_t tx, uint32_t ty)
 			} else {
 				uint64_t rb = HasRoadTypeRoad(tile) ? GetRoadBits(tile, RoadTramType::Road).base() : 0ULL;
 				uint64_t tb = HasRoadTypeTram(tile) ? GetRoadBits(tile, RoadTramType::Tram).base() : 0ULL;
-				h = Fnv1aMix(h, (HasRoadTypeRoad(tile) ? 0x1000ULL : 0ULL) | (HasRoadTypeTram(tile) ? 0x2000ULL : 0ULL) | rb | (tb << 4));
+				uint64_t rs = static_cast<uint64_t>(GetRoadside(tile)) << 16;
+				h = Fnv1aMix(h, (HasRoadTypeRoad(tile) ? 0x1000ULL : 0ULL) | (HasRoadTypeTram(tile) ? 0x2000ULL : 0ULL) | rb | (tb << 4) | rs);
 			}
 			break;
 		case TileType::Station: {
@@ -2500,4 +2502,121 @@ bool Godot3DStartNewGame(int climate, uint32_t seed)
 		StartNewGameWithoutGUI(seed);
 	});
 	return true;
+}
+
+bool Godot3DSetupUrbanistDemo(Godot3DUrbanistDemoInfo &out)
+{
+	out = Godot3DUrbanistDemoInfo{};
+	GodotVideoWithStateLock([&]() {
+		Town *best_town = nullptr;
+		int best_score = -1;
+		for (Town *t : Town::Iterate()) {
+			int paved_roads = 0;
+			int houses = 0;
+			for (TileIndex tile : SpiralTileSequence(t->xy, 13)) {
+				if (!IsValidTile(tile)) continue;
+				if (IsTileType(tile, TileType::Road) && IsNormalRoad(tile) && !IsRoadDepot(tile) && !IsLevelCrossing(tile) && GetRoadside(tile) >= Roadside::Paved) {
+					paved_roads++;
+				} else if (IsTileType(tile, TileType::House) && GetTownIndex(tile) == t->index) {
+					houses++;
+				}
+			}
+			int score = (houses > 0 && paved_roads > 0) ? (paved_roads * 4 + houses) : 0;
+			if (score > best_score) {
+				best_score = score;
+				best_town = t;
+			}
+		}
+		if (best_town == nullptr || best_score <= 0) return;
+
+		out.town_id = static_cast<int32_t>(best_town->index.base());
+		uint32_t best_tram_dist = UINT32_MAX;
+		for (TileIndex tile : SpiralTileSequence(best_town->xy, 11)) {
+			if (!IsValidTile(tile)) continue;
+			if (IsTileType(tile, TileType::Road) && IsNormalRoad(tile) && !IsRoadDepot(tile) && !IsLevelCrossing(tile)) {
+				RoadBits rb = GetRoadBits(tile, RoadTramType::Road);
+				if (rb.Any() && GetRoadside(tile) >= Roadside::Paved) {
+					SetRoadType(tile, RoadTramType::Tram, ROADTYPE_TRAM);
+					SetRoadBits(tile, rb, RoadTramType::Tram);
+					SetRoadOwner(tile, RoadTramType::Tram, OWNER_NONE);
+					MarkTileDirtyByTile(tile);
+					out.tram_tiles_count++;
+
+					uint32_t d = DistanceSquare(tile, best_town->xy);
+					bool has_curve_or_junc = rb.Count() != 2 || !((rb == ROAD_X) || (rb == ROAD_Y));
+					uint32_t score_d = has_curve_or_junc ? d : (d + 100);
+					if (out.tram_tx < 0 || score_d < best_tram_dist) {
+						best_tram_dist = score_d;
+						out.tram_tx = static_cast<int32_t>(TileX(tile));
+						out.tram_ty = static_cast<int32_t>(TileY(tile));
+					}
+				}
+			} else if (out.house_tx < 0 && IsTileType(tile, TileType::House) && GetTownIndex(tile) == best_town->index) {
+				HouseID hid = GetHouseType(tile);
+				Tile north = ResolveHouseNorthTile(tile, hid);
+				if (!IsHousePlayerProtected(north)) {
+					out.house_tx = static_cast<int32_t>(TileX(north));
+					out.house_ty = static_cast<int32_t>(TileY(north));
+				}
+			}
+		}
+		if (out.tram_tiles_count > 0) {
+			Godot3DNotifyMapChanged();
+		}
+	});
+	return out.tram_tiles_count > 0 && out.house_tx >= 0;
+}
+
+int32_t Godot3DOpenUrbanistWindow(int32_t mode, int32_t arg1, int32_t arg2)
+{
+	int32_t result = 0;
+	GodotVideoWithStateLock([&]() {
+		Company *first_comp = nullptr;
+		for (Company *c : Company::Iterate()) {
+			first_comp = c;
+			break;
+		}
+		CompanyID act_cid = (first_comp != nullptr) ? first_comp->index : CompanyID(0);
+		if (_local_company == COMPANY_SPECTATOR && first_comp != nullptr) {
+			SetLocalCompany(act_cid);
+		}
+		Backup<CompanyID> cur_company(_current_company, _local_company != COMPANY_SPECTATOR ? _local_company : act_cid);
+
+		if (mode == 0) {
+			TileIndex tile = TileXY(arg1, arg2);
+			CloseNonVitalWindows();
+			ShowLandInfo(tile);
+			result = IsTileType(tile, TileType::House) && IsHousePlayerProtected(tile) ? 1 : 0;
+		} else if (mode == 1) {
+			TileIndex tile = TileXY(arg1, arg2);
+			Command<Commands::ToggleHouseProtection>::Do(DoCommandFlag::Execute, tile);
+			CloseNonVitalWindows();
+			ShowLandInfo(tile);
+			result = IsTileType(tile, TileType::House) && IsHousePlayerProtected(tile) ? 1 : 0;
+		} else if (mode == 2) {
+			Town *t = Town::GetIfValid(TownID(arg1));
+			if (t != nullptr) {
+				CloseNonVitalWindows();
+				ShowTownAuthorityWindow(t->index.base());
+				result = 1;
+			}
+		} else if (mode == 3) {
+			Town *t = Town::GetIfValid(TownID(arg1));
+			if (t != nullptr) {
+				if (Company *c = Company::GetIfValid(_current_company); c != nullptr && c->money < 1000000) {
+					c->money = 1000000;
+				}
+				Command<Commands::TownAction>::Do(DoCommandFlag::Execute, t->index, TownAction::ProtectHistoricCore);
+				int32_t protected_count = 0;
+				for (TileIndex tile : Map::Iterate()) {
+					if (IsTileType(tile, TileType::House) && GetTownIndex(tile) == t->index && IsHousePlayerProtected(tile)) {
+						protected_count++;
+					}
+				}
+				result = protected_count;
+			}
+		}
+		cur_company.Restore();
+	});
+	return result;
 }

@@ -304,6 +304,7 @@ enum class Commands : uint8_t {
 	DeleteTown, ///< delete a town
 	PlaceHouse, ///< place a house
 	PlaceHouseArea, ///< place an area of houses
+	ToggleHouseProtection, ///< toggle historic landmark protection on a town house
 
 	OrderRefit, ///< change the refit information of an order (for "goto depot" )
 	CloneOrder, ///< clone (and share) an order
