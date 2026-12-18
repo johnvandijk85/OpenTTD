@@ -1382,7 +1382,7 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 				// Coiled sheet steel sitting on timber chocks
 				for (int c = 0; c < 3; c++) {
 					Vector3 cp = tile_center + Vector3(-0.22f + c * 0.22f, 0.115f, 0);
-					b.add_box(tile_center + Vector3(cp.x, 0.05f, 0), Vector3(0.12f, 0.022f, 0.44f), timber_wall, 4.0f, 0.8f);
+					b.add_box(Vector3(cp.x, tile_center.y + 0.05f, cp.z), Vector3(0.12f, 0.022f, 0.44f), timber_wall, 4.0f, 0.8f);
 					b.add_cylinder_h(cp + Vector3(0, 0, -0.20f), cp + Vector3(0, 0, 0.20f), 0.088f, 10, steel, 5.0f, 0.8f);
 					b.add_cylinder_h(cp + Vector3(0, 0, -0.21f), cp + Vector3(0, 0, 0.21f), 0.032f, 6, dark_steel, 5.0f, 0.8f);
 				}
