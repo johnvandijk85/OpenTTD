@@ -451,6 +451,79 @@ func _draw() -> void:
 				c + Vector2(0.0, r * 0.45),
 				c + Vector2(r * 0.90, -r * 0.45),
 			]), col, lw * 1.1, true)
+		"eye":
+			var r := s * 0.36
+			draw_arc(c + Vector2(0.0, r * 0.55), r * 1.05, PI * 1.22, PI * 1.78, 12, col, lw, true)
+			draw_arc(c - Vector2(0.0, r * 0.55), r * 1.05, PI * 0.22, PI * 0.78, 12, col, lw, true)
+			draw_circle(c, r * 0.28, col)
+		"reverse":
+			var r := s * 0.34
+			draw_arc(c + Vector2(r * 0.08, 0.0), r * 0.54, -PI * 0.5, PI * 0.5, 12, col, lw, true)
+			draw_line(c + Vector2(-r * 0.72, -r * 0.54), c + Vector2(r * 0.08, -r * 0.54), col, lw, true)
+			draw_line(c + Vector2(-r * 0.65, r * 0.54), c + Vector2(r * 0.08, r * 0.54), col, lw, true)
+			draw_polyline(PackedVector2Array([
+				c + Vector2(-r * 0.28, -r * 0.85),
+				c + Vector2(-r * 0.78, -r * 0.54),
+				c + Vector2(-r * 0.28, -r * 0.23),
+			]), col, lw, true)
+		"orders":
+			var r := s * 0.34
+			for ry in [-r * 0.56, 0.0, r * 0.56]:
+				draw_circle(c + Vector2(-r * 0.68, ry), lw * 0.62, col)
+				draw_line(c + Vector2(-r * 0.26, ry), c + Vector2(r * 0.84, ry), col, lw, true)
+		"details":
+			var r := s * 0.36
+			draw_arc(c, r * 0.88, 0.0, TAU, 22, col, lw, true)
+			draw_circle(c + Vector2(0.0, -r * 0.36), lw * 0.62, col)
+			draw_line(c + Vector2(0.0, -r * 0.04), c + Vector2(0.0, r * 0.48), col, lw * 1.15, true)
+		"clone":
+			var r := s * 0.34
+			_draw_rect_outline(Rect2(c + Vector2(-r * 0.82, -r * 0.82), Vector2(r * 1.12, r * 1.12)), col, lw)
+			draw_polyline(PackedVector2Array([
+				c + Vector2(r * 0.38, -r * 0.28),
+				c + Vector2(r * 0.82, -r * 0.28),
+				c + Vector2(r * 0.82, r * 0.82),
+				c + Vector2(-r * 0.28, r * 0.82),
+				c + Vector2(-r * 0.28, r * 0.38),
+			]), col, lw, true)
+		"rename":
+			var r := s * 0.34
+			draw_polyline(PackedVector2Array([
+				c + Vector2(-r * 0.72, r * 0.72),
+				c + Vector2(-r * 0.62, r * 0.22),
+				c + Vector2(r * 0.36, -r * 0.76),
+				c + Vector2(r * 0.76, -r * 0.36),
+				c + Vector2(-r * 0.22, r * 0.62),
+				c + Vector2(-r * 0.72, r * 0.72),
+			]), col, lw, true)
+			draw_line(c + Vector2(r * 0.14, -r * 0.54), c + Vector2(r * 0.54, -r * 0.14), col, lw * 0.85, true)
+		"defsize":
+			var r := s * 0.30
+			_draw_rect_outline(Rect2(c - Vector2(r, r), Vector2(r * 2.0, r * 2.0)), col, lw)
+		"sticky":
+			var r := s * 0.30
+			draw_arc(c, r, 0.0, TAU, 18, col, lw * 1.1, true)
+		"sticky_on":
+			var r := s * 0.30
+			draw_circle(c, r, col)
+		"resize_corner":
+			var r := s * 0.34
+			draw_line(c + Vector2(-r * 0.35, r * 0.85), c + Vector2(r * 0.85, -r * 0.35), col, lw * 0.9, true)
+			draw_line(c + Vector2(r * 0.22, r * 0.85), c + Vector2(r * 0.85, r * 0.22), col, lw * 0.9, true)
+		"orders_arrow":
+			var r := s * 0.36
+			draw_line(c + Vector2(-r * 0.82, 0.0), c + Vector2(r * 0.68, 0.0), col, lw * 1.45, true)
+			draw_polyline(PackedVector2Array([
+				c + Vector2(r * 0.10, -r * 0.62),
+				c + Vector2(r * 0.76, 0.0),
+				c + Vector2(r * 0.10, r * 0.62),
+			]), col, lw * 1.45, true)
+		"details_sheet":
+			var r := s * 0.34
+			_draw_rect_outline(Rect2(c + Vector2(-r * 0.72, -r * 0.86), Vector2(r * 1.44, r * 1.72)), col, lw)
+			draw_line(c + Vector2(-r * 0.38, -r * 0.38), c + Vector2(r * 0.38, -r * 0.38), col, lw * 0.9, true)
+			draw_line(c + Vector2(-r * 0.38, 0.0), c + Vector2(r * 0.38, 0.0), col, lw * 0.9, true)
+			draw_line(c + Vector2(-r * 0.38, r * 0.38), c + Vector2(r * 0.18, r * 0.38), col, lw * 0.9, true)
 
 func _draw_rect_outline(r: Rect2, col: Color, lw: float) -> void:
 	var tl := r.position

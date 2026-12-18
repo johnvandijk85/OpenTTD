@@ -8,6 +8,7 @@ var openttd: OpenTTDGame = null
 var world_3d: OpenTTDWorld3D = null
 var subvp: SubViewport = null
 var metro_panel: Control = null
+var metro_vehicle_panel: Control = null
 var game_toolbar: Control = null
 var camera_hud: PanelContainer = null
 var shot_dir := ""
@@ -219,6 +220,7 @@ func _process(_delta: float) -> bool:
 		world_3d = main_node.get_node("WorldViewportContainer/WorldViewport/OpenTTDWorld3D")
 		subvp = main_node.get_node("WorldViewportContainer/WorldViewport")
 		metro_panel = main_node.get_node("MetroPanel")
+		metro_vehicle_panel = main_node.get_node("MetroVehiclePanel")
 		game_toolbar = main_node.get_node("GameToolbar")
 		camera_hud = main_node.get_node("CameraHUD")
 		return false
@@ -322,6 +324,83 @@ func _process(_delta: float) -> bool:
 		metro_panel.close_panel()
 		if metro_panel.is_panel_open():
 			return _fail("Expected MetroPanel to close cleanly")
+
+		# Verify 3D metro train picking & floating MetroVehiclePanel stats + controls
+		world_3d.set_underground_view(true, -1)
+		world_3d.clear_metro_tools()
+		var trains_before: Array = world_3d.get_metro_trains()
+		var target_tid := int(trains_before[0]["id"])
+		world_3d.jump_to_metro_train(target_tid)
+		world_3d.set_camera_angles(42.0, 38.0, 9.5)
+		world_3d.sync_from_openttd(0.4)
+		wait_frames = 8
+		stage = 6
+		return false
+
+	if stage == 6:
+		var trains_live: Array = world_3d.get_metro_trains()
+		var target_tid := int(trains_live[0]["id"])
+		var tsp: Vector2 = world_3d.project_metro_train_to_screen(target_tid)
+		world_3d.update_metro_hover(tsp)
+		if not world_3d.try_click_metro_train(tsp):
+			return _fail("Clicking 3D metro train did not hit")
+		if not metro_vehicle_panel.is_panel_open() or metro_vehicle_panel.get_selected_train_id() != target_tid:
+			return _fail("Expected MetroVehiclePanel to open for clicked metro train")
+
+		var info := world_3d.get_metro_train_info(target_tid)
+		print("METRO_VEHICLE_INFO:", info)
+		if str(info.get("model_name", "")) == "" or (info.get("stop_names", []) as Array).size() < 2:
+			return _fail("Metro train telemetry missing model_name or stops")
+
+		var rev_before := bool(info.get("reverse_dir", false))
+		world_3d.metro_reverse_train(target_tid)
+		var info_rev := world_3d.get_metro_train_info(target_tid)
+		if bool(info_rev.get("reverse_dir", false)) == rev_before:
+			return _fail("Expected metro_reverse_train to flip reverse_dir")
+
+		world_3d.metro_toggle_train_stopped(target_tid)
+		var info_stop := world_3d.get_metro_train_info(target_tid)
+		if not bool(info_stop.get("stopped", false)) or int(info_stop.get("speed_kmh", 1)) != 0:
+			return _fail("Expected stopped metro train to report stopped=true and speed_kmh=0")
+
+		# Resume, verify live 3D SubViewport texture, compact main window side-by-side with native Train #2
+		world_3d.metro_toggle_train_stopped(target_tid)
+		world_3d.set_follow_metro_train(target_tid)
+		if metro_vehicle_panel.get_preview_texture() == null:
+			return _fail("Expected MetroVehiclePanel live 3D preview texture to be non-null")
+		if metro_vehicle_panel.is_details_visible() or metro_vehicle_panel.is_orders_visible():
+			return _fail("Expected compact main window without attached Details/Orders initially")
+		metro_vehicle_panel.set_shaded(true)
+		if not metro_vehicle_panel.is_shaded():
+			return _fail("Expected MetroVehiclePanel shade toggle on")
+		metro_vehicle_panel.set_shaded(false)
+		openttd.open_first_vehicle_window()
+		wait_frames = 10
+		stage = 7
+		return false
+
+	if stage == 7:
+		_save_shot("05_metro_vehicle_inspector.png", true)
+		var trains_now: Array = world_3d.get_metro_trains()
+		var target_tid := int(trains_now[0]["id"])
+		if not world_3d.metro_rename_train(target_tid, "M1 Express 01"):
+			return _fail("metro_rename_train failed")
+		var renamed := world_3d.get_metro_train_info(target_tid)
+		if str(renamed.get("custom_name", "")) != "M1 Express 01":
+			return _fail("Expected custom_name to update to M1 Express 01")
+		metro_vehicle_panel.set_details_visible(true)
+		metro_vehicle_panel.set_orders_visible(true)
+		if not metro_vehicle_panel.is_details_visible() or not metro_vehicle_panel.is_orders_visible():
+			return _fail("Expected separate Details and Orders sub-windows to open")
+		wait_frames = 6
+		stage = 8
+		return false
+
+	if stage == 8:
+		_save_shot("06_metro_vehicle_subwindows.png", true)
+		metro_vehicle_panel.close_panel()
+		if metro_vehicle_panel.is_panel_open():
+			return _fail("Expected MetroVehiclePanel to close cleanly")
 		print("VERIFY_METRO_PASSED")
 		openttd.stop_game()
 		quit(0)

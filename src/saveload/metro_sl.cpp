@@ -19,7 +19,7 @@
 
 namespace {
 
-static constexpr uint16_t METRO_SL_VERSION = 1;
+static constexpr uint16_t METRO_SL_VERSION = 3;
 
 void PushU8(std::vector<uint8_t> &b, uint8_t v) { b.push_back(v); }
 void PushU16(std::vector<uint8_t> &b, uint16_t v)
@@ -154,6 +154,8 @@ struct MTR0ChunkHandler : ChunkHandler {
 			PushU16(buf, tr.transit_ticks);
 			PushI64(buf, tr.profit_this_year.base());
 			PushI64(buf, tr.profit_last_year.base());
+			PushU8(buf, tr.stopped ? 1 : 0);
+			PushStr(buf, tr.custom_name);
 		}
 
 		SlSetLength(buf.size());
@@ -171,7 +173,7 @@ struct MTR0ChunkHandler : ChunkHandler {
 		}
 
 		uint16_t ver = ReadU16();
-		if (ver != METRO_SL_VERSION) {
+		if (ver < 1 || ver > METRO_SL_VERSION) {
 			for (size_t i = 2; i < chunk_len; i++) SlReadByte();
 			return;
 		}
@@ -242,6 +244,8 @@ struct MTR0ChunkHandler : ChunkHandler {
 			tr.transit_ticks = ReadU16();
 			tr.profit_this_year = ReadI64();
 			tr.profit_last_year = ReadI64();
+			tr.stopped = (ver >= 2) ? (ReadU8() != 0) : false;
+			if (ver >= 3) tr.custom_name = ReadStr();
 			sys.GetTrainsMut().push_back(std::move(tr));
 		}
 

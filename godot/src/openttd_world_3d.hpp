@@ -90,6 +90,18 @@ public:
 	godot::Dictionary raycast_metro_depot(const godot::Vector2 &screen_pos) const;
 	bool try_click_metro_depot(const godot::Vector2 &screen_pos);
 	godot::Vector2 project_metro_tile_to_screen(int tx, int ty, int level) const;
+	int raycast_metro_train(const godot::Vector2 &screen_pos) const;
+	bool try_click_metro_train(const godot::Vector2 &screen_pos);
+	godot::Vector2 project_metro_train_to_screen(int train_id) const;
+	godot::Dictionary get_metro_train_info(int train_id) const;
+	bool metro_toggle_train_stopped(int train_id);
+	bool metro_reverse_train(int train_id);
+	bool metro_rename_train(int train_id, const godot::String &name);
+	bool jump_to_metro_train(int train_id);
+	void set_follow_metro_train(int train_id);
+	int get_follow_metro_train() const { return this->follow_metro_train_id; }
+	void set_metro_preview_train(int train_id);
+	godot::Ref<godot::Texture2D> get_metro_preview_texture() const;
 	void update_metro_hover(const godot::Vector2 &screen_pos);
 	bool handle_metro_mouse_button(const godot::Vector2 &screen_pos, bool pressed);
 	void update_metro_preview();
@@ -243,7 +255,13 @@ private:
 	int metro_depot_hover_tx = -1;
 	int metro_depot_hover_ty = -1;
 	int metro_depot_hover_level = -1;
+	int metro_train_hover_id = 0;
+	int follow_metro_train_id = 0;
+	std::vector<Godot3DMetroTrainData> latest_metro_trains;
 	godot::MeshInstance3D *metro_preview_mesh = nullptr;
+
+	bool RayIntersectMetroTrain(const godot::Vector3 &origin, const godot::Vector3 &dir, int32_t &out_id, float &best_t) const;
+	static godot::Dictionary MetroTrainDataToDict(const Godot3DMetroTrainData &t);
 	godot::MeshInstance3D *metro_catchment_mesh = nullptr;
 	godot::String last_metro_error;
 
@@ -252,6 +270,12 @@ private:
 
 	std::array<SubViewportSlot, GODOT_3D_MAX_SUBVIEWPORTS> subvp_slots{};
 	std::vector<Godot3DSubViewportData> active_subviewports;
+	godot::SubViewport *metro_preview_vp = nullptr;
+	godot::Camera3D *metro_preview_cam = nullptr;
+	godot::Ref<godot::Environment> metro_preview_env;
+	int metro_preview_train_id = 0;
+	godot::Vector3 metro_preview_smooth_target;
+	bool metro_preview_has_smooth = false;
 
 	godot::MeshInstance3D *selection_mesh = nullptr;
 	godot::MeshInstance3D *coverage_mesh = nullptr;

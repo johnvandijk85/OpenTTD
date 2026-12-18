@@ -23,6 +23,7 @@
 #include "texteff.hpp"
 #include "tile_map.h"
 #include "timer/timer_game_calendar.h"
+#include "timer/timer_game_economy.h"
 #include "town.h"
 
 #include <algorithm>
@@ -100,6 +101,8 @@ void MetroSystem::Clear()
 	this->next_line_id = 1;
 	this->next_train_id = 1;
 	this->tick_counter = 0;
+	this->last_econ_month = -1;
+	this->last_econ_year = -1;
 }
 
 MetroCell &MetroSystem::GetCell(TileIndex tile, uint8_t level)
@@ -481,15 +484,34 @@ void MetroSystem::RunTick()
 	if (_game_mode != GameMode::Normal || !this->IsInitialized()) return;
 	this->tick_counter++;
 
+	int32_t cur_month = static_cast<int32_t>(TimerGameEconomy::month);
+	int32_t cur_year = static_cast<int32_t>(TimerGameEconomy::year.base());
+	if (this->last_econ_month >= 0 && cur_month != this->last_econ_month) {
+		this->OnMonthlyTick();
+	}
+	if (this->last_econ_year >= 0 && cur_year != this->last_econ_year) {
+		this->OnYearlyTick();
+	}
+	this->last_econ_month = cur_month;
+	this->last_econ_year = cur_year;
+
 	CargoType ct_pass = GetPassengerCargoType();
 	bool charge_running_cost = (this->tick_counter % 74) == 0;
 
 	for (MetroTrain &tr : this->trains) {
 		MetroLine *line = this->FindLine(tr.line_id);
-		if (line == nullptr || !line->path_valid || line->cached_path.size() < 2) continue;
+		if (line == nullptr || !line->path_valid || line->cached_path.size() < 2) {
+			tr.current_speed_kmh = 0;
+			continue;
+		}
 
 		const MetroTrainSpec &spec = GetMetroTrainSpec(tr.model);
 		tr.capacity = spec.capacity;
+		if (tr.stopped) {
+			tr.current_speed_kmh = 0;
+			this->UpdateTrainWorldPose(tr, *line);
+			continue;
+		}
 		tr.transit_ticks++;
 
 		if (charge_running_cost && Company::IsValidID(tr.owner)) {
@@ -502,6 +524,7 @@ void MetroSystem::RunTick()
 
 		/* Station dwell handling (gradual loading + clean departure) */
 		if (tr.at_station) {
+			tr.current_speed_kmh = 0;
 			Station *st = Station::GetIfValid(tr.current_station);
 			if (st != nullptr && tr.passengers < tr.capacity && st->goods[ct_pass].HasData()) {
 				auto &st_cargo = st->goods[ct_pass].GetOrCreateData().cargo;
@@ -548,6 +571,7 @@ void MetroSystem::RunTick()
 		}
 
 		float step = static_cast<float>(spec.speed_kmh) * 0.00055f * headway_scale;
+		tr.current_speed_kmh = static_cast<uint16_t>(std::max<int>(1, static_cast<int>(std::lround(spec.speed_kmh * headway_scale))));
 		tr.frac += step;
 		while (tr.frac >= 1.0f) {
 			tr.frac -= 1.0f;

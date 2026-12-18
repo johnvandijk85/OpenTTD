@@ -2055,6 +2055,18 @@ void OpenTTDWorld3D::_bind_methods()
 	ClassDB::bind_method(D_METHOD("raycast_metro_depot", "screen_pos"), &OpenTTDWorld3D::raycast_metro_depot);
 	ClassDB::bind_method(D_METHOD("try_click_metro_depot", "screen_pos"), &OpenTTDWorld3D::try_click_metro_depot);
 	ClassDB::bind_method(D_METHOD("project_metro_tile_to_screen", "tx", "ty", "level"), &OpenTTDWorld3D::project_metro_tile_to_screen);
+	ClassDB::bind_method(D_METHOD("raycast_metro_train", "screen_pos"), &OpenTTDWorld3D::raycast_metro_train);
+	ClassDB::bind_method(D_METHOD("try_click_metro_train", "screen_pos"), &OpenTTDWorld3D::try_click_metro_train);
+	ClassDB::bind_method(D_METHOD("project_metro_train_to_screen", "train_id"), &OpenTTDWorld3D::project_metro_train_to_screen);
+	ClassDB::bind_method(D_METHOD("get_metro_train_info", "train_id"), &OpenTTDWorld3D::get_metro_train_info);
+	ClassDB::bind_method(D_METHOD("metro_toggle_train_stopped", "train_id"), &OpenTTDWorld3D::metro_toggle_train_stopped);
+	ClassDB::bind_method(D_METHOD("metro_reverse_train", "train_id"), &OpenTTDWorld3D::metro_reverse_train);
+	ClassDB::bind_method(D_METHOD("metro_rename_train", "train_id", "name"), &OpenTTDWorld3D::metro_rename_train);
+	ClassDB::bind_method(D_METHOD("jump_to_metro_train", "train_id"), &OpenTTDWorld3D::jump_to_metro_train);
+	ClassDB::bind_method(D_METHOD("set_follow_metro_train", "train_id"), &OpenTTDWorld3D::set_follow_metro_train);
+	ClassDB::bind_method(D_METHOD("get_follow_metro_train"), &OpenTTDWorld3D::get_follow_metro_train);
+	ClassDB::bind_method(D_METHOD("set_metro_preview_train", "train_id"), &OpenTTDWorld3D::set_metro_preview_train);
+	ClassDB::bind_method(D_METHOD("get_metro_preview_texture"), &OpenTTDWorld3D::get_metro_preview_texture);
 	ClassDB::bind_method(D_METHOD("update_metro_hover", "screen_pos"), &OpenTTDWorld3D::update_metro_hover);
 	ClassDB::bind_method(D_METHOD("handle_metro_mouse_button", "screen_pos", "pressed"), &OpenTTDWorld3D::handle_metro_mouse_button);
 
@@ -2081,6 +2093,7 @@ void OpenTTDWorld3D::_bind_methods()
 	ADD_SIGNAL(MethodInfo("metro_feedback", PropertyInfo(Variant::BOOL, "ok"), PropertyInfo(Variant::STRING, "message")));
 	ADD_SIGNAL(MethodInfo("metro_changed"));
 	ADD_SIGNAL(MethodInfo("metro_depot_clicked", PropertyInfo(Variant::INT, "tx"), PropertyInfo(Variant::INT, "ty"), PropertyInfo(Variant::INT, "level")));
+	ADD_SIGNAL(MethodInfo("metro_train_clicked", PropertyInfo(Variant::INT, "train_id")));
 }
 
 void OpenTTDWorld3D::_ready()
@@ -2111,6 +2124,7 @@ void OpenTTDWorld3D::_ready()
 	this->camera->set_fov(42.0f);
 	this->camera->set_near(0.25f);
 	this->camera->set_far(600.0f);
+	this->camera->set_cull_mask(this->underground_view_enabled ? 3u : 1u);
 	this->camera->set_current(true);
 	this->add_child(this->camera);
 
@@ -2365,6 +2379,7 @@ void OpenTTDWorld3D::SetupVehicleMultiMeshes()
 		String nm = String("MetroTrains_") + String::num_int64(static_cast<int64_t>(i));
 		CharString utf = nm.utf8();
 		this->mm_metro_trains[i] = make_mm(utf.get_data(), this->metro_train_meshes[i]);
+		this->mm_metro_trains[i]->set_layer_mask(2u);
 		this->mm_metro_trains[i]->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
 		this->mm_metro_trains[i]->set_visible(false);
 	}
@@ -2390,6 +2405,7 @@ void OpenTTDWorld3D::SetupSubViewports()
 		cam->set_fov(38.0f);
 		cam->set_near(0.15f);
 		cam->set_far(450.0f);
+		cam->set_cull_mask(1u);
 		cam->set_current(true);
 		sv->add_child(cam);
 
@@ -2397,6 +2413,34 @@ void OpenTTDWorld3D::SetupSubViewports()
 		this->subvp_slots[i].cam = cam;
 		this->subvp_slots[i].has_smooth = false;
 	}
+
+	this->metro_preview_vp = memnew(SubViewport);
+	this->metro_preview_vp->set_name("MetroPreviewVP");
+	this->metro_preview_vp->set_world_3d(shared_world);
+	this->metro_preview_vp->set_size(Vector2i(320, 176));
+	this->metro_preview_vp->set_msaa_3d(Viewport::MSAA_4X);
+	this->metro_preview_vp->set_screen_space_aa(Viewport::SCREEN_SPACE_AA_FXAA);
+	this->metro_preview_vp->set_use_debanding(true);
+	this->metro_preview_vp->set_handle_input_locally(false);
+	this->metro_preview_vp->set_update_mode(SubViewport::UPDATE_DISABLED);
+	this->add_child(this->metro_preview_vp);
+
+	this->metro_preview_env.instantiate();
+	this->metro_preview_env->set_background(Environment::BG_COLOR);
+	this->metro_preview_env->set_bg_color(Color(0.055f, 0.082f, 0.130f));
+	this->metro_preview_env->set_ambient_source(Environment::AMBIENT_SOURCE_COLOR);
+	this->metro_preview_env->set_ambient_light_color(Color(0.58f, 0.72f, 0.88f));
+	this->metro_preview_env->set_ambient_light_energy(0.80f);
+
+	this->metro_preview_cam = memnew(Camera3D);
+	this->metro_preview_cam->set_name("MetroPreviewCamera");
+	this->metro_preview_cam->set_fov(36.0f);
+	this->metro_preview_cam->set_near(0.12f);
+	this->metro_preview_cam->set_far(240.0f);
+	this->metro_preview_cam->set_cull_mask(2u);
+	this->metro_preview_cam->set_environment(this->metro_preview_env);
+	this->metro_preview_cam->set_current(true);
+	this->metro_preview_vp->add_child(this->metro_preview_cam);
 }
 
 void OpenTTDWorld3D::SetupSelectionHighlight()
@@ -2416,6 +2460,7 @@ void OpenTTDWorld3D::SetupSelectionHighlight()
 
 	this->metro_preview_mesh = memnew(MeshInstance3D);
 	this->metro_preview_mesh->set_name("MetroPreviewHighlight");
+	this->metro_preview_mesh->set_layer_mask(2u);
 	this->metro_preview_mesh->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
 	this->metro_preview_mesh->set_visible(false);
 	this->add_child(this->metro_preview_mesh);
@@ -2507,11 +2552,29 @@ void OpenTTDWorld3D::sync_from_openttd(double delta)
 
 	// Follow vehicle smoothly if OpenTTD viewport is following one
 	if (new_meta.follow_vehicle_id >= 0) {
+		this->follow_metro_train_id = 0;
 		auto it = this->vehicle_smooth.find(new_meta.follow_vehicle_id);
 		if (it != this->vehicle_smooth.end()) {
 			this->cam_target_goal = it->second.pos;
 		} else {
 			this->cam_target_goal = Vector3(new_meta.jump_target_gx, new_meta.jump_target_gy, new_meta.jump_target_gz);
+		}
+	} else if (this->follow_metro_train_id > 0) {
+		bool found_follow = false;
+		for (const Godot3DMetroTrainData &mt : this->latest_metro_trains) {
+			if (mt.id == this->follow_metro_train_id) {
+				this->cam_target_goal = Vector3(mt.gx, this->SampleHeightAt(mt.gx, mt.gz), mt.gz);
+				found_follow = true;
+				break;
+			}
+		}
+		if (!found_follow) {
+			Godot3DMetroTrainData info;
+			if (Godot3DGetMetroTrainInfo(this->follow_metro_train_id, info)) {
+				this->cam_target_goal = Vector3(info.gx, this->SampleHeightAt(info.gx, info.gz), info.gz);
+			} else {
+				this->follow_metro_train_id = 0;
+			}
 		}
 	}
 
@@ -2619,6 +2682,21 @@ void OpenTTDWorld3D::UpdateChunksAroundCamera()
 			}
 		}
 	}
+	// Also ensure chunks around the live MetroVehiclePanel preview camera are streamed
+	if (this->metro_preview_train_id > 0) {
+		Godot3DMetroTrainData mt;
+		if (Godot3DGetMetroTrainInfo(this->metro_preview_train_id, mt)) {
+			int mt_cx = std::clamp(static_cast<int>(std::floor(mt.gx / CHUNK_SIZE)), 0, max_cx);
+			int mt_cy = std::clamp(static_cast<int>(std::floor(mt.gz / CHUNK_SIZE)), 0, max_cy);
+			for (int cy = std::max(0, mt_cy - 1); cy <= std::min(max_cy, mt_cy + 1); cy++) {
+				for (int cx = std::max(0, mt_cx - 1); cx <= std::min(max_cx, mt_cx + 1); cx++) {
+					int dx = cx - mt_cx;
+					int dy = cy - mt_cy;
+					list.push_back({cx, cy, dx * dx + dy * dy});
+				}
+			}
+		}
+	}
 	std::sort(list.begin(), list.end(), [](const Candidate &a, const Candidate &b) {
 		return a.dist_sq < b.dist_sq;
 	});
@@ -2659,10 +2737,12 @@ void OpenTTDWorld3D::UpdateChunksAroundCamera()
 			entry.root->add_child(entry.building_mesh);
 
 			entry.metro_l1_mesh = memnew(MeshInstance3D);
+			entry.metro_l1_mesh->set_layer_mask(2u);
 			entry.metro_l1_mesh->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
 			entry.root->add_child(entry.metro_l1_mesh);
 
 			entry.metro_l2_mesh = memnew(MeshInstance3D);
+			entry.metro_l2_mesh->set_layer_mask(2u);
 			entry.metro_l2_mesh->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
 			entry.root->add_child(entry.metro_l2_mesh);
 
@@ -4209,6 +4289,9 @@ void OpenTTDWorld3D::rotate_camera_step(float step_deg)
 void OpenTTDWorld3D::pan_camera_relative(float right_tiles, float forward_tiles)
 {
 	if (this->meta.in_title_menu) this->title_user_took_control = true;
+	if (std::abs(right_tiles) > 1e-4f || std::abs(forward_tiles) > 1e-4f) {
+		this->follow_metro_train_id = 0;
+	}
 	float yaw = this->cam_yaw_goal_deg * kDegToRad;
 	// Camera sits at (+sin(yaw), +cos(yaw)), so forward direction along XZ is (-sin(yaw), -cos(yaw)), right is (cos(yaw), -sin(yaw))
 	Vector3 fwd(-std::sin(yaw), 0.0f, -std::cos(yaw));
@@ -4262,6 +4345,7 @@ void OpenTTDWorld3D::set_camera_angles(float yaw_deg, float pitch_deg, float dis
 
 void OpenTTDWorld3D::jump_to_tile(int tx, int ty)
 {
+	this->follow_metro_train_id = 0;
 	this->cam_target_goal = Vector3(static_cast<float>(tx) + 0.5f, this->SampleHeightAt(tx + 0.5f, ty + 0.5f), static_cast<float>(ty) + 0.5f);
 }
 
@@ -4821,6 +4905,7 @@ int OpenTTDWorld3D::open_urbanist_window(int mode, int arg1, int arg2)
 void OpenTTDWorld3D::ApplyChunkUndergroundState(ChunkEntry &chunk) const
 {
 	bool xray = this->underground_view_enabled;
+	bool show_metro = xray || (this->metro_preview_train_id > 0);
 	if (chunk.terrain_mesh != nullptr) {
 		chunk.terrain_mesh->set_material_override(xray ? this->terrain_xray_mat : this->terrain_mat);
 		chunk.terrain_mesh->set_cast_shadows_setting(xray ? GeometryInstance3D::SHADOW_CASTING_SETTING_OFF : GeometryInstance3D::SHADOW_CASTING_SETTING_ON);
@@ -4833,24 +4918,25 @@ void OpenTTDWorld3D::ApplyChunkUndergroundState(ChunkEntry &chunk) const
 		chunk.building_mesh->set_cast_shadows_setting(xray ? GeometryInstance3D::SHADOW_CASTING_SETTING_OFF : GeometryInstance3D::SHADOW_CASTING_SETTING_ON);
 	}
 	if (chunk.metro_l1_mesh != nullptr) {
-		chunk.metro_l1_mesh->set_visible(xray);
-		bool focus_l1 = (this->underground_active_level != 1);
+		chunk.metro_l1_mesh->set_visible(show_metro);
+		bool focus_l1 = !xray || (this->underground_active_level != 1);
 		chunk.metro_l1_mesh->set_material_override(focus_l1 ? Ref<Material>(this->metro_active_mat) : Ref<Material>(this->metro_dim_mat));
 	}
 	if (chunk.metro_l2_mesh != nullptr) {
-		chunk.metro_l2_mesh->set_visible(xray);
-		bool focus_l2 = (this->underground_active_level != 0);
+		chunk.metro_l2_mesh->set_visible(show_metro);
+		bool focus_l2 = !xray || (this->underground_active_level != 0);
 		chunk.metro_l2_mesh->set_material_override(focus_l2 ? Ref<Material>(this->metro_active_mat) : Ref<Material>(this->metro_dim_mat));
 	}
 }
 
-void OpenTTDWorld3D::UpdateMetroTrains(double /*delta*/)
+void OpenTTDWorld3D::UpdateMetroTrains(double delta)
 {
+	bool show_metro = (this->underground_view_enabled || this->metro_preview_train_id > 0) && this->meta.has_valid_map;
 	std::array<std::vector<std::pair<Transform3D, Color>>, 4> lists;
-	if (this->underground_view_enabled && this->meta.has_valid_map) {
-		std::vector<Godot3DMetroTrainData> mtrains;
-		Godot3DGetMetroTrains(mtrains);
-		for (const Godot3DMetroTrainData &mt : mtrains) {
+	this->latest_metro_trains.clear();
+	if (show_metro) {
+		Godot3DGetMetroTrains(this->latest_metro_trains);
+		for (const Godot3DMetroTrainData &mt : this->latest_metro_trains) {
 			size_t mi = static_cast<size_t>(std::min<uint8_t>(mt.model, 3));
 			Basis basis = Basis(Vector3(0, 1, 0), mt.yaw_rad) * Basis(Vector3(1, 0, 0), -mt.pitch_rad);
 			Transform3D tr(basis, Vector3(mt.gx, mt.gy + 0.04f, mt.gz));
@@ -4861,10 +4947,57 @@ void OpenTTDWorld3D::UpdateMetroTrains(double /*delta*/)
 
 	for (size_t i = 0; i < 4; i++) {
 		if (this->mm_metro_trains[i] != nullptr) {
-			this->mm_metro_trains[i]->set_visible(this->underground_view_enabled && !lists[i].empty());
+			this->mm_metro_trains[i]->set_visible(show_metro && !lists[i].empty());
 			UpdateMultiMeshList(this->mm_metro_trains[i], lists[i]);
 		}
 	}
+
+	if (this->metro_preview_vp != nullptr && this->metro_preview_cam != nullptr) {
+		if (this->metro_preview_train_id > 0 && this->meta.has_valid_map) {
+			Godot3DMetroTrainData pinfo;
+			if (Godot3DGetMetroTrainInfo(this->metro_preview_train_id, pinfo)) {
+				this->metro_preview_vp->set_update_mode(SubViewport::UPDATE_ALWAYS);
+				Vector3 raw_t(pinfo.gx, pinfo.gy + 0.16f, pinfo.gz);
+				float alpha = (delta >= 0.99) ? 1.0f : static_cast<float>(1.0 - std::exp(-delta * 16.0));
+				if (!this->metro_preview_has_smooth || this->metro_preview_smooth_target.distance_squared_to(raw_t) > 16.0f) {
+					this->metro_preview_smooth_target = raw_t;
+					this->metro_preview_has_smooth = true;
+				} else {
+					this->metro_preview_smooth_target = this->metro_preview_smooth_target.lerp(raw_t, alpha);
+				}
+				float dist = 3.8f;
+				float yaw = this->cam_yaw_deg * kDegToRad;
+				float pitch = 30.0f * kDegToRad;
+				float cp = std::cos(pitch);
+				Vector3 offset(std::sin(yaw) * cp * dist, std::sin(pitch) * dist, std::cos(yaw) * cp * dist);
+				this->metro_preview_cam->set_position(this->metro_preview_smooth_target + offset);
+				this->metro_preview_cam->look_at(this->metro_preview_smooth_target, Vector3(0.0f, 1.0f, 0.0f));
+				return;
+			}
+		}
+		this->metro_preview_vp->set_update_mode(SubViewport::UPDATE_DISABLED);
+		this->metro_preview_has_smooth = false;
+	}
+}
+
+void OpenTTDWorld3D::set_metro_preview_train(int train_id)
+{
+	int clamped = std::max(0, train_id);
+	bool changed = (this->metro_preview_train_id != clamped);
+	this->metro_preview_train_id = clamped;
+	this->metro_preview_has_smooth = false;
+	if (changed) {
+		for (auto &kv : this->chunks) {
+			this->ApplyChunkUndergroundState(kv.second);
+		}
+	}
+	this->UpdateMetroTrains(1.0);
+}
+
+Ref<Texture2D> OpenTTDWorld3D::get_metro_preview_texture() const
+{
+	if (this->metro_preview_vp == nullptr) return Ref<Texture2D>();
+	return this->metro_preview_vp->get_texture();
 }
 
 void OpenTTDWorld3D::set_underground_view(bool enabled, int active_level)
@@ -4873,6 +5006,9 @@ void OpenTTDWorld3D::set_underground_view(bool enabled, int active_level)
 	bool changed = (this->underground_view_enabled != enabled || this->underground_active_level != clamped_lv);
 	this->underground_view_enabled = enabled;
 	this->underground_active_level = clamped_lv;
+	if (this->camera != nullptr) {
+		this->camera->set_cull_mask(enabled ? 3u : 1u);
+	}
 	for (auto &kv : this->chunks) {
 		this->ApplyChunkUndergroundState(kv.second);
 	}
@@ -4883,6 +5019,7 @@ void OpenTTDWorld3D::set_underground_view(bool enabled, int active_level)
 		this->metro_depot_hover_tx = -1;
 		this->metro_depot_hover_ty = -1;
 		this->metro_depot_hover_level = -1;
+		this->metro_train_hover_id = 0;
 		if (this->metro_preview_mesh != nullptr) this->metro_preview_mesh->set_visible(false);
 		if (this->metro_catchment_mesh != nullptr) this->metro_catchment_mesh->set_visible(false);
 	}
@@ -4966,6 +5103,7 @@ void OpenTTDWorld3D::update_metro_hover(const Vector2 &screen_pos)
 		this->metro_depot_hover_tx = -1;
 		this->metro_depot_hover_ty = -1;
 		this->metro_depot_hover_level = -1;
+		this->metro_train_hover_id = 0;
 		Dictionary hit = this->raycast_metro_tile(screen_pos, -1);
 		if (hit.get("hit", false)) {
 			this->metro_hover_tx = static_cast<int>(static_cast<int64_t>(hit["tx"]));
@@ -4982,8 +5120,18 @@ void OpenTTDWorld3D::update_metro_hover(const Vector2 &screen_pos)
 		this->metro_depot_hover_tx = -1;
 		this->metro_depot_hover_ty = -1;
 		this->metro_depot_hover_level = -1;
+		this->metro_train_hover_id = 0;
 		return;
 	}
+	int tid = this->raycast_metro_train(screen_pos);
+	if (tid > 0) {
+		this->metro_train_hover_id = tid;
+		this->metro_depot_hover_tx = -1;
+		this->metro_depot_hover_ty = -1;
+		this->metro_depot_hover_level = -1;
+		return;
+	}
+	this->metro_train_hover_id = 0;
 	Dictionary dhit = this->raycast_metro_depot(screen_pos);
 	if (dhit.get("hit", false)) {
 		this->metro_depot_hover_tx = static_cast<int>(static_cast<int64_t>(dhit["tx"]));
@@ -4993,6 +5141,88 @@ void OpenTTDWorld3D::update_metro_hover(const Vector2 &screen_pos)
 		this->metro_depot_hover_tx = -1;
 		this->metro_depot_hover_ty = -1;
 		this->metro_depot_hover_level = -1;
+	}
+}
+
+bool OpenTTDWorld3D::RayIntersectMetroTrain(const Vector3 &origin, const Vector3 &dir, int32_t &out_id, float &best_t) const
+{
+	if (!this->underground_view_enabled || !this->meta.has_valid_map) return false;
+	std::vector<Godot3DMetroTrainData> mtrains_buf;
+	const std::vector<Godot3DMetroTrainData> *src = &this->latest_metro_trains;
+	if (src->empty()) {
+		Godot3DGetMetroTrains(mtrains_buf);
+		src = &mtrains_buf;
+	}
+	bool found = false;
+	for (const Godot3DMetroTrainData &mt : *src) {
+		if (mt.id <= 0) continue;
+		if (this->underground_active_level >= 0 && static_cast<int>(mt.level) != this->underground_active_level) continue;
+		float cp = std::cos(mt.pitch_rad);
+		Vector3 fwd(std::sin(mt.yaw_rad) * cp, std::sin(mt.pitch_rad), std::cos(mt.yaw_rad) * cp);
+		Vector3 base_center(mt.gx, mt.gy + 0.16f, mt.gz);
+		static constexpr float kOffsets[3] = { 0.0f, -0.34f, 0.34f };
+		static constexpr float kRadiusSq = 0.34f * 0.34f;
+		for (float off : kOffsets) {
+			Vector3 c = base_center + fwd * off;
+			Vector3 oc = origin - c;
+			float b = oc.dot(dir);
+			float cv = oc.dot(oc) - kRadiusSq;
+			float disc = b * b - cv;
+			if (disc < 0.0f) continue;
+			float t = -b - std::sqrt(disc);
+			if (t > 0.1f && t < best_t) {
+				best_t = t;
+				out_id = mt.id;
+				found = true;
+			}
+		}
+	}
+	return found;
+}
+
+int OpenTTDWorld3D::raycast_metro_train(const Vector2 &screen_pos) const
+{
+	if (this->camera == nullptr || !this->underground_view_enabled || !this->meta.has_valid_map) return 0;
+	Vector3 origin = this->camera->project_ray_origin(screen_pos);
+	Vector3 dir = this->camera->project_ray_normal(screen_pos).normalized();
+	int32_t out_id = 0;
+	float best_t = 1e6f;
+	return this->RayIntersectMetroTrain(origin, dir, out_id, best_t) ? static_cast<int>(out_id) : 0;
+}
+
+bool OpenTTDWorld3D::try_click_metro_train(const Vector2 &screen_pos)
+{
+	int tid = this->raycast_metro_train(screen_pos);
+	if (tid <= 0) return false;
+	this->emit_signal("metro_train_clicked", static_cast<int64_t>(tid));
+	return true;
+}
+
+Vector2 OpenTTDWorld3D::project_metro_train_to_screen(int train_id) const
+{
+	if (this->camera == nullptr || !this->meta.has_valid_map) return Vector2(-1.0f, -1.0f);
+	Godot3DMetroTrainData info;
+	if (!Godot3DGetMetroTrainInfo(train_id, info)) return Vector2(-1.0f, -1.0f);
+	return this->camera->unproject_position(Vector3(info.gx, info.gy + 0.16f, info.gz));
+}
+
+bool OpenTTDWorld3D::jump_to_metro_train(int train_id)
+{
+	Godot3DMetroTrainData info;
+	if (!Godot3DGetMetroTrainInfo(train_id, info)) return false;
+	this->follow_metro_train_id = 0;
+	if (!this->underground_view_enabled) {
+		this->set_underground_view(true, -1);
+	}
+	this->cam_target_goal = Vector3(info.gx, this->SampleHeightAt(info.gx, info.gz), info.gz);
+	return true;
+}
+
+void OpenTTDWorld3D::set_follow_metro_train(int train_id)
+{
+	this->follow_metro_train_id = std::max(0, train_id);
+	if (this->follow_metro_train_id > 0 && !this->underground_view_enabled) {
+		this->set_underground_view(true, -1);
 	}
 }
 
@@ -5161,6 +5391,31 @@ void OpenTTDWorld3D::update_metro_preview()
 
 	if (!this->is_metro_tool_active()) {
 		if (this->metro_catchment_mesh != nullptr) this->metro_catchment_mesh->set_visible(false);
+		int hl_tid = (this->metro_train_hover_id > 0) ? this->metro_train_hover_id : this->follow_metro_train_id;
+		if (hl_tid > 0) {
+			Godot3DMetroTrainData hinfo;
+			if (Godot3DGetMetroTrainInfo(hl_tid, hinfo)) {
+				MeshData pm;
+				float cp = std::cos(hinfo.pitch_rad);
+				Vector3 fwd(std::sin(hinfo.yaw_rad) * cp, std::sin(hinfo.pitch_rad), std::cos(hinfo.yaw_rad) * cp);
+				Vector3 right(std::cos(hinfo.yaw_rad), 0.0f, -std::sin(hinfo.yaw_rad));
+				Vector3 c(hinfo.gx, hinfo.gy + 0.16f, hinfo.gz);
+				Color hc(0.28f, 0.96f, 1.0f);
+				float hw = 0.22f, hl = 0.68f, hh = 0.16f;
+				Vector3 p0 = c - right * hw - fwd * hl + Vector3(0, hh, 0);
+				Vector3 p1 = c + right * hw - fwd * hl + Vector3(0, hh, 0);
+				Vector3 p2 = c + right * hw + fwd * hl + Vector3(0, hh, 0);
+				Vector3 p3 = c - right * hw + fwd * hl + Vector3(0, hh, 0);
+				pm.add_beam(p0, p1, 0.05f, 0.035f, hc);
+				pm.add_beam(p1, p2, 0.05f, 0.035f, hc);
+				pm.add_beam(p2, p3, 0.05f, 0.035f, hc);
+				pm.add_beam(p3, p0, 0.05f, 0.035f, hc);
+				this->metro_preview_mesh->set_material_override(this->selection_mat);
+				this->metro_preview_mesh->set_mesh(pm.build_mesh());
+				this->metro_preview_mesh->set_visible(true);
+				return;
+			}
+		}
 		if (this->metro_depot_hover_tx >= 0 && this->metro_depot_hover_ty >= 0 && this->metro_depot_hover_level >= 0) {
 			MeshData pm;
 			float d = MetroLevelDepth(static_cast<uint8_t>(std::clamp(this->metro_depot_hover_level, 0, 1)));
@@ -5286,27 +5541,61 @@ Array OpenTTDWorld3D::get_metro_catalog() const
 	return arr;
 }
 
+Dictionary OpenTTDWorld3D::MetroTrainDataToDict(const Godot3DMetroTrainData &t)
+{
+	Dictionary d;
+	d["id"] = static_cast<int64_t>(t.id);
+	d["line_id"] = static_cast<int64_t>(t.line_id);
+	d["model"] = static_cast<int64_t>(t.model);
+	d["line_color"] = static_cast<int64_t>(t.line_color);
+	d["color"] = MetroLinePaletteColor(t.line_color);
+	d["num_cars"] = static_cast<int64_t>(t.num_cars);
+	d["level"] = static_cast<int64_t>(t.level);
+	d["gx"] = t.gx;
+	d["gy"] = t.gy;
+	d["gz"] = t.gz;
+	d["passengers"] = static_cast<int64_t>(t.passengers);
+	d["capacity"] = static_cast<int64_t>(t.capacity);
+	d["at_station"] = t.at_station;
+	d["stopped"] = t.stopped;
+	d["reverse_dir"] = t.reverse_dir;
+	d["speed_kmh"] = static_cast<int64_t>(t.speed_kmh);
+	d["max_speed_kmh"] = static_cast<int64_t>(t.max_speed_kmh);
+	d["profit_this_year"] = static_cast<int64_t>(t.profit_this_year);
+	d["profit_last_year"] = static_cast<int64_t>(t.profit_last_year);
+	d["run_cost_per_year"] = static_cast<int64_t>(t.run_cost_per_year);
+	d["line_name"] = String::utf8(t.line_name.c_str());
+	d["model_name"] = String::utf8(t.model_name.c_str());
+	d["current_station_name"] = String::utf8(t.current_station_name.c_str());
+	d["next_station_name"] = String::utf8(t.next_station_name.c_str());
+	d["status_text"] = String::utf8(t.status_text.c_str());
+	d["next_stop_index"] = static_cast<int64_t>(t.next_stop_index);
+	d["next_station_tx"] = static_cast<int64_t>(t.next_station_tx);
+	d["next_station_ty"] = static_cast<int64_t>(t.next_station_ty);
+	d["line_is_loop"] = t.line_is_loop;
+	d["custom_name"] = String::utf8(t.custom_name.c_str());
+	Array sarr;
+	for (const std::string &sn : t.stop_names) sarr.push_back(String::utf8(sn.c_str()));
+	d["stop_names"] = sarr;
+	return d;
+}
+
 Array OpenTTDWorld3D::get_metro_trains() const
 {
 	std::vector<Godot3DMetroTrainData> mtrains;
 	Godot3DGetMetroTrains(mtrains);
 	Array arr;
 	for (const Godot3DMetroTrainData &t : mtrains) {
-		Dictionary d;
-		d["id"] = static_cast<int64_t>(t.id);
-		d["line_id"] = static_cast<int64_t>(t.line_id);
-		d["model"] = static_cast<int64_t>(t.model);
-		d["line_color"] = static_cast<int64_t>(t.line_color);
-		d["level"] = static_cast<int64_t>(t.level);
-		d["gx"] = t.gx;
-		d["gy"] = t.gy;
-		d["gz"] = t.gz;
-		d["passengers"] = static_cast<int64_t>(t.passengers);
-		d["capacity"] = static_cast<int64_t>(t.capacity);
-		d["at_station"] = t.at_station;
-		arr.push_back(d);
+		arr.push_back(MetroTrainDataToDict(t));
 	}
 	return arr;
+}
+
+Dictionary OpenTTDWorld3D::get_metro_train_info(int train_id) const
+{
+	Godot3DMetroTrainData t;
+	if (!Godot3DGetMetroTrainInfo(train_id, t)) return Dictionary{};
+	return MetroTrainDataToDict(t);
 }
 
 int OpenTTDWorld3D::get_metro_station_at_tile(int tx, int ty, int level) const
@@ -5443,6 +5732,41 @@ bool OpenTTDWorld3D::metro_sell_train(int train_id)
 	bool ok = Godot3DMetroSellTrain(train_id, err);
 	this->last_metro_error = ok ? String("") : String::utf8(err.c_str());
 	this->emit_signal("metro_feedback", ok, ok ? String("Metro train retired") : this->last_metro_error);
+	if (ok) {
+		if (this->follow_metro_train_id == train_id) this->follow_metro_train_id = 0;
+		if (this->metro_train_hover_id == train_id) this->metro_train_hover_id = 0;
+		this->emit_signal("metro_changed");
+	}
+	return ok;
+}
+
+bool OpenTTDWorld3D::metro_toggle_train_stopped(int train_id)
+{
+	std::string err;
+	bool ok = Godot3DMetroToggleTrainStopped(train_id, err);
+	this->last_metro_error = ok ? String("") : String::utf8(err.c_str());
+	this->emit_signal("metro_feedback", ok, ok ? String("Metro train state updated") : this->last_metro_error);
+	if (ok) this->emit_signal("metro_changed");
+	return ok;
+}
+
+bool OpenTTDWorld3D::metro_reverse_train(int train_id)
+{
+	std::string err;
+	bool ok = Godot3DMetroReverseTrain(train_id, err);
+	this->last_metro_error = ok ? String("") : String::utf8(err.c_str());
+	this->emit_signal("metro_feedback", ok, ok ? String("Metro train reversed") : this->last_metro_error);
+	if (ok) this->emit_signal("metro_changed");
+	return ok;
+}
+
+bool OpenTTDWorld3D::metro_rename_train(int train_id, const String &name)
+{
+	std::string err;
+	CharString utf = name.utf8();
+	bool ok = Godot3DMetroRenameTrain(train_id, utf.get_data(), err);
+	this->last_metro_error = ok ? String("") : String::utf8(err.c_str());
+	this->emit_signal("metro_feedback", ok, ok ? String("Metro train renamed") : this->last_metro_error);
 	if (ok) this->emit_signal("metro_changed");
 	return ok;
 }

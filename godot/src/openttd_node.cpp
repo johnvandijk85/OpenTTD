@@ -965,8 +965,9 @@ void OpenTTDGame::_input(const Ref<InputEvent> &event) {
 				this->world_3d->handle_metro_mouse_button(to_subvp_pos(mpos), true);
 				return;
 			}
-			if (this->world_3d->is_underground_view() && this->world_3d->try_click_metro_depot(to_subvp_pos(mpos))) {
-				return;
+			if (this->world_3d->is_underground_view()) {
+				if (this->world_3d->try_click_metro_train(to_subvp_pos(mpos))) return;
+				if (this->world_3d->try_click_metro_depot(to_subvp_pos(mpos))) return;
 			}
 		}
 

@@ -3,6 +3,7 @@ extends Control
 const MenuIconScript = preload("res://scripts/menu_icon.gd")
 
 signal panel_visibility_changed(is_open: bool)
+signal inspect_train_requested(train_id: int)
 
 var openttd: OpenTTDGame = null
 var world_3d: OpenTTDWorld3D = null
@@ -475,6 +476,15 @@ func open_depot_view(tx: int, ty: int, level: int) -> void:
 	_on_metro_feedback(true, "Metro Depot (L-%d · %d,%d) — buy or manage trains" % [level + 1, tx, ty])
 	panel_visibility_changed.emit(true)
 
+func open_line_view(line_id: int) -> void:
+	if line_id > 0:
+		_selected_line_id = line_id
+	visible = true
+	if world_3d != null and not world_3d.is_underground_view():
+		world_3d.set_underground_view(true, world_3d.get_underground_level())
+	switch_tab(1)
+	panel_visibility_changed.emit(true)
+
 func switch_tab(tab_idx: int) -> void:
 	_active_tab = tab_idx
 	build_page.visible = (_active_tab == 0)
@@ -720,6 +730,22 @@ func _rebuild_lines_and_catalog_if_needed() -> void:
 				world_3d.metro_delete_line(lid)
 			)
 			act.add_child(del_btn)
+
+			if int(l.get("train_count", 0)) > 0:
+				var tr_row := HBoxContainer.new()
+				tr_row.add_theme_constant_override("separation", 4)
+				cv.add_child(tr_row)
+				for mtr: Dictionary in world_3d.get_metro_trains():
+					if int(mtr.get("line_id", 0)) != lid:
+						continue
+					var tid := int(mtr.get("id", 0))
+					var tb := Button.new()
+					tb.text = "#%d (%d pax)" % [tid, int(mtr.get("passengers", 0))]
+					_style_btn(tb, _sb_norm, _sb_hov, 10)
+					tb.pressed.connect(func() -> void:
+						inspect_train_requested.emit(tid)
+					)
+					tr_row.add_child(tb)
 
 	for ch in _catalog_vbox.get_children():
 		ch.queue_free()

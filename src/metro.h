@@ -65,6 +65,8 @@ private:
 	uint16_t next_line_id = 1;
 	uint16_t next_train_id = 1;
 	uint16_t tick_counter = 0;
+	int32_t last_econ_month = -1;
+	int32_t last_econ_year = -1;
 
 	void UpdateTrainWorldPose(MetroTrain &tr, const MetroLine &line);
 };
@@ -96,6 +98,9 @@ bool MetroSetLineColor(CompanyID owner, uint16_t line_id, uint8_t color_index, s
 
 uint16_t MetroBuyTrain(CompanyID owner, uint16_t line_id, MetroTrainModel model, std::string &err);
 bool MetroSellTrain(CompanyID owner, uint16_t train_id, std::string &err);
+bool MetroToggleTrainStopped(CompanyID owner, uint16_t train_id, std::string &err);
+bool MetroReverseTrain(CompanyID owner, uint16_t train_id, std::string &err);
+bool MetroRenameTrain(CompanyID owner, uint16_t train_id, const std::string &name, std::string &err);
 
 inline TileIndex StepMetroTile(TileIndex t, DiagDirection dd)
 {

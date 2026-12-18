@@ -136,6 +136,9 @@ struct MetroTrain {
 	uint16_t transit_ticks = 0;
 	Money profit_this_year = 0;
 	Money profit_last_year = 0;
+	bool stopped = false;
+	uint16_t current_speed_kmh = 0;
+	std::string custom_name{};
 };
 
 #endif /* METRO_TYPE_H */

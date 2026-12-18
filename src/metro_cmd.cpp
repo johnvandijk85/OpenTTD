@@ -609,3 +609,59 @@ bool MetroSellTrain(CompanyID owner, uint16_t train_id, std::string &err)
 	}), trains.end());
 	return true;
 }
+
+bool MetroToggleTrainStopped(CompanyID owner, uint16_t train_id, std::string &err)
+{
+	MetroSystem &sys = GetMetroSystem();
+	MetroTrain *tr = sys.FindTrain(train_id);
+	if (tr == nullptr || tr->owner != owner) {
+		err = "Metro train not found";
+		return false;
+	}
+	tr->stopped = !tr->stopped;
+	if (tr->stopped) tr->current_speed_kmh = 0;
+	return true;
+}
+
+bool MetroReverseTrain(CompanyID owner, uint16_t train_id, std::string &err)
+{
+	MetroSystem &sys = GetMetroSystem();
+	MetroTrain *tr = sys.FindTrain(train_id);
+	if (tr == nullptr || tr->owner != owner) {
+		err = "Metro train not found";
+		return false;
+	}
+	const MetroLine *l = sys.FindLine(tr->line_id);
+	if (l != nullptr && !l->cached_path.empty()) {
+		uint32_t n = static_cast<uint32_t>(l->cached_path.size());
+		if (!tr->reverse_dir) {
+			if (tr->frac > 0.01f && tr->path_index + 1 < n) {
+				tr->path_index++;
+				tr->frac = 1.0f - tr->frac;
+			}
+		} else {
+			if (tr->frac > 0.01f && tr->path_index > 0) {
+				tr->path_index--;
+				tr->frac = 1.0f - tr->frac;
+			}
+		}
+	}
+	tr->reverse_dir = !tr->reverse_dir;
+	tr->last_stop_station = StationID::Invalid();
+	tr->at_station = false;
+	tr->dwell_ticks = 0;
+	sys.RefreshTrainPoses();
+	return true;
+}
+
+bool MetroRenameTrain(CompanyID owner, uint16_t train_id, const std::string &name, std::string &err)
+{
+	MetroSystem &sys = GetMetroSystem();
+	MetroTrain *tr = sys.FindTrain(train_id);
+	if (tr == nullptr || tr->owner != owner) {
+		err = "Metro train not found";
+		return false;
+	}
+	tr->custom_name = name.substr(0, 64);
+	return true;
+}

@@ -2813,6 +2813,108 @@ static CompanyID ResolveActiveMetroCompany()
 	return CompanyID::Invalid();
 }
 
+static void FillMetroTrainData(const MetroSystem &ms, const MetroTrain &tr, Godot3DMetroTrainData &d)
+{
+	const MetroTrainSpec &sp = GetMetroTrainSpec(tr.model);
+	const MetroLine *l = ms.FindLine(tr.line_id);
+	d.id = static_cast<int32_t>(tr.id);
+	d.line_id = static_cast<int32_t>(tr.line_id);
+	d.model = static_cast<uint8_t>(tr.model);
+	d.line_color = (l != nullptr) ? l->color_index : 0;
+	d.num_cars = sp.num_cars;
+	d.level = tr.level;
+	d.gx = tr.world_x;
+	d.gy = tr.world_y;
+	d.gz = tr.world_z;
+	d.yaw_rad = tr.yaw_rad;
+	d.pitch_rad = tr.pitch_rad;
+	d.passengers = tr.passengers;
+	d.capacity = tr.capacity;
+	d.at_station = tr.at_station;
+	d.stopped = tr.stopped;
+	d.reverse_dir = tr.reverse_dir;
+	d.speed_kmh = tr.stopped ? 0 : tr.current_speed_kmh;
+	d.max_speed_kmh = sp.speed_kmh;
+	d.profit_this_year = tr.profit_this_year.base();
+	d.profit_last_year = tr.profit_last_year.base();
+	d.run_cost_per_year = sp.run_cost_per_year.base();
+	d.line_name = (l != nullptr) ? l->name : "Unassigned";
+	d.line_is_loop = (l != nullptr) ? l->is_loop : false;
+	d.model_name = sp.name;
+	d.custom_name = tr.custom_name;
+
+	if (const Station *cur_st = Station::GetIfValid(tr.current_station); cur_st != nullptr) {
+		d.current_station_name = cur_st->GetCachedName();
+	}
+
+	d.stop_names.clear();
+	d.next_stop_index = -1;
+	StationID next_sid = StationID::Invalid();
+
+	if (l != nullptr) {
+		d.stop_names.reserve(l->stops.size());
+		for (StationID sid : l->stops) {
+			if (const Station *st = Station::GetIfValid(sid); st != nullptr) {
+				d.stop_names.push_back(st->GetCachedName());
+			} else {
+				d.stop_names.push_back("Station");
+			}
+		}
+
+		if (tr.at_station && tr.current_station != StationID::Invalid()) {
+			next_sid = tr.current_station;
+		} else if (l->path_valid && l->cached_path.size() >= 2 && !l->stops.empty()) {
+			uint32_t n = static_cast<uint32_t>(l->cached_path.size());
+			uint32_t idx = std::min(tr.path_index, n - 1);
+			bool rev = tr.reverse_dir;
+			for (uint32_t step = 0; step < n * 2; step++) {
+				const MetroNode &nd = l->cached_path[idx];
+				const MetroCell &mc = ms.GetCellConst(nd.tile, nd.level);
+				if (mc.kind == MetroCellKind::Station && mc.station_id != StationID::Invalid() &&
+						mc.station_id != tr.last_stop_station &&
+						std::find(l->stops.begin(), l->stops.end(), mc.station_id) != l->stops.end()) {
+					next_sid = mc.station_id;
+					break;
+				}
+				if (!rev) {
+					if (idx + 1 < n) idx++;
+					else if (l->is_loop) idx = 0;
+					else { rev = true; if (idx > 0) idx--; }
+				} else {
+					if (idx > 0) idx--;
+					else { rev = false; if (n > 1) idx = 1; }
+				}
+			}
+		}
+
+		if (next_sid != StationID::Invalid()) {
+			if (const Station *nst = Station::GetIfValid(next_sid); nst != nullptr) {
+				d.next_station_name = nst->GetCachedName();
+				if (IsValidTile(nst->xy)) {
+					d.next_station_tx = static_cast<int32_t>(TileX(nst->xy));
+					d.next_station_ty = static_cast<int32_t>(TileY(nst->xy));
+				}
+			}
+			for (size_t i = 0; i < l->stops.size(); i++) {
+				if (l->stops[i] == next_sid) {
+					d.next_stop_index = static_cast<int32_t>(i);
+					break;
+				}
+			}
+		}
+	}
+
+	if (tr.stopped) {
+		d.status_text = "Stopped";
+	} else if (tr.at_station && !d.current_station_name.empty()) {
+		d.status_text = "Loading at " + d.current_station_name;
+	} else if (!d.next_station_name.empty()) {
+		d.status_text = fmt::format("{} km/h · Heading to {}", d.speed_kmh, d.next_station_name);
+	} else {
+		d.status_text = (d.speed_kmh > 0) ? fmt::format("{} km/h · In Service", d.speed_kmh) : "In Service";
+	}
+}
+
 void Godot3DGetMetroTrains(std::vector<Godot3DMetroTrainData> &out)
 {
 	out.clear();
@@ -2820,24 +2922,23 @@ void Godot3DGetMetroTrains(std::vector<Godot3DMetroTrainData> &out)
 		const MetroSystem &ms = GetMetroSystem();
 		for (const MetroTrain &tr : ms.GetTrains()) {
 			Godot3DMetroTrainData d;
-			d.id = static_cast<int32_t>(tr.id);
-			d.line_id = static_cast<int32_t>(tr.line_id);
-			d.model = static_cast<uint8_t>(tr.model);
-			const MetroLine *l = ms.FindLine(tr.line_id);
-			d.line_color = (l != nullptr) ? l->color_index : 0;
-			d.num_cars = GetMetroTrainSpec(tr.model).num_cars;
-			d.level = tr.level;
-			d.gx = tr.world_x;
-			d.gy = tr.world_y;
-			d.gz = tr.world_z;
-			d.yaw_rad = tr.yaw_rad;
-			d.pitch_rad = tr.pitch_rad;
-			d.passengers = tr.passengers;
-			d.capacity = tr.capacity;
-			d.at_station = tr.at_station;
+			FillMetroTrainData(ms, tr, d);
 			out.push_back(std::move(d));
 		}
 	});
+}
+
+bool Godot3DGetMetroTrainInfo(int32_t train_id, Godot3DMetroTrainData &out)
+{
+	bool found = false;
+	GodotVideoWithStateLock([&]() {
+		const MetroSystem &ms = GetMetroSystem();
+		const MetroTrain *tr = ms.FindTrain(static_cast<uint16_t>(std::max(0, train_id)));
+		if (tr == nullptr) return;
+		FillMetroTrainData(ms, *tr, out);
+		found = true;
+	});
+	return found;
 }
 
 void Godot3DGetMetroLines(std::vector<Godot3DMetroLineSummary> &out)
@@ -3098,6 +3199,33 @@ bool Godot3DMetroSellTrain(int32_t train_id, std::string &err)
 	bool ok = false;
 	GodotVideoWithStateLock([&]() {
 		ok = MetroSellTrain(ResolveActiveMetroCompany(), static_cast<uint16_t>(std::max(0, train_id)), err);
+	});
+	return ok;
+}
+
+bool Godot3DMetroToggleTrainStopped(int32_t train_id, std::string &err)
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		ok = MetroToggleTrainStopped(ResolveActiveMetroCompany(), static_cast<uint16_t>(std::max(0, train_id)), err);
+	});
+	return ok;
+}
+
+bool Godot3DMetroReverseTrain(int32_t train_id, std::string &err)
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		ok = MetroReverseTrain(ResolveActiveMetroCompany(), static_cast<uint16_t>(std::max(0, train_id)), err);
+	});
+	return ok;
+}
+
+bool Godot3DMetroRenameTrain(int32_t train_id, const std::string &name, std::string &err)
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		ok = MetroRenameTrain(ResolveActiveMetroCompany(), static_cast<uint16_t>(std::max(0, train_id)), name, err);
 	});
 	return ok;
 }

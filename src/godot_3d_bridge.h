@@ -835,6 +835,24 @@ struct Godot3DMetroTrainData {
 	uint16_t passengers = 0;
 	uint16_t capacity = 240;
 	bool at_station = false;
+	bool stopped = false;
+	bool reverse_dir = false;
+	uint16_t speed_kmh = 0;
+	uint16_t max_speed_kmh = 65;
+	int64_t profit_this_year = 0;
+	int64_t profit_last_year = 0;
+	int64_t run_cost_per_year = 0;
+	std::string line_name;
+	std::string model_name;
+	std::string current_station_name;
+	std::string next_station_name;
+	std::string status_text;
+	std::vector<std::string> stop_names;
+	int32_t next_stop_index = -1;
+	int32_t next_station_tx = -1;
+	int32_t next_station_ty = -1;
+	bool line_is_loop = false;
+	std::string custom_name;
 };
 
 struct Godot3DMetroLineSummary {
@@ -863,6 +881,7 @@ struct Godot3DMetroCatalogEntry {
 };
 
 void Godot3DGetMetroTrains(std::vector<Godot3DMetroTrainData> &out);
+bool Godot3DGetMetroTrainInfo(int32_t train_id, Godot3DMetroTrainData &out);
 void Godot3DGetMetroLines(std::vector<Godot3DMetroLineSummary> &out);
 void Godot3DGetMetroCatalog(std::vector<Godot3DMetroCatalogEntry> &out);
 int32_t Godot3DGetMetroStationAtTile(int32_t tx, int32_t ty, int32_t level);
@@ -883,5 +902,8 @@ bool Godot3DMetroToggleLineLoop(int32_t line_id, std::string &err);
 bool Godot3DMetroSetLineColor(int32_t line_id, int32_t color_index, std::string &err);
 int32_t Godot3DMetroBuyTrain(int32_t line_id, int32_t model, std::string &err);
 bool Godot3DMetroSellTrain(int32_t train_id, std::string &err);
+bool Godot3DMetroToggleTrainStopped(int32_t train_id, std::string &err);
+bool Godot3DMetroReverseTrain(int32_t train_id, std::string &err);
+bool Godot3DMetroRenameTrain(int32_t train_id, const std::string &name, std::string &err);
 
 #endif /* GODOT_3D_BRIDGE_H */
