@@ -2370,6 +2370,7 @@ void AddDetailedStation(MeshData &buildings, MeshData &terrain, const Godot3DTil
 }
 
 #include "openttd_industries_3d.inl"
+#include "openttd_wildlife_3d.inl"
 
 void UpdateMultiMeshList(MultiMeshInstance3D *node, const std::vector<std::pair<Transform3D, Color>> &items)
 {
@@ -2450,12 +2451,24 @@ struct SeasonWeights {
 	float crop_growth = 1.0f;
 };
 
+struct WildlifeTileHeights {
+	float hn = 0.0f;
+	float hw = 0.0f;
+	float he = 0.0f;
+	float hs = 0.0f;
+	uint8_t valid = 0;         ///< 1 once tile height/flags are populated
+	uint8_t built = 0;         ///< 1 for urban, transport, industry, object, bridge_above
+	uint8_t is_flat_water = 0; ///< 1 for flat non-lock open Water tile (safe for ducks/swans/dolphins)
+};
+
 struct ChunkLifeAnchors {
 	std::vector<SmokeEmitter> smokes;
 	std::vector<GlowAnchor> glows;
 	std::vector<WaterRippleAnchor> ripples;
 	std::vector<Vector3> bird_spots;
 	std::vector<CropAnchor> crops;
+	std::vector<WildlifeAnchor> wl_candidates;
+	std::array<WildlifeTileHeights, OpenTTDWorld3D::CHUNK_SIZE * OpenTTDWorld3D::CHUNK_SIZE> wl_tiles{};
 };
 
 struct CloudSeed {
@@ -2477,6 +2490,13 @@ struct WorldLifeState {
 	std::vector<CloudSeed> clouds;
 	bool clouds_init = false;
 	SeasonWeights season;
+	WildlifeState wildlife;
+	std::vector<WildlifeAnchor> filtered_wildlife_anchors;
+	bool wildlife_filter_dirty = true;
+	int wildlife_last_chunks_rebuilt = -1;
+	int wildlife_last_climate = -1;
+	int wildlife_last_cam_cx = -999;
+	int wildlife_last_cam_cy = -999;
 };
 
 float SeasonBell(float phase, float peak, float half_width)
@@ -3137,6 +3157,75 @@ void RecordChunkLifeAnchors(ChunkLifeAnchors &anchors, int tx, int ty, const God
 			anchors.crops.push_back({Vector3(sx, cy, sz), cnorm, fv, ph});
 		}
 	}
+
+	// Store compact per-tile height/built/water grid & rural wildlife anchor candidates (filtered >=3 tiles from built tiles later)
+	{
+		constexpr int CS = OpenTTDWorld3D::CHUNK_SIZE;
+		int cx = tx / CS;
+		int cy = ty / CS;
+		int lx = tx - cx * CS;
+		int ly = ty - cy * CS;
+		if (lx >= 0 && ly >= 0 && lx < CS && ly < CS) {
+			float hn = static_cast<float>(td.corner_n) * OpenTTDWorld3D::HEIGHT_SCALE;
+			float hw = static_cast<float>(td.corner_w) * OpenTTDWorld3D::HEIGHT_SCALE;
+			float he = static_cast<float>(td.corner_e) * OpenTTDWorld3D::HEIGHT_SCALE;
+			float hs = static_cast<float>(td.corner_s) * OpenTTDWorld3D::HEIGHT_SCALE;
+			bool built = td.bridge_above || td.has_road || td.has_tram || (td.rail_bits != 0);
+			if (td.tile_class != Godot3DTileClass::Clear &&
+			    td.tile_class != Godot3DTileClass::Trees &&
+			    td.tile_class != Godot3DTileClass::Water &&
+			    td.tile_class != Godot3DTileClass::Coast &&
+			    td.tile_class != Godot3DTileClass::Void) {
+				built = true;
+			}
+			bool flat_water = (!built && td.tile_class == Godot3DTileClass::Water && td.water_kind != 2 &&
+			                   td.corner_n == td.corner_w && td.corner_n == td.corner_e && td.corner_n == td.corner_s);
+			WildlifeTileHeights &th = anchors.wl_tiles[static_cast<size_t>(ly) * CS + lx];
+			th = {hn, hw, he, hs, 1u, static_cast<uint8_t>(built ? 1u : 0u), static_cast<uint8_t>(flat_water ? 1u : 0u)};
+
+			if (!built) {
+				uint8_t min_h = std::min({td.corner_n, td.corner_w, td.corner_e, td.corner_s});
+				uint8_t max_h = std::max({td.corner_n, td.corner_w, td.corner_e, td.corner_s});
+				int h_span = static_cast<int>(max_h) - static_cast<int>(min_h);
+				float avg_h = (hn + hw + he + hs) * 0.25f;
+				float dh_dx = ((hw - hn) + (hs - he)) * 0.5f;
+				float dh_dz = ((he - hn) + (hs - hw)) * 0.5f;
+				Vector3 nrm = Vector3(-dh_dx, 1.0f, -dh_dz).normalized();
+				float surf_y = TerrainSurfaceHeight(td, 0.5f, 0.5f, false);
+				uint32_t wseed = HashTileCoord(tx, ty, 7919u);
+
+				if (td.tile_class == Godot3DTileClass::Clear) {
+					if (h_span <= 1) {
+						if (td.ground_kind == 4) {
+							anchors.wl_candidates.push_back({Vector3(tc.x, surf_y, tc.z), nrm, tx, ty, WILDLIFE_HAB_SNOW, wseed});
+						} else if (td.ground_kind == 5) {
+							anchors.wl_candidates.push_back({Vector3(tc.x, surf_y, tc.z), nrm, tx, ty, WILDLIFE_HAB_DESERT, wseed});
+						} else if (td.ground_kind == 0 || td.ground_kind == 1) {
+							anchors.wl_candidates.push_back({Vector3(tc.x, surf_y, tc.z), nrm, tx, ty, WILDLIFE_HAB_MEADOW, wseed});
+						}
+					}
+					if (avg_h >= 2.2f * OpenTTDWorld3D::HEIGHT_SCALE && (td.ground_kind == 0 || td.ground_kind == 1 || td.ground_kind == 2 || td.ground_kind == 4) && (wseed & 3u) == 0) {
+						anchors.wl_candidates.push_back({Vector3(tc.x, surf_y, tc.z), nrm, tx, ty, WILDLIFE_HAB_RIDGE, wseed ^ 0x5A31u});
+					}
+				} else if (td.tile_class == Godot3DTileClass::Trees) {
+					if (h_span <= 1) {
+						uint8_t hab = (td.ground_kind == 4) ? WILDLIFE_HAB_SNOW : WILDLIFE_HAB_FOREST;
+						anchors.wl_candidates.push_back({Vector3(tc.x, surf_y, tc.z), nrm, tx, ty, hab, wseed});
+						if (td.ground_kind == 4) {
+							anchors.wl_candidates.push_back({Vector3(tc.x, surf_y, tc.z), nrm, tx, ty, WILDLIFE_HAB_FOREST, wseed ^ 0x1337u});
+						}
+					}
+					if (avg_h >= 1.8f * OpenTTDWorld3D::HEIGHT_SCALE && (wseed & 3u) == 0) {
+						anchors.wl_candidates.push_back({Vector3(tc.x, surf_y, tc.z), nrm, tx, ty, WILDLIFE_HAB_RIDGE, wseed ^ 0x5A31u});
+					}
+				} else if (flat_water) {
+					float water_y = hn + kWaterSurfaceOffset;
+					uint8_t hab = (td.water_class == 0) ? WILDLIFE_HAB_DEEP_SEA : WILDLIFE_HAB_CALM_WTR;
+					anchors.wl_candidates.push_back({Vector3(tc.x, water_y, tc.z), Vector3(0.0f, 1.0f, 0.0f), tx, ty, hab, wseed});
+				}
+			}
+		}
+	}
 }
 
 void UpdateWorldLife(Node3D *owner, uint64_t inst_id, const Vector3 &cam_target, float cam_dist, bool underground_enabled, double delta)
@@ -3538,10 +3627,256 @@ void UpdateWorldLife(Node3D *owner, uint64_t inst_id, const Vector3 &cam_target,
 	UpdateMultiMeshListColored(mm_crops, out_crops);
 }
 
+void BuildWorldWildlifeResources(Node3D *wildlife_root)
+{
+	if (wildlife_root == nullptr) return;
+	WildlifeSpeciesMeshes meshes = BuildWildlifeSpeciesMeshes();
+
+	Ref<StandardMaterial3D> body_mat;
+	body_mat.instantiate();
+	body_mat->set_shading_mode(BaseMaterial3D::SHADING_MODE_PER_PIXEL);
+	body_mat->set_flag(BaseMaterial3D::FLAG_ALBEDO_FROM_VERTEX_COLOR, true);
+	body_mat->set_roughness(0.86f);
+	body_mat->set_specular(0.18f);
+
+	Ref<StandardMaterial3D> aux_mat;
+	aux_mat.instantiate();
+	aux_mat->set_shading_mode(BaseMaterial3D::SHADING_MODE_PER_PIXEL);
+	aux_mat->set_cull_mode(BaseMaterial3D::CULL_DISABLED);
+	aux_mat->set_flag(BaseMaterial3D::FLAG_ALBEDO_FROM_VERTEX_COLOR, true);
+	aux_mat->set_roughness(0.86f);
+	aux_mat->set_specular(0.18f);
+
+	Ref<StandardMaterial3D> splash_mat;
+	splash_mat.instantiate();
+	splash_mat->set_shading_mode(BaseMaterial3D::SHADING_MODE_UNSHADED);
+	splash_mat->set_transparency(BaseMaterial3D::TRANSPARENCY_ALPHA);
+	splash_mat->set_depth_draw_mode(BaseMaterial3D::DEPTH_DRAW_DISABLED);
+	splash_mat->set_cull_mode(BaseMaterial3D::CULL_DISABLED);
+	splash_mat->set_flag(BaseMaterial3D::FLAG_ALBEDO_FROM_VERTEX_COLOR, true);
+	splash_mat->set_flag(BaseMaterial3D::FLAG_DONT_RECEIVE_SHADOWS, true);
+	splash_mat->set_render_priority(1);
+
+	auto make_wl_mm = [&](const String &name, const Ref<ArrayMesh> &mesh, const Ref<StandardMaterial3D> &mat, int cap, bool cast_shadows) {
+		if (mesh.is_null()) return;
+		Ref<MultiMesh> mm;
+		mm.instantiate();
+		mm->set_transform_format(MultiMesh::TRANSFORM_3D);
+		mm->set_use_colors(true);
+		mm->set_use_custom_data(false);
+		mm->set_mesh(mesh);
+		mm->set_instance_count(std::max(16, cap));
+		mm->set_visible_instance_count(0);
+
+		MultiMeshInstance3D *inst = memnew(MultiMeshInstance3D);
+		inst->set_name(name);
+		inst->set_multimesh(mm);
+		inst->set_material_override(mat);
+		inst->set_layer_mask(1u); // Strict Layer 1 surface only — never bleed into Layer 2 MetroPreviewVP!
+		inst->set_cast_shadows_setting(cast_shadows ? GeometryInstance3D::SHADOW_CASTING_SETTING_ON : GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
+		wildlife_root->add_child(inst);
+	};
+
+	for (int s = 0; s < WILDLIFE_SPECIES_COUNT; s++) {
+		String sp_name = String::utf8(WildlifeSpeciesName(static_cast<uint8_t>(s)));
+		Ref<StandardMaterial3D> bm = (s == WILDLIFE_BUTTERFLY) ? aux_mat : body_mat;
+		make_wl_mm(String("Wildlife_") + sp_name, meshes.body[s], bm, meshes.recommended_cap[s], meshes.cast_shadows[s]);
+		if (meshes.aux_mode[s] != WILDLIFE_AUX_NONE && meshes.aux[s].is_valid()) {
+			int aux_cap = meshes.recommended_cap[s] * (meshes.aux_mode[s] == WILDLIFE_AUX_WING_PAIR ? 2 : 1);
+			make_wl_mm(String("WildlifeAux_") + sp_name, meshes.aux[s], aux_mat, aux_cap, meshes.cast_shadows[s]);
+		}
+	}
+	make_wl_mm(String("WildlifeSplashes"), meshes.splash_ring, splash_mat, 64, false);
+}
+
+float QueryWildlifeTerrainHeight(float wx, float wz, void *user)
+{
+	const auto *anchors = static_cast<const std::unordered_map<uint64_t, ChunkLifeAnchors> *>(user);
+	int tx = static_cast<int>(std::floor(wx));
+	int ty = static_cast<int>(std::floor(wz));
+	if (tx < 0 || ty < 0) return 0.0f;
+	constexpr int CS = OpenTTDWorld3D::CHUNK_SIZE;
+	int cx = tx / CS;
+	int cy = ty / CS;
+	uint64_t key = (static_cast<uint64_t>(static_cast<uint32_t>(cx)) << 32) | static_cast<uint64_t>(static_cast<uint32_t>(cy));
+	auto it = anchors->find(key);
+	if (it == anchors->end()) return 0.0f;
+	int lx = tx - cx * CS;
+	int ly = ty - cy * CS;
+	const WildlifeTileHeights &th = it->second.wl_tiles[static_cast<size_t>(ly) * CS + lx];
+	if (!th.valid) return 0.0f;
+	float u = std::clamp(wx - static_cast<float>(tx), 0.0f, 1.0f);
+	float v = std::clamp(wz - static_cast<float>(ty), 0.0f, 1.0f);
+	if (std::abs(th.hn - th.hs) < std::abs(th.hw - th.he)) {
+		if (u >= v) return th.hn + u * (th.hw - th.hn) + v * (th.hs - th.hw);
+		return th.hn + u * (th.hs - th.he) + v * (th.he - th.hn);
+	}
+	if (u + v <= 1.0f) return th.hn + u * (th.hw - th.hn) + v * (th.he - th.hn);
+	return th.hs + (1.0f - u) * (th.he - th.hs) + (1.0f - v) * (th.hw - th.hs);
+}
+
+void UpdateWorldWildlife(Node3D *owner, uint64_t inst_id, const Vector3 &cam_target, float cam_dist,
+	int climate, int map_size_x, int map_size_y, int chunks_rebuilt_total, bool underground_enabled, double delta)
+{
+	WorldLifeState &st = GetWorldLifeState(inst_id);
+	Node3D *wl_root = Object::cast_to<Node3D>(owner->get_node_or_null("WorldWildlifeRoot"));
+	if (wl_root == nullptr) {
+		wl_root = memnew(Node3D);
+		wl_root->set_name("WorldWildlifeRoot");
+		owner->add_child(wl_root);
+		BuildWorldWildlifeResources(wl_root);
+	}
+	wl_root->set_visible(!underground_enabled);
+	if (underground_enabled) return;
+
+	constexpr int CS = OpenTTDWorld3D::CHUNK_SIZE;
+	int cam_cx = static_cast<int>(std::floor(cam_target.x / CS));
+	int cam_cy = static_cast<int>(std::floor(cam_target.z / CS));
+	bool need_filter = st.wildlife_filter_dirty ||
+		st.wildlife_last_chunks_rebuilt != chunks_rebuilt_total ||
+		st.wildlife_last_climate != climate ||
+		std::abs(cam_cx - st.wildlife_last_cam_cx) >= 1 ||
+		std::abs(cam_cy - st.wildlife_last_cam_cy) >= 1;
+
+	float view_dist = std::clamp(cam_dist * 1.15f + 16.0f, 36.0f, 68.0f);
+	if (need_filter) {
+		st.wildlife_filter_dirty = false;
+		st.wildlife_last_chunks_rebuilt = chunks_rebuilt_total;
+		st.wildlife_last_climate = climate;
+		st.wildlife_last_cam_cx = cam_cx;
+		st.wildlife_last_cam_cy = cam_cy;
+		st.filtered_wildlife_anchors.clear();
+		st.filtered_wildlife_anchors.reserve(2048);
+
+		float filter_r = view_dist + 18.0f;
+		float filter_r_sq = filter_r * filter_r;
+
+		uint64_t cached_key = UINT64_MAX;
+		const ChunkLifeAnchors *cached_ca = nullptr;
+		auto lookup_tile = [&](int qx, int qy) -> const WildlifeTileHeights * {
+			if (qx < 0 || qy < 0 || qx >= map_size_x || qy >= map_size_y) return nullptr;
+			int qcx = qx / CS;
+			int qcy = qy / CS;
+			uint64_t key = (static_cast<uint64_t>(static_cast<uint32_t>(qcx)) << 32) | static_cast<uint64_t>(static_cast<uint32_t>(qcy));
+			if (key != cached_key) {
+				cached_key = key;
+				auto it = st.chunk_anchors.find(key);
+				cached_ca = (it == st.chunk_anchors.end()) ? nullptr : &it->second;
+			}
+			if (cached_ca == nullptr) return nullptr;
+			int qlx = qx - qcx * CS;
+			int qly = qy - qcy * CS;
+			const WildlifeTileHeights &th = cached_ca->wl_tiles[static_cast<size_t>(qly) * CS + qlx];
+			return th.valid ? &th : nullptr;
+		};
+
+		int min_cx = std::max(0, static_cast<int>(std::floor((cam_target.x - filter_r) / CS)));
+		int max_cx = static_cast<int>(std::floor((cam_target.x + filter_r) / CS));
+		int min_cy = std::max(0, static_cast<int>(std::floor((cam_target.z - filter_r) / CS)));
+		int max_cy = static_cast<int>(std::floor((cam_target.z + filter_r) / CS));
+
+		for (const auto &kv : st.chunk_anchors) {
+			int kcx = static_cast<int>(static_cast<uint32_t>(kv.first >> 32));
+			int kcy = static_cast<int>(static_cast<uint32_t>(kv.first & 0xFFFFFFFFu));
+			if (kcx < min_cx || kcx > max_cx || kcy < min_cy || kcy > max_cy) continue;
+			for (const WildlifeAnchor &cand : kv.second.wl_candidates) {
+				float dx = cand.pos.x - cam_target.x;
+				float dz = cand.pos.z - cam_target.z;
+				if (dx * dx + dz * dz > filter_r_sq) continue;
+
+				// Enforce strict >= 3-tile exclusion buffer around any city/house/road/rail/station/airport/industry/bridge/tunnel/object!
+				bool clear_of_cities = true;
+				for (int oy = -3; oy <= 3 && clear_of_cities; oy++) {
+					int qy = cand.ty + oy;
+					if (qy < 0 || qy >= map_size_y) continue;
+					for (int ox = -3; ox <= 3; ox++) {
+						int qx = cand.tx + ox;
+						if (qx < 0 || qx >= map_size_x) continue;
+						const WildlifeTileHeights *nt = lookup_tile(qx, qy);
+						if (nt == nullptr || nt->built != 0) {
+							clear_of_cities = false;
+							break;
+						}
+					}
+				}
+				if (!clear_of_cities) continue;
+
+				if (cand.habitat == WILDLIFE_HAB_DEEP_SEA) {
+					// Dolphins strictly require open flat water >=2 tiles from shore/land/waterfalls
+					bool open_sea = true;
+					for (int oy = -2; oy <= 2 && open_sea; oy++) {
+						int qy = cand.ty + oy;
+						if (qy < 0 || qy >= map_size_y) continue;
+						for (int ox = -2; ox <= 2; ox++) {
+							int qx = cand.tx + ox;
+							if (qx < 0 || qx >= map_size_x) continue;
+							const WildlifeTileHeights *nt = lookup_tile(qx, qy);
+							if (nt == nullptr || nt->is_flat_water == 0) {
+								open_sea = false;
+								break;
+							}
+						}
+					}
+					if (!open_sea) {
+						// Sheltered flat sea adjacent to coast can still host swans/ducks calmly
+						int flat_nbrs = 0;
+						for (int oy = -1; oy <= 1; oy++) {
+							for (int ox = -1; ox <= 1; ox++) {
+								if (ox == 0 && oy == 0) continue;
+								const WildlifeTileHeights *nt = lookup_tile(cand.tx + ox, cand.ty + oy);
+								if (nt != nullptr && nt->is_flat_water != 0) flat_nbrs++;
+							}
+						}
+						if (flat_nbrs >= 5) {
+							WildlifeAnchor calm = cand;
+							calm.habitat = WILDLIFE_HAB_CALM_WTR;
+							st.filtered_wildlife_anchors.push_back(calm);
+						}
+						continue;
+					}
+				} else if (cand.habitat == WILDLIFE_HAB_CALM_WTR) {
+					int flat_nbrs = 0;
+					for (int oy = -1; oy <= 1; oy++) {
+						for (int ox = -1; ox <= 1; ox++) {
+							if (ox == 0 && oy == 0) continue;
+							const WildlifeTileHeights *nt = lookup_tile(cand.tx + ox, cand.ty + oy);
+							if (nt != nullptr && nt->is_flat_water != 0) flat_nbrs++;
+						}
+					}
+					if (flat_nbrs < 3) continue;
+				}
+				st.filtered_wildlife_anchors.push_back(cand);
+			}
+		}
+	}
+
+	const SeasonWeights &sw = st.season;
+	UpdateWildlifeSim(st.wildlife, st.filtered_wildlife_anchors, cam_target, climate,
+		sw.winter, sw.spring, sw.summer, sw.autumn,
+		delta, view_dist, &QueryWildlifeTerrainHeight, &st.chunk_anchors);
+
+	for (int s = 0; s < WILDLIFE_SPECIES_COUNT; s++) {
+		String sp_name = String::utf8(WildlifeSpeciesName(static_cast<uint8_t>(s)));
+		MultiMeshInstance3D *mm_b = Object::cast_to<MultiMeshInstance3D>(wl_root->get_node_or_null(String("Wildlife_") + sp_name));
+		UpdateMultiMeshListColored(mm_b, st.wildlife.out_body[s]);
+		MultiMeshInstance3D *mm_a = Object::cast_to<MultiMeshInstance3D>(wl_root->get_node_or_null(String("WildlifeAux_") + sp_name));
+		if (mm_a != nullptr) {
+			UpdateMultiMeshListColored(mm_a, st.wildlife.out_aux[s]);
+		}
+	}
+	MultiMeshInstance3D *mm_sp = Object::cast_to<MultiMeshInstance3D>(wl_root->get_node_or_null("WildlifeSplashes"));
+	UpdateMultiMeshListColored(mm_sp, st.wildlife.out_splashes);
+}
+
 void SetWorldLifeVisible(Node3D *owner, bool visible)
 {
 	if (Node *lr = owner->get_node_or_null("WorldLifeRoot"); lr != nullptr) {
 		if (Node3D *n3 = Object::cast_to<Node3D>(lr); n3 != nullptr) {
+			n3->set_visible(visible);
+		}
+	}
+	if (Node *wr = owner->get_node_or_null("WorldWildlifeRoot"); wr != nullptr) {
+		if (Node3D *n3 = Object::cast_to<Node3D>(wr); n3 != nullptr) {
 			n3->set_visible(visible);
 		}
 	}
@@ -4155,6 +4490,10 @@ void OpenTTDWorld3D::ClearAllChunks()
 	WorldLifeState &life = GetWorldLifeState(this->get_instance_id());
 	life.chunk_anchors.clear();
 	life.vehicles.clear();
+	ResetWildlifeState(life.wildlife);
+	life.filtered_wildlife_anchors.clear();
+	life.wildlife_filter_dirty = true;
+	life.wildlife_last_chunks_rebuilt = -1;
 }
 
 void OpenTTDWorld3D::sync_from_openttd(double delta)
@@ -4257,6 +4596,9 @@ void OpenTTDWorld3D::sync_from_openttd(double delta)
 	this->UpdateVehicles(delta);
 	this->UpdateSeasonVisuals(delta);
 	UpdateWorldLife(this, this->get_instance_id(), this->cam_target, this->cam_distance, this->underground_view_enabled, delta);
+	UpdateWorldWildlife(this, this->get_instance_id(), this->cam_target, this->cam_distance,
+		static_cast<int>(this->meta.climate), static_cast<int>(this->meta.size_x), static_cast<int>(this->meta.size_y),
+		this->chunks_rebuilt_total, this->underground_view_enabled, delta);
 	this->UpdateMetroTrains(delta);
 	this->UpdateSubViewports(delta);
 	this->UpdateSelectionHighlight();
@@ -4445,6 +4787,7 @@ void OpenTTDWorld3D::UpdateChunksAroundCamera()
 		for (auto it = this->chunks.begin(); it != this->chunks.end(); ) {
 			if (this->frame_seq - it->second.last_seen_frame > 180) {
 				life.chunk_anchors.erase(it->first);
+				life.wildlife_filter_dirty = true;
 				if (it->second.root != nullptr) it->second.root->queue_free();
 				it = this->chunks.erase(it);
 			} else {
