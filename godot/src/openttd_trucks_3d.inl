@@ -100,9 +100,13 @@ void AddTruckChassisAndCab(MeshData &m, int cab_style, const Color &cab_col, flo
 	Color amber(0.98f, 0.66f, 0.14f, 0.0f);
 	Color plate_white(0.94f, 0.94f, 0.92f, 0.0f);
 
-	// Ladder frame rails + crossmembers + wheel arch fenders & hanging mudflaps
+	// Ladder frame rails + crossmembers + wheel arch fenders & hanging mudflaps w/ rubber/reflector edges
+	Color grime(0.24f, 0.21f, 0.18f, 0.0f);
+	Color dot_red(0.86f, 0.16f, 0.14f, 0.0f);
 	for (float sx : {-1.0f, 1.0f}) {
 		m.add_box(Vector3(sx * 0.056f, 0.050f, 0.012f), Vector3(0.034f, 0.036f, 0.422f), iron, 3.0f);
+		// Subtle lower-chassis road-grime shading band
+		m.add_box(Vector3(sx * 0.074f, 0.036f, 0.012f), Vector3(0.004f, 0.010f, 0.390f), grime, 3.0f);
 		// Cylindrical saddle fuel tank + retaining straps + boarding step below cab door
 		m.add_cylinder_h(Vector3(sx * 0.082f, 0.048f, -0.048f), Vector3(sx * 0.082f, 0.048f, 0.012f), 0.017f, 12, chrome, 1.0f);
 		for (float tz : {-0.036f, 0.000f}) {
@@ -110,9 +114,11 @@ void AddTruckChassisAndCab(MeshData &m, int cab_style, const Color &cab_col, flo
 		}
 		// Cab boarding step bar (clear of front wheel at z=-0.099 and fuel tank at z=-0.048)
 		m.add_box(Vector3(sx * 0.092f, 0.052f, -0.074f), Vector3(0.014f, 0.008f, 0.032f), chrome, 1.0f);
-		// Rear tandem fender arch top + hanging rubber mudflaps
+		// Rear tandem fender arch top + hanging rubber mudflaps w/ crisp rubber lip & reflector edge
 		m.add_box(Vector3(sx * 0.089f, 0.073f, 0.115f), Vector3(0.030f, 0.008f, 0.186f), dark_iron, 3.0f);
 		m.add_box(Vector3(sx * 0.089f, 0.036f, 0.208f), Vector3(0.028f, 0.046f, 0.006f), dark_iron, 3.0f);
+		m.add_box(Vector3(sx * 0.089f, 0.014f, 0.209f), Vector3(0.029f, 0.006f, 0.007f), MatColor(0.22f, 0.22f, 0.24f), 3.0f);
+		m.add_box(Vector3(sx * 0.089f, 0.020f, 0.212f), Vector3(0.022f, 0.004f, 0.002f), plate_white, 0.0f);
 	}
 	m.add_box(Vector3(0.0f, 0.052f, 0.012f), Vector3(0.110f, 0.022f, 0.400f), dark_iron, 3.0f);
 
@@ -120,6 +126,14 @@ void AddTruckChassisAndCab(MeshData &m, int cab_style, const Color &cab_col, flo
 	m.add_wheel_axle(Vector3(0.0f, 0.036f, -0.135f), 0.194f, 0.036f, 0.024f, tire, chrome, 3.0f, 1.0f);
 	m.add_wheel_axle(Vector3(0.0f, 0.036f,  0.065f), 0.198f, 0.036f, 0.026f, tire, chrome, 3.0f, 1.0f);
 	m.add_wheel_axle(Vector3(0.0f, 0.036f,  0.165f), 0.198f, 0.036f, 0.026f, tire, chrome, 3.0f, 1.0f);
+	// Crisp wheel lug/hub cap contrast bosses on all 6 outer wheels
+	for (float az : {-0.135f, 0.065f, 0.165f}) {
+		float hw = (az < 0.0f) ? 0.097f : 0.099f;
+		for (float sx : {-1.0f, 1.0f}) {
+			m.add_cylinder_h(Vector3(sx * (hw + 0.001f), 0.036f, az), Vector3(sx * (hw + 0.004f), 0.036f, az), 0.013f, 12, iron, 3.0f);
+			m.add_cylinder_h(Vector3(sx * (hw + 0.003f), 0.036f, az), Vector3(sx * (hw + 0.0055f), 0.036f, az), 0.007f, 12, chrome, 1.0f);
+		}
+	}
 
 	// Cab body
 	if (cab_style == 3) {
@@ -145,10 +159,12 @@ void AddTruckChassisAndCab(MeshData &m, int cab_style, const Color &cab_col, flo
 		m.add_box(Vector3(0.0f, 0.188f, -0.120f), Vector3(0.034f, 0.016f, 0.034f), MatColor(0.24f, 0.62f, 0.98f), 5.0f);
 		AddTruckSideMirrors(m, 0.092f, 0.136f, -0.165f, iron);
 	} else {
-		// Lower cab body + slightly tapered upper greenhouse + sun visor brow
+		// Lower cab body + slightly tapered upper greenhouse + sculpted sun-visor brow & chrome beltline trim
 		m.add_box(Vector3(0.0f, 0.102f, -0.125f), Vector3(0.178f, 0.076f, 0.128f), cab_col, cab_mat);
+		m.add_box(Vector3(0.0f, 0.126f, -0.125f), Vector3(0.181f, 0.006f, 0.130f), chrome, 1.0f);
 		m.add_box(Vector3(0.0f, 0.156f, -0.121f), Vector3(0.172f, 0.048f, 0.120f), cab_col, cab_mat);
 		m.add_box(Vector3(0.0f, 0.182f, -0.126f), Vector3(0.170f, 0.010f, 0.132f), ShadeCol(cab_col, 0.92f), cab_mat);
+		m.add_box(Vector3(0.0f, 0.177f, -0.191f), Vector3(0.164f, 0.008f, 0.016f), dark_iron, 3.0f);
 
 		// Recessed wraparound dark windshield + A-pillar mullions + side door glass + wipers
 		m.add_box(Vector3(0.0f, 0.148f, -0.158f), Vector3(0.156f, 0.044f, 0.056f), glass, 2.0f);
@@ -205,8 +221,10 @@ void AddTruckChassisAndCab(MeshData &m, int cab_style, const Color &cab_col, flo
 		m.add_box(Vector3(sx * 0.062f, 0.094f, front_z), Vector3(0.026f, 0.020f, 0.012f), MatColor(1.0f, 0.92f, 0.62f), 5.0f);
 		m.add_box(Vector3(sx * 0.080f, 0.094f, front_z), Vector3(0.010f, 0.016f, 0.012f), amber, 5.0f);
 	}
-	// Rear steel underride bumper + license plate + red tail lights + amber signals
+	// Rear steel underride bumper + license plate + red/white DOT chevron trim + tail lights + amber signals
 	m.add_box(Vector3(0.0f, 0.072f, 0.224f), Vector3(0.188f, 0.024f, 0.014f), iron, 3.0f);
+	m.add_box(Vector3(0.0f, 0.062f, 0.232f), Vector3(0.166f, 0.006f, 0.003f), dot_red, 0.0f);
+	m.add_box(Vector3(0.0f, 0.062f, 0.233f), Vector3(0.062f, 0.006f, 0.003f), plate_white, 0.0f);
 	m.add_box(Vector3(0.0f, 0.072f, 0.232f), Vector3(0.042f, 0.012f, 0.004f), plate_white, 0.0f);
 	for (float sx : {-1.0f, 1.0f}) {
 		m.add_box(Vector3(sx * 0.062f, 0.076f, 0.228f), Vector3(0.024f, 0.016f, 0.012f), MatColor(0.98f, 0.18f, 0.14f), 5.0f);
@@ -230,14 +248,24 @@ void AddTruckOpenBed(MeshData &m, float wall_h, const Color &wall_col, float wal
 	m.add_cylinder_h(Vector3(0.0f, deck_y + wall_h * 0.46f, -0.052f), Vector3(0.0f, deck_y + wall_h * 0.96f, -0.052f), 0.008f, 12, chrome, 1.0f);
 
 	// Hollow floor for clear empty depth
+	Color dot_red(0.86f, 0.16f, 0.14f, 0.0f);
+	Color dot_white(0.92f, 0.92f, 0.90f, 0.0f);
+	Color bed_grime = wall_col.lerp(Color(0.24f, 0.18f, 0.14f, 0.0f), 0.45f);
 	m.add_box(Vector3(0.0f, deck_y + 0.006f, bed_zc), Vector3(bed_w - rim_thick * 1.3f, 0.012f, bed_d - rim_thick * 1.3f), floor_col, 3.0f);
 	for (float sx : {-1.0f, 1.0f}) {
 		m.add_box(Vector3(sx * (bed_w * 0.5f - rim_thick * 0.5f), cy, bed_zc), Vector3(rim_thick, wall_h, bed_d), wall_col, wall_mat);
 		m.add_box(Vector3(sx * (bed_w * 0.5f + 0.002f), deck_y + wall_h * 0.34f, bed_zc), Vector3(0.006f, wall_h * 0.22f, bed_d * 0.92f), LiveryColor(0.94f), 0.0f);
-		// Exterior-only vertical stanchion ribs (keeps empty interior genuinely open!)
+		// Lower road-grime band + alternating red/white DOT reflector strip
+		m.add_box(Vector3(sx * (bed_w * 0.5f + 0.0025f), deck_y + 0.012f, bed_zc), Vector3(0.004f, 0.018f, bed_d * 0.96f), bed_grime, 3.0f);
+		for (int d = 0; d < 4; d++) {
+			float dz = bed_zc - 0.096f + static_cast<float>(d) * 0.064f;
+			m.add_box(Vector3(sx * (bed_w * 0.5f + 0.005f), deck_y + 0.010f, dz), Vector3(0.003f, 0.007f, 0.032f), (d & 1) ? dot_white : dot_red, 0.0f);
+		}
+		// Exterior-only vertical stanchion ribs + tarp tie-down rope hooks/cleats
 		for (int i = 0; i < 4; i++) {
 			float rz = bed_zc - 0.105f + static_cast<float>(i) * 0.070f;
 			m.add_box(Vector3(sx * (bed_w * 0.5f + 0.004f), cy, rz), Vector3(0.010f, wall_h + 0.004f, 0.012f), rib_col, 1.0f);
+			m.add_box(Vector3(sx * (bed_w * 0.5f + 0.0065f), deck_y + wall_h * 0.18f, rz), Vector3(0.004f, 0.008f, 0.008f), chrome, 1.0f);
 		}
 	}
 	for (float sz : {-1.0f, 1.0f}) {
@@ -302,7 +330,7 @@ void AddTruckTankerBody(MeshData &m, const Color &tank_col, float tank_mat, cons
 	}
 	m.add_box(Vector3(0.0f, cy, bed_zc + cyl_len * 0.5f + 0.028f), Vector3(0.028f, 0.024f, 0.006f), placard, 0.0f);
 
-	// Top loading dome(s) w/ bolted collars & relief valve stems
+	// Top loading dome(s) w/ bolted collars, relief valve stems & pressure gauge
 	if (twin_domes) {
 		for (float dz : {-0.064f, 0.064f}) {
 			m.add_prism_cone(Vector3(0.0f, cy + cyl_r - 0.008f, bed_zc + dz), 0.032f, 0.028f, 0.012f, 10, band_col, band_mat);
@@ -313,6 +341,10 @@ void AddTruckTankerBody(MeshData &m, const Color &tank_col, float tank_mat, cons
 		m.add_prism_cone(Vector3(0.0f, cy + cyl_r - 0.008f, bed_zc), 0.036f, 0.032f, 0.014f, 10, band_col, band_mat);
 		m.add_prism_cone(Vector3(0.0f, cy + cyl_r + 0.006f, bed_zc), 0.032f, 0.030f, 0.024f, 10, band_col, band_mat);
 		m.add_prism_cone(Vector3(0.0f, cy + cyl_r + 0.030f, bed_zc), 0.014f, 0.012f, 0.010f, 5, steel, 1.0f);
+	}
+	// Subtle lower saddle-spill grime strip along tank skirt
+	for (float sx : {-1.0f, 1.0f}) {
+		m.add_box(Vector3(sx * 0.064f, deck_y + 0.007f, bed_zc), Vector3(0.008f, 0.010f, cyl_len * 0.78f), MatColor(0.22f, 0.17f, 0.14f), 3.0f);
 	}
 
 	// Top slatted catwalk + safety handrails
@@ -425,7 +457,7 @@ void BuildSingleRoadTruckMesh(Godot3DWagonKind kind, bool loaded, Ref<ArrayMesh>
 		case Godot3DWagonKind::Passenger: {
 			AddTruckChassisAndCab(m, 0, LiveryColor(0.95f));
 			m.add_box(Vector3(0.0f, 0.138f, bed_zc), Vector3(0.184f, 0.130f, 0.265f), LiveryColor(0.94f), 0.0f);
-			m.add_box(Vector3(0.0f, 0.170f, bed_zc), Vector3(0.182f, 0.056f, 0.262f), MatColor(0.93f, 0.90f, 0.82f), 0.0f);
+			m.add_box(Vector3(0.0f, 0.170f, bed_zc), Vector3(0.182f, 0.056f, 0.262f), MatColor(0.89f, 0.85f, 0.75f), 0.0f);
 			for (int w = 0; w < 3; w++) {
 				float wz = bed_zc - 0.080f + static_cast<float>(w) * 0.080f;
 				m.add_box(Vector3(0.0f, 0.172f, wz), Vector3(0.188f, 0.044f, 0.064f), iron, 3.0f);
@@ -461,28 +493,28 @@ void BuildSingleRoadTruckMesh(Godot3DWagonKind kind, bool loaded, Ref<ArrayMesh>
 			AddTruckOpenBed(m, 0.112f, MatColor(0.26f, 0.26f, 0.28f), 4.0f, MatColor(0.20f, 0.20f, 0.22f));
 			if (loaded) {
 				AddTruckHeap(m, 0.165f, 0.070f, MatColor(0.09f, 0.09f, 0.10f), 3.0f, 101u);
-				AddTruckOreChunk(m, Vector3( 0.028f, 0.210f, bed_zc - 0.04f), 0.024f, 0.020f, 0.026f, MatColor(0.16f, 0.17f, 0.19f), 1.0f, 119u);
+				AddTruckOreChunk(m, Vector3( 0.028f, 0.210f, bed_zc - 0.04f), 0.024f, 0.020f, 0.026f, MatColor(0.19f, 0.20f, 0.23f), 1.0f, 119u);
 			}
 			break;
 		}
 
 		case Godot3DWagonKind::IronOre: {
 			AddTruckChassisAndCab(m, 1, MatColor(0.76f, 0.42f, 0.16f), 0.0f);
-			AddTruckOpenBed(m, 0.105f, MatColor(0.46f, 0.48f, 0.52f), 1.0f, MatColor(0.32f, 0.34f, 0.38f));
+			AddTruckOpenBed(m, 0.105f, MatColor(0.44f, 0.46f, 0.50f), 1.0f, MatColor(0.30f, 0.32f, 0.36f));
 			if (loaded) {
-				AddTruckHeap(m, 0.160f, 0.074f, MatColor(0.64f, 0.22f, 0.13f), 3.0f, 202u);
-				AddTruckOreChunk(m, Vector3(-0.024f, 0.208f, bed_zc + 0.03f), 0.026f, 0.022f, 0.026f, MatColor(0.50f, 0.16f, 0.11f), 3.0f, 217u);
+				AddTruckHeap(m, 0.160f, 0.074f, MatColor(0.66f, 0.20f, 0.11f), 3.0f, 202u);
+				AddTruckOreChunk(m, Vector3(-0.024f, 0.208f, bed_zc + 0.03f), 0.026f, 0.022f, 0.026f, MatColor(0.32f, 0.13f, 0.10f), 3.0f, 217u);
 			}
 			break;
 		}
 
 		case Godot3DWagonKind::CopperOre: {
 			AddTruckChassisAndCab(m, 1, MatColor(0.48f, 0.38f, 0.26f), 0.0f);
-			AddTruckOpenBed(m, 0.105f, MatColor(0.42f, 0.35f, 0.28f), 4.0f, MatColor(0.28f, 0.25f, 0.22f));
+			AddTruckOpenBed(m, 0.105f, MatColor(0.40f, 0.33f, 0.26f), 4.0f, MatColor(0.27f, 0.24f, 0.21f));
 			if (loaded) {
-				AddTruckHeap(m, 0.160f, 0.072f, MatColor(0.22f, 0.58f, 0.46f), 3.0f, 303u);
-				AddTruckOreChunk(m, Vector3(-0.024f, 0.208f, bed_zc - 0.038f), 0.028f, 0.024f, 0.030f, MatColor(0.64f, 0.31f, 0.16f), 3.0f, 313u);
-				AddTruckOreChunk(m, Vector3( 0.026f, 0.204f, bed_zc + 0.044f), 0.026f, 0.022f, 0.028f, MatColor(0.68f, 0.36f, 0.18f), 3.0f, 331u);
+				AddTruckHeap(m, 0.160f, 0.072f, MatColor(0.16f, 0.62f, 0.46f), 3.0f, 303u);
+				AddTruckOreChunk(m, Vector3(-0.024f, 0.208f, bed_zc - 0.038f), 0.028f, 0.024f, 0.030f, MatColor(0.72f, 0.34f, 0.14f), 3.0f, 313u);
+				AddTruckOreChunk(m, Vector3( 0.026f, 0.204f, bed_zc + 0.044f), 0.026f, 0.022f, 0.028f, MatColor(0.74f, 0.38f, 0.16f), 3.0f, 331u);
 			}
 			break;
 		}
@@ -548,6 +580,14 @@ void BuildSingleRoadTruckMesh(Godot3DWagonKind kind, bool loaded, Ref<ArrayMesh>
 			}
 			m.add_box(Vector3(0.0f, 0.130f, bed_zc), Vector3(0.198f, 0.030f, 0.258f), LiveryColor(0.95f), 0.0f);
 			m.add_box(Vector3(0.0f, 0.150f, bed_zc), Vector3(0.199f, 0.124f, 0.085f), MatColor(0.76f, 0.78f, 0.82f), 1.0f);
+			// Lower skirt grime band & DOT reflector dashes + rear chrome rub rail
+			for (float sx : {-1.0f, 1.0f}) {
+				m.add_box(Vector3(sx * 0.097f, 0.084f, bed_zc), Vector3(0.004f, 0.016f, 0.262f), MatColor(0.26f, 0.21f, 0.17f), 3.0f);
+				for (int d = 0; d < 4; d++) {
+					float dz = bed_zc - 0.096f + static_cast<float>(d) * 0.064f;
+					m.add_box(Vector3(sx * 0.0995f, 0.084f, dz), Vector3(0.003f, 0.006f, 0.030f), (d & 1) ? MatColor(0.92f, 0.92f, 0.90f) : MatColor(0.86f, 0.16f, 0.14f), 0.0f);
+				}
+			}
 			// Rear roll-up cargo door w/ twin vertical locking bars & hinges
 			m.add_box(Vector3(0.0f, 0.152f, bed_zc + 0.134f), Vector3(0.168f, 0.134f, 0.008f), MatColor(0.78f, 0.80f, 0.84f), 4.0f);
 			for (float lx : {-0.028f, 0.028f}) {
@@ -560,12 +600,16 @@ void BuildSingleRoadTruckMesh(Godot3DWagonKind kind, bool loaded, Ref<ArrayMesh>
 		case Godot3DWagonKind::Grain: {
 			AddTruckChassisAndCab(m, 0, MatColor(0.72f, 0.56f, 0.28f), 0.0f);
 			AddTruckOpenBed(m, 0.112f, MatColor(0.74f, 0.62f, 0.40f), 4.0f, MatColor(0.56f, 0.46f, 0.28f));
-			// Side tarp bow brackets
+			// Rolled canvas tarp bundle across front rim + side tarp tie-down cords
+			m.add_cylinder_h(Vector3(-0.096f, 0.192f, bed_zc - 0.124f), Vector3(0.096f, 0.192f, bed_zc - 0.124f), 0.012f, 12, MatColor(0.24f, 0.40f, 0.56f), 4.0f);
 			for (float bz : {-0.082f, 0.082f}) {
 				m.add_box(Vector3(0.0f, 0.192f, bed_zc + bz), Vector3(0.192f, 0.006f, 0.006f), steel, 1.0f);
+				for (float sx : {-1.0f, 1.0f}) {
+					m.add_beam(Vector3(sx * 0.098f, 0.188f, bed_zc + bz), Vector3(sx * 0.103f, 0.092f, bed_zc + bz), 0.004f, 0.004f, MatColor(0.24f, 0.40f, 0.56f), 4.0f);
+				}
 			}
 			if (loaded) {
-				AddTruckHeap(m, 0.165f, 0.062f, MatColor(0.94f, 0.78f, 0.24f), 3.0f, 404u);
+				AddTruckHeap(m, 0.165f, 0.062f, MatColor(0.88f, 0.66f, 0.14f), 3.0f, 404u);
 			}
 			break;
 		}
@@ -576,6 +620,10 @@ void BuildSingleRoadTruckMesh(Godot3DWagonKind kind, bool loaded, Ref<ArrayMesh>
 			Color timber_deck(0.46f, 0.34f, 0.22f, 0.0f);
 			Color stake_col(0.76f, 0.24f, 0.16f, 0.0f);
 			m.add_box(Vector3(0.0f, deck_y + 0.007f, bed_zc), Vector3(0.192f, 0.014f, 0.270f), timber_deck, 4.0f);
+			for (int p = 0; p < 3; p++) {
+				float px = -0.056f + static_cast<float>(p) * 0.056f;
+				m.add_box(Vector3(px, deck_y + 0.015f, bed_zc), Vector3(0.044f, 0.003f, 0.258f), (p == 1) ? MatColor(0.51f, 0.37f, 0.24f) : MatColor(0.40f, 0.29f, 0.18f), 4.0f);
+			}
 			m.add_box(Vector3(0.0f, deck_y + 0.072f, bed_zc + 0.130f), Vector3(0.190f, 0.130f, 0.014f), iron, 1.0f);
 			for (int i = 0; i < 3; i++) {
 				float pz = bed_zc - 0.085f + static_cast<float>(i) * 0.085f;
@@ -585,9 +633,9 @@ void BuildSingleRoadTruckMesh(Godot3DWagonKind kind, bool loaded, Ref<ArrayMesh>
 				}
 			}
 			if (loaded) {
-				Color bark(0.36f, 0.22f, 0.12f, 0.0f);
-				Color cut_wood(0.86f, 0.74f, 0.52f, 0.0f);
-				Color heartwood(0.58f, 0.39f, 0.22f, 0.0f);
+				Color bark(0.32f, 0.19f, 0.10f, 0.0f);
+				Color cut_wood(0.82f, 0.68f, 0.44f, 0.0f);
+				Color heartwood(0.54f, 0.35f, 0.19f, 0.0f);
 				static constexpr float kLogPos[6][3] = {
 					{-0.050f, 0.106f, 0.024f}, { 0.000f, 0.106f, 0.025f}, { 0.050f, 0.106f, 0.023f},
 					{-0.026f, 0.148f, 0.024f}, { 0.026f, 0.148f, 0.023f}, { 0.000f, 0.188f, 0.025f},
@@ -616,6 +664,10 @@ void BuildSingleRoadTruckMesh(Godot3DWagonKind kind, bool loaded, Ref<ArrayMesh>
 			m.add_box(Vector3(0.0f, deck_y + 0.007f, bed_zc), Vector3(0.198f, 0.014f, 0.274f), MatColor(0.32f, 0.34f, 0.38f), 1.0f);
 			for (float sx : {-1.0f, 1.0f}) {
 				m.add_box(Vector3(sx * 0.094f, deck_y + 0.020f, bed_zc), Vector3(0.014f, 0.020f, 0.274f), hazard_orange, 0.0f);
+				for (int d = 0; d < 4; d++) {
+					float dz = bed_zc - 0.096f + static_cast<float>(d) * 0.064f;
+					m.add_box(Vector3(sx * 0.102f, deck_y + 0.016f, dz), Vector3(0.003f, 0.006f, 0.030f), (d & 1) ? MatColor(0.92f, 0.92f, 0.90f) : MatColor(0.86f, 0.16f, 0.14f), 0.0f);
+				}
 			}
 			for (float sz : {-0.082f, 0.0f, 0.082f}) {
 				m.add_box(Vector3(0.0f, deck_y + 0.018f, bed_zc + sz), Vector3(0.162f, 0.016f, 0.044f), MatColor(0.92f, 0.76f, 0.18f), 0.0f);
@@ -623,8 +675,8 @@ void BuildSingleRoadTruckMesh(Godot3DWagonKind kind, bool loaded, Ref<ArrayMesh>
 				m.add_box(Vector3(0.0f, deck_y + 0.028f, bed_zc + sz + 0.032f), Vector3(0.132f, 0.016f, 0.012f), chock_wood, 4.0f);
 			}
 			if (loaded) {
-				Color coil_metal(0.76f, 0.80f, 0.86f, 0.0f);
-				Color coil_core(0.20f, 0.22f, 0.26f, 0.0f);
+				Color coil_metal(0.72f, 0.76f, 0.83f, 0.0f);
+				Color coil_core(0.18f, 0.20f, 0.24f, 0.0f);
 				for (int i = 0; i < 3; i++) {
 					float cz = bed_zc - 0.082f + static_cast<float>(i) * 0.082f;
 					m.add_cylinder_h(Vector3(-0.072f, deck_y + 0.068f, cz), Vector3(0.072f, deck_y + 0.068f, cz),
@@ -745,7 +797,7 @@ void BuildSingleRoadTruckMesh(Godot3DWagonKind kind, bool loaded, Ref<ArrayMesh>
 			AddTruckChassisAndCab(m, 0, LiveryColor(0.95f));
 			AddTruckOpenBed(m, 0.110f, MatColor(0.46f, 0.74f, 0.90f), 0.0f, MatColor(0.30f, 0.56f, 0.74f));
 			if (loaded) {
-				AddTruckHeap(m, 0.162f, 0.062f, MatColor(0.97f, 0.98f, 1.00f), 0.0f, 505u);
+				AddTruckHeap(m, 0.162f, 0.062f, MatColor(0.93f, 0.94f, 0.97f), 0.0f, 505u);
 			}
 			break;
 		}
@@ -754,7 +806,7 @@ void BuildSingleRoadTruckMesh(Godot3DWagonKind kind, bool loaded, Ref<ArrayMesh>
 			AddTruckChassisAndCab(m, 0, LiveryColor(0.95f));
 			AddTruckOpenBed(m, 0.105f, MatColor(0.88f, 0.76f, 0.54f), 0.0f, MatColor(0.60f, 0.42f, 0.22f));
 			if (loaded) {
-				AddTruckHeap(m, 0.158f, 0.060f, MatColor(0.76f, 0.44f, 0.14f), 2.0f, 606u);
+				AddTruckHeap(m, 0.158f, 0.060f, MatColor(0.70f, 0.36f, 0.09f), 2.0f, 606u);
 			}
 			break;
 		}

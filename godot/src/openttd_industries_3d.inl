@@ -287,20 +287,20 @@ inline void IndAddCorrugatedRidge(MeshData &b, const Vector3 &ridge_center, floa
 	bool along_x, const Color &cap_col, const Color &vent_col, int num_vents = 2)
 {
 	if (along_x) {
-		b.add_box(ridge_center + Vector3(0, 0.012f, 0), Vector3(span_len + 0.02f, 0.028f, 0.065f), cap_col, 5.0f, 0.8f);
+		b.add_box(ridge_center + Vector3(0, 0.012f, 0), Vector3(span_len + 0.02f, 0.028f, 0.065f), cap_col, 5.0f, 0.1f);
 		for (int i = 0; i < num_vents; i++) {
 			float f = (num_vents == 1) ? 0.0f : (static_cast<float>(i) / static_cast<float>(num_vents - 1) - 0.5f);
 			Vector3 vp = ridge_center + Vector3(f * span_len * 0.62f, 0.026f, 0);
-			b.add_prism_cone(vp, 0.028f, 0.024f, 0.052f, 6, vent_col, 5.0f, 0.8f);
-			b.add_prism_cone(vp + Vector3(0, 0.052f, 0), 0.040f, 0.014f, 0.026f, 6, cap_col, 5.0f, 0.8f);
+			b.add_prism_cone(vp, 0.028f, 0.024f, 0.052f, 6, vent_col, 5.0f, 0.1f);
+			b.add_prism_cone(vp + Vector3(0, 0.052f, 0), 0.040f, 0.014f, 0.026f, 6, cap_col, 5.0f, 0.1f);
 		}
 	} else {
-		b.add_box(ridge_center + Vector3(0, 0.012f, 0), Vector3(0.065f, 0.028f, span_len + 0.02f), cap_col, 5.0f, 0.8f);
+		b.add_box(ridge_center + Vector3(0, 0.012f, 0), Vector3(0.065f, 0.028f, span_len + 0.02f), cap_col, 5.0f, 0.1f);
 		for (int i = 0; i < num_vents; i++) {
 			float f = (num_vents == 1) ? 0.0f : (static_cast<float>(i) / static_cast<float>(num_vents - 1) - 0.5f);
 			Vector3 vp = ridge_center + Vector3(0, 0.026f, f * span_len * 0.62f);
-			b.add_prism_cone(vp, 0.028f, 0.024f, 0.052f, 6, vent_col, 5.0f, 0.8f);
-			b.add_prism_cone(vp + Vector3(0, 0.052f, 0), 0.040f, 0.014f, 0.026f, 6, cap_col, 5.0f, 0.8f);
+			b.add_prism_cone(vp, 0.028f, 0.024f, 0.052f, 6, vent_col, 5.0f, 0.1f);
+			b.add_prism_cone(vp + Vector3(0, 0.052f, 0), 0.040f, 0.014f, 0.026f, 6, cap_col, 5.0f, 0.1f);
 		}
 	}
 }
@@ -329,22 +329,25 @@ inline void IndAddLoadingDock(MeshData &b, const Vector3 &wall_base, const Vecto
 	// Roll-up shutter door + dark recess frame
 	IndAddRotBox(b, wall_base + Vector3(0, door_h * 0.5f, 0) + out * 0.012f, Vector3(width * 0.78f, door_h, 0.022f), yaw, door_col, 2.0f, 0.8f);
 	IndAddRotBox(b, wall_base + Vector3(0, door_h + 0.015f, 0) + out * 0.016f, Vector3(width * 0.88f, 0.03f, 0.03f), yaw, dark, 5.0f, 0.8f);
-	// Low concrete dock platform + rubber bumpers + corner yellow bollards (compact to stay inside tile bounds)
-	IndAddRotBox(b, wall_base + Vector3(0, 0.025f, 0) + out * 0.042f, Vector3(width, 0.05f, 0.084f), yaw, Color(0.56f, 0.56f, 0.58f), 5.0f, 0.1f);
+	// Low concrete dock platform + rubber bumpers + corner yellow bollards + wheel chocks (compact inside tile bounds)
+	IndAddRotBox(b, wall_base + Vector3(0, 0.025f, 0) + out * 0.042f, Vector3(width, 0.05f, 0.084f), yaw, Color(0.54f, 0.54f, 0.56f), 5.0f, 0.1f);
 	for (int s = -1; s <= 1; s += 2) {
 		Vector3 bp = wall_base + side * (s * width * 0.34f) + out * 0.086f + Vector3(0, 0.028f, 0);
-		IndAddRotBox(b, bp, Vector3(0.035f, 0.035f, 0.018f), yaw, Color(0.10f, 0.10f, 0.12f), 5.0f, 0.8f);
+		IndAddRotBox(b, bp, Vector3(0.035f, 0.035f, 0.018f), yaw, Color(0.10f, 0.10f, 0.12f), 5.0f, 0.1f);
+		Vector3 chock = wall_base + side * (s * width * 0.22f) + out * 0.086f + Vector3(0, 0.009f, 0);
+		IndAddRotBox(b, chock, Vector3(0.028f, 0.018f, 0.016f), yaw, yellow, 5.0f, 0.1f);
 		Vector3 bol = wall_base + side * (s * width * 0.46f) + out * 0.072f;
-		b.add_box(bol + Vector3(0, 0.045f, 0), Vector3(0.022f, 0.09f, 0.022f), yellow, 5.0f, 0.8f);
-		b.add_box(bol + Vector3(0, 0.075f, 0), Vector3(0.024f, 0.018f, 0.024f), dark, 5.0f, 0.8f);
+		b.add_box(bol + Vector3(0, 0.045f, 0), Vector3(0.022f, 0.09f, 0.022f), yellow, 5.0f, 0.1f);
+		b.add_box(bol + Vector3(0, 0.075f, 0), Vector3(0.024f, 0.018f, 0.024f), dark, 5.0f, 0.1f);
 	}
-	// Cantilevered corrugated canopy with angled tie rods
+	// Cantilevered corrugated canopy + warm overhead dock wall light + angled tie rods
 	Vector3 can_c = wall_base + Vector3(0, door_h + 0.065f, 0) + out * 0.052f;
-	IndAddRotBox(b, can_c, Vector3(width * 1.04f, 0.022f, 0.105f), yaw, canopy_col, 2.0f, 0.8f);
+	IndAddRotBox(b, can_c, Vector3(width * 1.04f, 0.022f, 0.105f), yaw, ShadeCol(canopy_col, 0.90f), 2.0f, 0.8f);
+	IndAddRotBox(b, wall_base + Vector3(0, door_h + 0.045f, 0) + out * 0.024f, Vector3(width * 0.34f, 0.016f, 0.022f), yaw, Color(0.95f, 0.78f, 0.42f), 6.0f, 0.88f);
 	for (int s = -1; s <= 1; s += 2) {
 		Vector3 w_pt = wall_base + side * (s * width * 0.40f) + Vector3(0, door_h + 0.14f, 0) + out * 0.012f;
 		Vector3 c_pt = can_c + side * (s * width * 0.40f) + out * 0.042f;
-		IndAddStrut(b, w_pt, c_pt, 0.012f, 0.012f, dark, 5.0f, 0.8f);
+		IndAddStrut(b, w_pt, c_pt, 0.012f, 0.012f, dark, 5.0f, 0.1f);
 	}
 }
 
@@ -534,6 +537,141 @@ inline void IndAddSheaveWheel(MeshData &b, const Vector3 &center, float radius, 
 	}
 }
 
+// Sagging segmented catenary cable (power substations, overhead jumpers)
+inline void IndAddSagCable(MeshData &b, const Vector3 &p0, const Vector3 &p1, float sag,
+	float thick, const Color &col, int segs = 4)
+{
+	if (segs < 2) segs = 2;
+	Vector3 prev = p0;
+	for (int i = 1; i <= segs; i++) {
+		float t = static_cast<float>(i) / static_cast<float>(segs);
+		Vector3 pt = p0.lerp(p1, t);
+		pt.y -= 4.0f * sag * t * (1.0f - t);
+		IndAddStrut(b, prev, pt, thick, thick, col, 5.0f, 0.1f);
+		prev = pt;
+	}
+}
+
+// Grounded industrial apron/stain/drive pad with optional curb and yellow pedestrian walkway strip
+inline void IndAddYardPad(MeshData &b, const Vector3 &center_base, float w, float d,
+	const Color &pad_col, float mat_id = 5.0f, float det = 0.1f,
+	bool add_curb = false, bool add_walkway = false, bool walkway_along_x = true, float walkway_off = 0.34f)
+{
+	b.add_box(center_base + Vector3(0, 0.008f, 0), Vector3(w, 0.016f, d), pad_col, mat_id, det);
+	if (add_curb) {
+		Color curb = ShadeCol(pad_col, 1.18f);
+		b.add_box(center_base + Vector3(0, 0.020f,  d * 0.48f), Vector3(w, 0.022f, 0.028f), curb, 5.0f, 0.1f);
+		b.add_box(center_base + Vector3(0, 0.020f, -d * 0.48f), Vector3(w, 0.022f, 0.028f), curb, 5.0f, 0.1f);
+	}
+	if (add_walkway) {
+		Color walk_y(0.84f, 0.66f, 0.16f);
+		if (walkway_along_x) {
+			b.add_box(center_base + Vector3(0, 0.017f, walkway_off), Vector3(w * 0.88f, 0.004f, 0.042f), walk_y, 5.0f, 0.1f);
+		} else {
+			b.add_box(center_base + Vector3(walkway_off, 0.017f, 0), Vector3(0.042f, 0.004f, d * 0.88f), walk_y, 5.0f, 0.1f);
+		}
+	}
+}
+
+// Industrial wooden/steel cable drum resting on ground
+inline void IndAddCableSpool(MeshData &b, const Vector3 &base, float r, float w,
+	const Color &flange_col, const Color &cable_col)
+{
+	float hw = w * 0.5f;
+	Vector3 c = base + Vector3(0, r, 0);
+	b.add_cylinder_h(c + Vector3(-hw, 0, 0), c + Vector3(-hw + 0.012f, 0, 0), r, 8, flange_col, 4.0f, 0.8f);
+	b.add_cylinder_h(c + Vector3(hw - 0.012f, 0, 0), c + Vector3(hw, 0, 0), r, 8, flange_col, 4.0f, 0.8f);
+	b.add_cylinder_h(c + Vector3(-hw + 0.010f, 0, 0), c + Vector3(hw - 0.010f, 0, 0), r * 0.72f, 8, cable_col, 5.0f, 0.1f);
+}
+
+// Compact gas-cylinder cage rack (oxygen/acetylene/welding tanks)
+inline void IndAddGasRack(MeshData &b, const Vector3 &base, const Color &c0, const Color &c1, const Color &cage_col)
+{
+	b.add_box(base + Vector3(0, 0.008f, 0), Vector3(0.11f, 0.016f, 0.07f), cage_col, 5.0f, 0.1f);
+	for (int i = -1; i <= 1; i++) {
+		Color tc = (i == 0) ? c1 : c0;
+		Vector3 bp = base + Vector3(static_cast<float>(i) * 0.032f, 0.016f, 0);
+		b.add_prism_cone(bp, 0.013f, 0.013f, 0.088f, 6, tc, 5.0f, 0.1f);
+		b.add_prism_cone(bp + Vector3(0, 0.088f, 0), 0.013f, 0.005f, 0.016f, 6, tc, 5.0f, 0.1f);
+	}
+	b.add_box(base + Vector3(0, 0.068f, 0.022f), Vector3(0.11f, 0.010f, 0.010f), cage_col, 5.0f, 0.1f);
+}
+
+// Weathered dark soot/rust collar skirt at tank/silo/stack bases
+inline void IndAddRustSkirt(MeshData &b, const Vector3 &base, float r, float h, int sides, const Color &col)
+{
+	b.add_prism_cone(base, r + 0.006f, r + 0.004f, h, sides, col, 7.0f, 0.0f);
+}
+
+// Miniature steel mine-cart / industrial rail spur with timber sleepers
+inline void IndAddRailSpur(MeshData &b, const Vector3 &p0, const Vector3 &p1, float gauge,
+	const Color &tie_col, const Color &rail_col)
+{
+	Vector3 delta = p1 - p0;
+	float len = delta.length();
+	if (len < 1e-4f) return;
+	Vector3 dir = delta / len;
+	Vector3 side = dir.cross(Vector3(0, 1, 0));
+	if (side.length() < 1e-4f) side = Vector3(1, 0, 0);
+	side.normalize();
+	float hg = gauge * 0.5f;
+	IndAddStrut(b, p0 - side * hg + Vector3(0, 0.018f, 0), p1 - side * hg + Vector3(0, 0.018f, 0), 0.014f, 0.014f, rail_col, 5.0f, 0.1f);
+	IndAddStrut(b, p0 + side * hg + Vector3(0, 0.018f, 0), p1 + side * hg + Vector3(0, 0.018f, 0), 0.014f, 0.014f, rail_col, 5.0f, 0.1f);
+	int ties = std::clamp(static_cast<int>(len / 0.09f), 2, 7);
+	for (int i = 0; i < ties; i++) {
+		float t = (static_cast<float>(i) + 0.5f) / static_cast<float>(ties);
+		Vector3 c = p0.lerp(p1, t) + Vector3(0, 0.008f, 0);
+		IndAddStrut(b, c - side * (hg + 0.025f), c + side * (hg + 0.025f), 0.026f, 0.012f, tie_col, 4.0f, 0.8f);
+	}
+}
+
+// Rustic split-rail wooden farm fence
+inline void IndAddSplitRailFence(MeshData &b, const Vector3 &p0, const Vector3 &p1, int bays, const Color &wood_col)
+{
+	if (bays < 1) bays = 1;
+	for (int i = 0; i <= bays; i++) {
+		float t = static_cast<float>(i) / static_cast<float>(bays);
+		Vector3 pp = p0.lerp(p1, t);
+		b.add_box(pp + Vector3(0, 0.055f, 0), Vector3(0.024f, 0.11f, 0.024f), ShadeCol(wood_col, 0.90f), 4.0f, 0.8f);
+	}
+	IndAddStrut(b, p0 + Vector3(0, 0.042f, 0), p1 + Vector3(0, 0.042f, 0), 0.016f, 0.016f, wood_col, 4.0f, 0.8f);
+	IndAddStrut(b, p0 + Vector3(0, 0.088f, 0), p1 + Vector3(0, 0.088f, 0), 0.016f, 0.016f, wood_col, 4.0f, 0.8f);
+}
+
+// Soft clustered farm hedgerow corner (mat=3 responds to seasonal foliage shader)
+inline void IndAddHedgeCorner(MeshData &b, const Vector3 &corner, float dir_x, float dir_z, const Color &leaf_col)
+{
+	b.add_foliage_cluster(corner + Vector3(0, 0.055f, 0), 0.068f, 0.056f, 0.068f, 6, leaf_col, 3.0f);
+	b.add_foliage_cluster(corner + Vector3(dir_x * 0.085f, 0.046f, 0), 0.058f, 0.048f, 0.052f, 6, ShadeCol(leaf_col, 0.92f), 3.0f);
+	b.add_foliage_cluster(corner + Vector3(0, 0.046f, dir_z * 0.085f), 0.052f, 0.048f, 0.058f, 6, ShadeCol(leaf_col, 1.06f), 3.0f);
+}
+
+// Vertical liquid-level sight-glass gauge on storage tank exteriors
+inline void IndAddTankSightGauge(MeshData &b, const Vector3 &tank_base, float radius, float height,
+	const Vector3 &dir, float fill_frac, const Color &frame_col, const Color &fill_col)
+{
+	Vector3 d = dir;
+	d.y = 0.0f;
+	if (d.length() < 1e-4f) d = Vector3(0, 0, 1);
+	d.normalize();
+	Vector3 gp = tank_base + d * (radius + 0.012f);
+	b.add_box(gp + Vector3(0, height * 0.5f, 0), Vector3(0.022f, height, 0.022f), frame_col, 5.0f, 0.1f);
+	float fh = height * std::clamp(fill_frac, 0.1f, 0.95f);
+	b.add_box(gp + d * 0.008f + Vector3(0, fh * 0.5f + 0.01f, 0), Vector3(0.014f, fh, 0.014f), fill_col, 6.0f, 0.85f);
+}
+
+// Wheeled molten slag ladle pot beside steel-mill blast furnace
+inline void IndAddSlagLadle(MeshData &b, const Vector3 &base, const Color &frame_col, const Color &pot_col, const Color &slag_col)
+{
+	b.add_box(base + Vector3(0, 0.028f, 0), Vector3(0.14f, 0.024f, 0.11f), frame_col, 5.0f, 0.1f);
+	for (int sx = -1; sx <= 1; sx += 2) {
+		b.add_box(base + Vector3(sx * 0.045f, 0.016f,  0.056f), Vector3(0.032f, 0.032f, 0.014f), Color(0.10f, 0.10f, 0.12f), 5.0f, 0.1f);
+		b.add_box(base + Vector3(sx * 0.045f, 0.016f, -0.056f), Vector3(0.032f, 0.032f, 0.014f), Color(0.10f, 0.10f, 0.12f), 5.0f, 0.1f);
+	}
+	b.add_prism_cone(base + Vector3(0, 0.040f, 0), 0.046f, 0.062f, 0.088f, 8, pot_col, 5.0f, 0.1f);
+	b.add_prism_cone(base + Vector3(0, 0.126f, 0), 0.052f, 0.052f, 0.010f, 8, slag_col, 6.0f, 0.90f);
+}
+
 inline void AddConstructionScaffold(MeshData &buildings, const Vector3 &tile_center, uint8_t stage)
 {
 	float h = 0.16f + 0.14f * static_cast<float>(stage);
@@ -698,9 +836,11 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 				IndAddSheaveWheel(b, top_c + Vector3(-0.11f, 0.18f, -0.06f), 0.135f, 0.055f, true, dark_steel, hazard_yellow);
 				IndAddSheaveWheel(b, top_c + Vector3( 0.11f, 0.18f,  0.06f), 0.135f, 0.055f, true, dark_steel, hazard_yellow);
 				IndAddBeacon(b, top_c + Vector3(0.16f, 0.22f, -0.14f), 0.038f);
-				// Twin tensioned hoist cables descending to winding engine house
+				// Twin tensioned hoist cables descending to winding engine house + yard rail spur & cable spool
 				IndAddStrut(b, top_c + Vector3(-0.11f, 0.20f, 0.08f), tile_center + Vector3(-0.10f, 0.22f, 0.45f), 0.012f, 0.012f, steel);
 				IndAddStrut(b, top_c + Vector3( 0.11f, 0.20f, 0.08f), tile_center + Vector3( 0.10f, 0.22f, 0.45f), 0.012f, 0.012f, steel);
+				IndAddCableSpool(b, tile_center + Vector3(0.39f, 0.0f, -0.34f), 0.045f, 0.055f, timber_wall, dark_steel);
+				IndAddRailSpur(b, tile_center + Vector3(-0.45f, 0.0f, -0.18f), tile_center + Vector3(-0.45f, 0.0f, 0.30f), 0.065f, timber_wall, steel);
 			} else if (gfx == 2) {
 				// Soot-stained brick winding engine house + clerestory + tall brick chimney (exact pos)
 				b.add_box(tile_center + Vector3(-0.04f, 0.26f, 0), Vector3(0.72f, 0.52f, 0.74f), dark_brick, 0.0f, 0.15f);
@@ -720,14 +860,16 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 					b.add_box(tile_center + Vector3(-0.435f, 0.09f, i * 0.28f), Vector3(0.036f, 0.18f, 0.036f), dark_steel, 5.0f, 0.8f);
 				}
 				Color coal(0.10f, 0.10f, 0.12f);
+				IndAddYardPad(b, tile_center, 0.90f, 0.90f, Color(0.18f, 0.18f, 0.20f), 7.0f, 0.0f, false, false);
 				b.add_prism_cone(tile_center + Vector3(-0.14f, 0, -0.10f), 0.30f, 0.04f, 0.38f, 8, coal, 7.0f, 0.0f);
 				b.add_prism_cone(tile_center + Vector3( 0.16f, 0,  0.14f), 0.28f, 0.04f, 0.30f, 7, ShadeCol(coal, 1.15f), 7.0f, 0.0f);
 				b.add_prism_cone(tile_center + Vector3( 0.14f, 0, -0.18f), 0.22f, 0.03f, 0.25f, 6, ShadeCol(coal, 1.25f), 7.0f, 0.0f);
 				IndAddConveyorGallery(b, tile_center + Vector3(-0.42f, 0.10f, -0.36f), tile_center + Vector3(-0.14f, 0.42f, -0.10f), 0.10f, 0.045f, dark_steel, coal, tile_center.y, false);
 				if (gfx == 4) {
-					IndAddWorkTruck(b, tile_center + Vector3(0.28f, 0, 0.24f), 2.35f, hazard_yellow, dark_steel, true);
+					IndAddWorkTruck(b, tile_center + Vector3(0.28f, 0.016f, 0.24f), 2.35f, hazard_yellow, dark_steel, true);
 				} else {
-					IndAddPalletCrates(b, tile_center + Vector3(0.28f, 0, 0.28f), 0.4f, timber_wall, dark_steel, hazard_yellow, 1);
+					IndAddPalletCrates(b, tile_center + Vector3(0.28f, 0.016f, 0.28f), 0.4f, timber_wall, dark_steel, hazard_yellow, 1);
+					IndAddGasRack(b, tile_center + Vector3(-0.26f, 0.016f, 0.28f), Color(0.18f, 0.44f, 0.66f), hazard_red, dark_steel);
 				}
 			} else {
 				// Coal tipple / sorting shed + elevated hooded conveyor gallery + hazard dock
@@ -761,10 +903,13 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 				IndAddCoolingBands(b, tile_center + Vector3(0, 0.14f, 0), 0.36f, 0.24f, 0.68f, 3, dark_concrete);
 				b.add_prism_cone(tile_center + Vector3(0, 0.82f, 0), 0.24f, 0.29f, 0.32f, 12, ShadeCol(concrete, 1.04f), 5.0f, 0.1f);
 				IndAddCoolingBands(b, tile_center + Vector3(0, 0.82f, 0), 0.24f, 0.29f, 0.32f, 1, hazard_red);
-				// Crown parapet ring + dark hollow opening + aviation beacon
+				// Crown parapet ring + dark hollow opening + aviation beacon + basin water-intake return pipes
 				b.add_prism_cone(tile_center + Vector3(0, 1.11f, 0), 0.305f, 0.305f, 0.032f, 12, dark_concrete, 5.0f, 0.1f);
 				b.add_prism_cone(tile_center + Vector3(0, 1.13f, 0), 0.24f, 0.24f, 0.020f, 12, Color(0.08f, 0.09f, 0.11f), 7.0f, 0.0f);
 				IndAddBeacon(b, tile_center + Vector3(0.28f, 1.15f, 0.0f), 0.038f);
+				IndAddPipeRun(b, tile_center + Vector3(0.36f, 0.045f, 0.14f), tile_center + Vector3(0.47f, 0.045f, 0.14f), 0.032f, dark_concrete, dark_steel);
+				IndAddPipeRun(b, tile_center + Vector3(0.36f, 0.045f, -0.14f), tile_center + Vector3(0.47f, 0.045f, -0.14f), 0.032f, pipe_blue, dark_steel);
+				IndAddRustSkirt(b, tile_center + Vector3(0, 0.0f, 0), 0.44f, 0.032f, 12, Color(0.34f, 0.34f, 0.32f));
 			} else if (gfx == 8) {
 				// Brick & glass turbine hall + clerestory + twin towering red/white smokestacks (exact anchors!)
 				b.add_box(tile_center + Vector3(0, 0.30f, 0.06f), Vector3(0.84f, 0.60f, 0.68f), brick, 0.0f, 0.15f);
@@ -787,7 +932,9 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 					IndAddPipeRun(b, tile_center + Vector3(s * 0.22f, 0.58f, -0.10f), sb + Vector3(0, 0.06f, 0), 0.045f, dark_steel, steel);
 					IndAddBeacon(b, sb + Vector3(s * 0.052f, 0.815f, 0), 0.036f);
 					IndAddCagedLadder(b, sb + Vector3(s * 0.082f, 0.02f, 0), 0.72f, Vector3(static_cast<float>(s), 0, 0), dark_steel, true);
+					IndAddRustSkirt(b, sb, 0.085f, 0.08f, 10, Color(0.30f, 0.28f, 0.26f));
 				}
+				IndAddCableSpool(b, tile_center + Vector3(0.35f, 0.0f, -0.34f), 0.044f, 0.052f, timber_wall, dark_steel);
 			} else if (gfx == 9) {
 				// Boiler house + coal bunker + external dust cyclones + trestle feed conveyor
 				b.add_box(tile_center + Vector3(0, 0.24f, 0), Vector3(0.76f, 0.48f, 0.72f), Color(0.54f, 0.52f, 0.50f), 5.0f, 0.1f);
@@ -799,43 +946,50 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 				IndAddConveyorGallery(b, tile_center + Vector3(-0.42f, 0.12f, 0.34f), tile_center + Vector3(0.24f, 0.53f, -0.18f), 0.16f, 0.065f, dark_steel, Color(0.11f, 0.11f, 0.13f), tile_center.y, true);
 				b.add_prism_cone(tile_center + Vector3(-0.26f, 0, 0.26f), 0.22f, 0.04f, 0.24f, 7, Color(0.11f, 0.11f, 0.13f), 7.0f, 0.0f);
 			} else {
-				// High-voltage electrical transformer substation + finned radiators + ceramic insulators + lattice gantry pylons
-				b.add_box(tile_center + Vector3(0, 0.04f, 0), Vector3(0.88f, 0.08f, 0.88f), Color(0.50f, 0.52f, 0.54f), 5.0f, 0.1f);
+				// High-voltage electrical transformer substation + finned radiators + ceramic insulators + sagging catenary power cables
+				b.add_box(tile_center + Vector3(0, 0.04f, 0), Vector3(0.88f, 0.08f, 0.88f), Color(0.48f, 0.50f, 0.52f), 5.0f, 0.1f);
+				IndAddYardPad(b, tile_center + Vector3(0, 0.072f, 0), 0.80f, 0.80f, Color(0.42f, 0.43f, 0.45f), 5.0f, 0.1f, false, true, true, 0.34f);
 				// Chain-link corner posts & perimeter rail
 				for (int sx = -1; sx <= 1; sx += 2) {
-					IndAddStrut(b, tile_center + Vector3(sx * 0.41f, 0.14f, -0.41f), tile_center + Vector3(sx * 0.41f, 0.14f, 0.41f), 0.012f, 0.012f, steel);
-					IndAddStrut(b, tile_center + Vector3(-0.41f, 0.14f, sx * 0.41f), tile_center + Vector3(0.41f, 0.14f, sx * 0.41f), 0.012f, 0.012f, steel);
+					for (int sz = -1; sz <= 1; sz += 2) {
+						b.add_box(tile_center + Vector3(sx * 0.41f, 0.135f, sz * 0.41f), Vector3(0.022f, 0.12f, 0.022f), steel, 5.0f, 0.1f);
+					}
+					IndAddStrut(b, tile_center + Vector3(sx * 0.41f, 0.18f, -0.41f), tile_center + Vector3(sx * 0.41f, 0.18f, 0.41f), 0.012f, 0.012f, steel, 5.0f, 0.1f);
+					IndAddStrut(b, tile_center + Vector3(-0.41f, 0.18f, sx * 0.41f), tile_center + Vector3(0.41f, 0.18f, sx * 0.41f), 0.012f, 0.012f, steel, 5.0f, 0.1f);
 				}
 				for (int i = -1; i <= 1; i += 2) {
 					Vector3 tb = tile_center + Vector3(i * 0.22f, 0.08f, 0.14f);
-					b.add_box(tb + Vector3(0, 0.12f, 0), Vector3(0.24f, 0.24f, 0.24f), Color(0.34f, 0.40f, 0.36f), 5.0f, 0.8f);
+					b.add_box(tb + Vector3(0, 0.12f, 0), Vector3(0.24f, 0.24f, 0.24f), Color(0.34f, 0.40f, 0.36f), 5.0f, 0.1f);
 					// Cooling radiator fins
 					for (int f = -1; f <= 1; f++) {
-						b.add_box(tb + Vector3(f * 0.08f, 0.12f, 0.135f), Vector3(0.022f, 0.18f, 0.045f), dark_steel, 5.0f, 0.8f);
+						b.add_box(tb + Vector3(f * 0.08f, 0.12f, 0.135f), Vector3(0.022f, 0.18f, 0.045f), dark_steel, 5.0f, 0.1f);
 					}
 					// Multi-ribbed ceramic HV bushings
 					for (int bi = -1; bi <= 1; bi += 2) {
 						Vector3 bp = tb + Vector3(bi * 0.06f, 0.24f, -0.02f);
 						b.add_prism_cone(bp, 0.026f, 0.016f, 0.15f, 6, sky_glass, 6.0f, 0.2f);
-						b.add_prism_cone(bp + Vector3(0, 0.05f, 0), 0.036f, 0.036f, 0.012f, 6, Color(0.58f, 0.34f, 0.24f), 5.0f, 0.8f);
-						b.add_prism_cone(bp + Vector3(0, 0.10f, 0), 0.032f, 0.032f, 0.012f, 6, Color(0.58f, 0.34f, 0.24f), 5.0f, 0.8f);
+						b.add_prism_cone(bp + Vector3(0, 0.05f, 0), 0.036f, 0.036f, 0.012f, 6, Color(0.58f, 0.34f, 0.24f), 5.0f, 0.1f);
+						b.add_prism_cone(bp + Vector3(0, 0.10f, 0), 0.032f, 0.032f, 0.012f, 6, Color(0.58f, 0.34f, 0.24f), 5.0f, 0.1f);
 					}
 					// Lattice steel A-frame pylon legs
 					Vector3 pl0 = tile_center + Vector3(i * 0.32f, 0.08f, -0.28f);
 					Vector3 pl1 = tile_center + Vector3(i * 0.32f, 0.08f, -0.16f);
 					Vector3 pt = tile_center + Vector3(i * 0.32f, 0.66f, -0.22f);
-					IndAddStrut(b, pl0, pt, 0.030f, 0.030f, steel);
-					IndAddStrut(b, pl1, pt, 0.030f, 0.030f, steel);
-					IndAddStrut(b, pl0.lerp(pt, 0.5f), pl1.lerp(pt, 0.5f), 0.018f, 0.018f, steel);
+					IndAddStrut(b, pl0, pt, 0.030f, 0.030f, steel, 5.0f, 0.1f);
+					IndAddStrut(b, pl1, pt, 0.030f, 0.030f, steel, 5.0f, 0.1f);
+					IndAddStrut(b, pl0.lerp(pt, 0.5f), pl1.lerp(pt, 0.5f), 0.018f, 0.018f, steel, 5.0f, 0.1f);
 				}
-				// Crossarm truss + hanging glass insulator strings + yellow busbars
-				IndAddStrut(b, tile_center + Vector3(-0.38f, 0.60f, -0.22f), tile_center + Vector3(0.38f, 0.60f, -0.22f), 0.042f, 0.042f, steel);
-				IndAddStrut(b, tile_center + Vector3(-0.36f, 0.66f, -0.22f), tile_center + Vector3(0.36f, 0.66f, -0.22f), 0.022f, 0.022f, steel);
+				// Crossarm truss + hanging ceramic insulator strings + sagging catenary power cables
+				IndAddStrut(b, tile_center + Vector3(-0.38f, 0.60f, -0.22f), tile_center + Vector3(0.38f, 0.60f, -0.22f), 0.042f, 0.042f, steel, 5.0f, 0.1f);
+				IndAddStrut(b, tile_center + Vector3(-0.36f, 0.66f, -0.22f), tile_center + Vector3(0.36f, 0.66f, -0.22f), 0.022f, 0.022f, steel, 5.0f, 0.1f);
 				for (int wire = -1; wire <= 1; wire++) {
 					Vector3 anchor = tile_center + Vector3(wire * 0.22f, 0.60f, -0.22f);
 					b.add_box(anchor - Vector3(0, 0.045f, 0), Vector3(0.026f, 0.065f, 0.026f), sky_glass, 6.0f, 0.2f);
-					IndAddStrut(b, tile_center + Vector3(wire * 0.22f, 0.44f, 0.14f), anchor - Vector3(0, 0.07f, 0), 0.014f, 0.014f, hazard_yellow);
+					IndAddSagCable(b, tile_center + Vector3(wire * 0.22f, 0.45f, 0.12f), anchor - Vector3(0, 0.07f, 0), 0.045f, 0.012f, dark_steel, 4);
 				}
+				// Horizontal overhead bus jumper sagging across pylons
+				IndAddSagCable(b, tile_center + Vector3(-0.32f, 0.66f, -0.22f), tile_center + Vector3(0.32f, 0.66f, -0.22f), 0.042f, 0.010f, dark_steel, 4);
+				IndAddCableSpool(b, tile_center + Vector3(0.0f, 0.088f, 0.28f), 0.042f, 0.052f, timber_wall, dark_steel);
 				IndAddHazardStripe(b, tile_center + Vector3(0, 0.095f, 0.415f), Vector3(0.30f, 0.028f, 0.022f), true, hazard_yellow, dark_steel, 4);
 			}
 			break;
@@ -863,6 +1017,8 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 				IndAddPipeRun(b, tile_center + Vector3(0.10f, 0.62f, -0.12f), cyc + Vector3(0, 0.30f, 0), 0.042f, steel, dark_steel);
 				IndAddPipeRun(b, cyc, tile_center + Vector3(0.28f, 0.08f, -0.24f), 0.032f, dark_steel, steel);
 				IndAddLoadingDock(b, tile_center + Vector3(0.06f, 0, 0.36f), Vector3(0, 0, 1), 0.28f, 0.20f, rust_steel, timber_wall, hazard_yellow, dark_steel);
+				IndAddYardPad(b, tile_center + Vector3(-0.34f, 0, 0.0f), 0.26f, 0.36f, Color(0.76f, 0.64f, 0.36f), 4.0f, 0.2f);
+				IndAddCableSpool(b, tile_center + Vector3(-0.34f, 0, 0.34f), 0.042f, 0.050f, timber_wall, dark_steel);
 			} else if (gfx == 12) {
 				// Brick Timber Drying Kiln Shed + twin silver exhaust vents + stickered blonde plank stacks + forklift
 				b.add_box(tile_center + Vector3(-0.08f, 0.20f, -0.06f), Vector3(0.62f, 0.40f, 0.56f), Color(0.58f, 0.30f, 0.22f), 5.0f, 0.1f);
@@ -898,6 +1054,11 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 					float y = 0.055f + tier * 0.088f;
 					b.add_box(tile_center + Vector3(0, y, -0.14f), Vector3(0.56f, 0.060f, 0.22f), lumber_blonde, 4.0f, 0.8f);
 					b.add_box(tile_center + Vector3(0, y,  0.14f), Vector3(0.56f, 0.060f, 0.22f), ShadeCol(lumber_blonde, 0.90f), 4.0f, 0.8f);
+					// Dark steel bundling straps wrapping sawn plank stacks
+					for (int bs = -1; bs <= 1; bs += 2) {
+						b.add_box(tile_center + Vector3(bs * 0.16f, y, -0.14f), Vector3(0.012f, 0.064f, 0.226f), dark_steel, 5.0f, 0.1f);
+						b.add_box(tile_center + Vector3(bs * 0.16f, y,  0.14f), Vector3(0.012f, 0.064f, 0.226f), dark_steel, 5.0f, 0.1f);
+					}
 					if (tier < 2) {
 						for (int sx = -1; sx <= 1; sx++) {
 							b.add_box(tile_center + Vector3(sx * 0.20f, y + 0.037f, -0.14f), Vector3(0.022f, 0.015f, 0.23f), bark_brown, 4.0f, 0.8f);
@@ -992,6 +1153,9 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 				IndAddTankStairWrap(b, tile_center + Vector3(0, 0.05f, 0), 0.35f, 0.41f, 8, 0.25f, 1.85f, steel, hazard_yellow);
 				IndAddPipeRun(b, tile_center + Vector3(-0.34f, 0.12f, 0.26f), tile_center + Vector3(-0.46f, 0.12f, 0.26f), 0.032f, steel, dark_steel);
 				IndAddValveWheel(b, tile_center + Vector3(-0.38f, 0.15f, 0.26f), 0.026f, true, dark_steel, hazard_red);
+				IndAddRustSkirt(b, tile_center + Vector3(0, 0.05f, 0), 0.35f, 0.048f, 14, Color(0.32f, 0.29f, 0.27f));
+				IndAddTankSightGauge(b, tile_center + Vector3(0, 0.05f, 0), 0.35f, 0.36f, Vector3(0.4f, 0, 1.0f), 0.68f, dark_steel, Color(0.20f, 0.72f, 0.44f));
+				IndAddYardPad(b, tile_center + Vector3(-0.36f, 0.042f, 0.26f), 0.16f, 0.14f, Color(0.16f, 0.16f, 0.18f), 7.0f, 0.0f);
 			} else if (gfx == 19) {
 				// Twin Silver Fractional Distillation Towers (EXACT anchors) + tray catwalk rings, overhead vapor elbow, vertical risers & caged ladder
 				for (int i = 0; i < 2; i++) {
@@ -1008,6 +1172,8 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 					Vector3 rdir = (i == 0) ? Vector3(-1, 0, 0) : Vector3(1, 0, 0);
 					IndAddPipeRun(b, tp + rdir * (r + 0.028f) + Vector3(0, 0.14f, 0), tp + rdir * (r + 0.028f) + Vector3(0, th * 0.90f, 0), 0.022f, pipe_blue, dark_steel, true, true);
 					IndAddCagedLadder(b, tp + Vector3(0, 0.08f, r + 0.015f), th * 0.82f, Vector3(0, 0, 1), dark_steel, true);
+					IndAddRustSkirt(b, tp + Vector3(0, 0.08f, 0), r, 0.06f, 12, Color(0.32f, 0.30f, 0.28f));
+					IndAddTankSightGauge(b, tp + Vector3(0, 0.08f, 0), r, th * 0.36f, -rdir, (i == 0) ? 0.76f : 0.54f, dark_steel, Color(0.88f, 0.62f, 0.18f));
 					IndAddBeacon(b, tp + Vector3(0, th + 0.09f, 0), 0.036f);
 				}
 				// Horizontal exchanger drum + flanged bridge pipes
@@ -1036,6 +1202,8 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 				b.add_box(tile_center + Vector3(-0.14f, 0.04f, 0.16f), Vector3(0.04f, 0.08f, 0.14f), dark_concrete, 5.0f, 0.1f);
 				b.add_box(tile_center + Vector3( 0.14f, 0.04f, 0.16f), Vector3(0.04f, 0.08f, 0.14f), dark_concrete, 5.0f, 0.1f);
 				IndAddBarrelCluster(b, tile_center + Vector3(-0.28f, 0, -0.26f), hazard_red, hazard_yellow, pipe_blue);
+				IndAddYardPad(b, tile_center + Vector3(0.0f, 0, 0.0f), 0.84f, 0.74f, Color(0.28f, 0.28f, 0.30f), 5.0f, 0.1f, false, true, true, -0.34f);
+				IndAddGasRack(b, tile_center + Vector3(0.32f, 0.016f, -0.24f), Color(0.18f, 0.44f, 0.66f), hazard_yellow, dark_steel);
 			} else if (gfx == 21) {
 				// Iconic Gleaming White LPG Horton Spherical Pressure Tank on 6 X-braced legs + spiral ladder + top platform + bund curb
 				b.add_box(tile_center + Vector3(0, 0.035f, 0), Vector3(0.86f, 0.07f, 0.86f), dark_concrete, 5.0f, 0.1f);
@@ -1097,8 +1265,9 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 				b.add_box(tile_center + Vector3(-0.14f, 0.24f,  0.125f), Vector3(0.42f, 0.14f, 0.02f), sky_glass, 6.0f, 0.2f);
 				b.add_box(tile_center + Vector3(-0.14f, 0.42f, -0.14f), Vector3(0.60f, 0.04f, 0.56f), dark_concrete, 5.0f, 0.1f);
 				b.add_box(tile_center + Vector3(-0.24f, 0.48f, -0.16f), Vector3(0.16f, 0.08f, 0.16f), steel, 5.0f, 0.8f);
-				// Loading gantry canopy + hazard stripes + hanging loading arms
-				b.add_box(tile_center + Vector3(0.22f, 0.28f, 0.18f), Vector3(0.44f, 0.04f, 0.46f), hazard_yellow, 5.0f, 0.8f);
+				// Loading gantry canopy (matte yellow enamel so sunlit tops stay rich yellow) + hazard stripes + oil-drip pad
+				IndAddYardPad(b, tile_center + Vector3(0.22f, 0, 0.18f), 0.44f, 0.48f, Color(0.26f, 0.27f, 0.29f), 5.0f, 0.1f, false, false);
+				b.add_box(tile_center + Vector3(0.22f, 0.28f, 0.18f), Vector3(0.44f, 0.04f, 0.46f), ShadeCol(hazard_yellow, 0.90f), 5.0f, 0.1f);
 				IndAddHazardStripe(b, tile_center + Vector3(0.22f, 0.305f, 0.405f), Vector3(0.44f, 0.03f, 0.02f), true, hazard_yellow, dark_steel, 6);
 				for (int sz = -1; sz <= 1; sz += 2) {
 					b.add_box(tile_center + Vector3(0.22f, 0.14f, 0.18f + sz * 0.18f), Vector3(0.05f, 0.28f, 0.05f), dark_steel, 5.0f, 0.8f);
@@ -1239,6 +1408,7 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 				IndAddLoadingDock(b, tile_center + Vector3(-0.20f, 0, 0.22f), Vector3(0, 0, 1), 0.28f, 0.22f, dark_steel, steel, hazard_yellow, dark_steel);
 				IndAddLoadingDock(b, tile_center + Vector3( 0.20f, 0, 0.22f), Vector3(0, 0, 1), 0.28f, 0.22f, dark_steel, steel, hazard_yellow, dark_steel);
 				IndAddPalletCrates(b, tile_center + Vector3(-0.22f, 0.05f, 0.27f), 0.08f, lumber_blonde, Color(0.62f, 0.44f, 0.28f), dark_steel, 2);
+				IndAddGasRack(b, tile_center + Vector3(0.38f, 0.0f, 0.34f), Color(0.18f, 0.44f, 0.66f), hazard_red, dark_steel);
 				IndAddForklift(b, tile_center + Vector3(0.20f, 0.0f, 0.40f), 0.0f, hazard_yellow, dark_steel, &lumber_blonde);
 			} else {
 				// Factory administration + trestle water tank with cross-bracing & ladder
@@ -1261,6 +1431,7 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 				b.add_prism_cone(wt + Vector3(0, 0.39f, 0), 0.115f, 0.115f, 0.22f, 10, steel, 5.0f, 0.8f);
 				b.add_prism_cone(wt + Vector3(0, 0.61f, 0), 0.125f, 0.01f, 0.08f, 10, dark_steel, 2.0f, 0.8f);
 				IndAddBarrelCluster(b, tile_center + Vector3(0.28f, 0, -0.22f), hazard_red, pipe_blue, hazard_yellow);
+				IndAddCableSpool(b, tile_center + Vector3(0.28f, 0, -0.02f), 0.042f, 0.050f, timber_wall, dark_steel);
 			}
 			break;
 		}
@@ -1283,7 +1454,8 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 					b.add_cylinder_h(p + Vector3(0, 0, -0.11f), p + Vector3(0, 0, 0.11f), 0.095f, 10, white_tank, 5.0f, 0.1f, &lumber_blonde, 4.0f, 0.7f);
 					b.add_cylinder_h(p + Vector3(0, 0, -0.118f), p + Vector3(0, 0, 0.118f), 0.032f, 6, dark_steel, 5.0f, 0.8f);
 				}
-				// Stacked top paper reel
+				// Stacked top paper reel + yellow safety forklift lane
+				IndAddYardPad(b, tile_center + Vector3(0, 0, 0.22f), 0.84f, 0.36f, Color(0.42f, 0.43f, 0.45f), 5.0f, 0.1f, false, true, true, 0.14f);
 				Vector3 ptop = tile_center + Vector3(-0.12f, 0.26f, 0.24f);
 				b.add_cylinder_h(ptop + Vector3(0, 0, -0.11f), ptop + Vector3(0, 0, 0.11f), 0.092f, 10, white_tank, 5.0f, 0.1f, &lumber_blonde, 4.0f, 0.7f);
 			} else if (sub == 2) {
@@ -1316,19 +1488,21 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 
 		case 8: { // Steel Mill (gfx 52..57): Blast furnace w/ molten hearth & skip hoist, Cowper stoves w/ bustles & chimney, glowing rolling hall, yellow gantry crane & coiled steel!
 			if (gfx == 52) {
-				// Blast Furnace Tower + glowing orange molten hearth + bustle ring + inclined skip hoist + catwalk + beacon
-				b.add_box(tile_center + Vector3(0, 0.12f, 0), Vector3(0.84f, 0.24f, 0.84f), dark_steel, 5.0f, 0.8f);
-				b.add_prism_cone(tile_center + Vector3(0, 0.24f, 0), 0.32f, 0.22f, 0.72f, 12, rust_steel, 5.0f, 0.8f);
-				b.add_prism_cone(tile_center + Vector3(0, 0.96f, 0), 0.24f, 0.14f, 0.32f, 12, dark_steel, 5.0f, 0.8f);
+				// Blast Furnace Tower (matte cast-iron plinth & crown to prevent sky-glare) + soot skirt + molten runner + slag ladle!
+				b.add_box(tile_center + Vector3(0, 0.12f, -0.02f), Vector3(0.84f, 0.24f, 0.72f), dark_steel, 5.0f, 0.1f);
+				IndAddRustSkirt(b, tile_center + Vector3(0, 0.24f, 0), 0.32f, 0.09f, 12, Color(0.26f, 0.20f, 0.17f));
+				b.add_prism_cone(tile_center + Vector3(0, 0.24f, 0), 0.32f, 0.22f, 0.72f, 12, rust_steel, 5.0f, 0.1f);
+				b.add_prism_cone(tile_center + Vector3(0, 0.96f, 0), 0.24f, 0.14f, 0.32f, 12, dark_steel, 5.0f, 0.1f);
 				// Bustle hot-blast pipe ring + upper service catwalks
 				IndAddRingCatwalk(b, tile_center + Vector3(0, 0.42f, 0), 0.29f, 0.37f, 10, dark_steel, hazard_red, false);
 				IndAddRingCatwalk(b, tile_center + Vector3(0, 0.95f, 0), 0.23f, 0.29f, 10, dark_steel, hazard_yellow, true);
 				// Twin downcomer pipes curving off crown
 				IndAddPipeRun(b, tile_center + Vector3(-0.18f, 1.18f, 0), tile_center + Vector3(-0.34f, 0.44f, 0), 0.048f, dark_steel, rust_steel, true, true);
 				IndAddPipeRun(b, tile_center + Vector3( 0.18f, 1.18f, 0), tile_center + Vector3( 0.34f, 0.44f, 0), 0.048f, dark_steel, rust_steel, true, true);
-				// Glowing orange molten tap trough & hearth glow
-				b.add_box(tile_center + Vector3(0, 0.18f, 0.425f), Vector3(0.32f, 0.18f, 0.05f), Color(1.0f, 0.45f, 0.08f), 6.0f, 0.9f);
-				b.add_box(tile_center + Vector3(0, 0.06f, 0.44f), Vector3(0.14f, 0.04f, 0.08f), Color(1.0f, 0.62f, 0.12f), 6.0f, 0.9f);
+				// Glowing orange molten tap trough, runner channel & wheeled slag ladle pot clear of plinth
+				b.add_box(tile_center + Vector3(0, 0.17f, 0.355f), Vector3(0.30f, 0.16f, 0.045f), Color(1.0f, 0.45f, 0.08f), 6.0f, 0.9f);
+				b.add_box(tile_center + Vector3(0, 0.045f, 0.39f), Vector3(0.16f, 0.042f, 0.10f), Color(1.0f, 0.56f, 0.10f), 6.0f, 0.9f);
+				IndAddSlagLadle(b, tile_center + Vector3(0.28f, 0.0f, 0.41f), dark_steel, Color(0.32f, 0.28f, 0.26f), Color(1.0f, 0.48f, 0.08f));
 				// Inclined raw-ore skip hoist track climbing to crown
 				IndAddStrut(b, tile_center + Vector3(-0.38f, 0.12f, -0.34f), tile_center + Vector3(-0.08f, 1.24f, -0.10f), 0.08f, 0.04f, steel);
 				IndAddBeacon(b, tile_center + Vector3(0.12f, 1.30f, 0), 0.038f);
@@ -1345,6 +1519,8 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 				IndAddPipeRun(b, tile_center + Vector3(0.0f, 0.62f, 0.06f), tile_center + Vector3(0.24f, 0.20f, 0.28f), 0.038f, dark_steel, steel);
 				IndAddCagedLadder(b, tile_center + Vector3(-0.24f, 0.08f, 0.06f), 0.66f, Vector3(0, 0, 1), steel, true);
 				IndAddChimneyDetail(b, tile_center + Vector3(0.24f, 0.0f, 0.28f), 0.09f, 0.06f, 1.15f, dark_brick, 0.0f, 0.15f, hazard_red, white_tank, true, true, Vector3(1, 0, 1));
+				IndAddGasRack(b, tile_center + Vector3(-0.32f, 0.0f, 0.22f), Color(0.18f, 0.44f, 0.66f), hazard_red, dark_steel);
+				IndAddYardPad(b, tile_center + Vector3(0, 0, 0.41f), 0.80f, 0.10f, Color(0.36f, 0.36f, 0.38f), 5.0f, 0.1f, false, true, true, 0.0f);
 			} else if (gfx == 54 || gfx == 55) {
 				// Long Dark Iron Rolling Mill Hall + glowing furnace monitor + buttresses + dock
 				b.add_box(tile_center + Vector3(0, 0.24f, -0.02f), Vector3(0.88f, 0.48f, 0.78f), dark_steel, 2.0f, 0.8f);
@@ -1359,23 +1535,24 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 					IndAddLoadingDock(b, tile_center + Vector3(0, 0, 0.37f), Vector3(0, 0, 1), 0.36f, 0.24f, dark_steel, rust_steel, hazard_yellow, dark_steel);
 				}
 			} else {
-				// Yellow Overhead Gantry Bridge Crane w/ trolley & cables + chocked rows of gleaming Steel Coils & ingot stacks!
+				// Yellow Overhead Gantry Bridge Crane (matte painted enamel to avoid sunlit glare) + walkway + steel coils!
 				b.add_box(tile_center + Vector3(0, 0.02f, 0), Vector3(0.90f, 0.04f, 0.90f), dark_concrete, 5.0f, 0.1f);
+				b.add_box(tile_center + Vector3(0, 0.042f, 0.37f), Vector3(0.76f, 0.004f, 0.042f), Color(0.84f, 0.66f, 0.16f), 5.0f, 0.1f);
 				// Crane rail tracks
-				b.add_box(tile_center + Vector3(-0.38f, 0.045f, 0), Vector3(0.05f, 0.02f, 0.82f), dark_steel, 5.0f, 0.8f);
-				b.add_box(tile_center + Vector3( 0.38f, 0.045f, 0), Vector3(0.05f, 0.02f, 0.82f), dark_steel, 5.0f, 0.8f);
+				b.add_box(tile_center + Vector3(-0.38f, 0.045f, 0), Vector3(0.05f, 0.02f, 0.82f), dark_steel, 5.0f, 0.1f);
+				b.add_box(tile_center + Vector3( 0.38f, 0.045f, 0), Vector3(0.05f, 0.02f, 0.82f), dark_steel, 5.0f, 0.1f);
 				for (int sx = -1; sx <= 1; sx += 2) {
 					Vector3 lf = tile_center + Vector3(sx * 0.38f, 0.04f,  0.34f);
 					Vector3 lb = tile_center + Vector3(sx * 0.38f, 0.04f, -0.34f);
-					b.add_box(lf + Vector3(0, 0.26f, 0), Vector3(0.055f, 0.52f, 0.055f), hazard_yellow, 5.0f, 0.8f);
-					b.add_box(lb + Vector3(0, 0.26f, 0), Vector3(0.055f, 0.52f, 0.055f), hazard_yellow, 5.0f, 0.8f);
-					IndAddStrut(b, lf + Vector3(0, 0.48f, 0), lb + Vector3(0, 0.48f, 0), 0.05f, 0.05f, hazard_yellow);
+					b.add_box(lf + Vector3(0, 0.26f, 0), Vector3(0.055f, 0.52f, 0.055f), ShadeCol(hazard_yellow, 0.92f), 5.0f, 0.1f);
+					b.add_box(lb + Vector3(0, 0.26f, 0), Vector3(0.055f, 0.52f, 0.055f), ShadeCol(hazard_yellow, 0.92f), 5.0f, 0.1f);
+					IndAddStrut(b, lf + Vector3(0, 0.48f, 0), lb + Vector3(0, 0.48f, 0), 0.05f, 0.05f, ShadeCol(hazard_yellow, 0.92f), 5.0f, 0.1f);
 					IndAddCrossBraceQuad(b, lf, lb, lf + Vector3(0, 0.48f, 0), lb + Vector3(0, 0.48f, 0), 0.012f, dark_steel);
 				}
 				// Twin box girder bridge + operator cab + hoist trolley & magnet hook
-				b.add_box(tile_center + Vector3(0, 0.55f, -0.05f), Vector3(0.82f, 0.075f, 0.05f), hazard_yellow, 5.0f, 0.8f);
-				b.add_box(tile_center + Vector3(0, 0.55f,  0.05f), Vector3(0.82f, 0.075f, 0.05f), hazard_yellow, 5.0f, 0.8f);
-				b.add_box(tile_center + Vector3(0.04f, 0.59f, 0), Vector3(0.14f, 0.06f, 0.16f), dark_steel, 5.0f, 0.8f);
+				b.add_box(tile_center + Vector3(0, 0.55f, -0.05f), Vector3(0.82f, 0.075f, 0.05f), ShadeCol(hazard_yellow, 0.92f), 5.0f, 0.1f);
+				b.add_box(tile_center + Vector3(0, 0.55f,  0.05f), Vector3(0.82f, 0.075f, 0.05f), ShadeCol(hazard_yellow, 0.92f), 5.0f, 0.1f);
+				b.add_box(tile_center + Vector3(0.04f, 0.59f, 0), Vector3(0.14f, 0.06f, 0.16f), dark_steel, 5.0f, 0.1f);
 				b.add_box(tile_center + Vector3(0.24f, 0.48f, 0.09f), Vector3(0.10f, 0.09f, 0.08f), sky_glass, 6.0f, 0.2f);
 				IndAddStrut(b, tile_center + Vector3(0.04f, 0.56f, 0), tile_center + Vector3(0.04f, 0.28f, 0), 0.012f, 0.012f, dark_steel);
 				b.add_box(tile_center + Vector3(0.04f, 0.27f, 0), Vector3(0.07f, 0.025f, 0.07f), hazard_red, 5.0f, 0.8f);
@@ -1405,9 +1582,17 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 				IndAddStrut(b, tile_center + Vector3(-0.11f, 0.05f, 0.415f), tile_center + Vector3(0.11f, 0.28f, 0.415f), 0.018f, 0.012f, trim_w, 5.0f, 0.1f);
 				IndAddStrut(b, tile_center + Vector3( 0.11f, 0.05f, 0.415f), tile_center + Vector3(-0.11f, 0.28f, 0.415f), 0.018f, 0.012f, trim_w, 5.0f, 0.1f);
 				b.add_box(tile_center + Vector3(0, 0.40f, 0.398f), Vector3(0.16f, 0.14f, 0.02f), trim_w, 5.0f, 0.1f);
-				// Roof cupola
+				// Roof cupola + golden weathercock vane + split-rail corner fence + milk churns + hedgerow
 				b.add_box(tile_center + Vector3(0, 0.77f, 0), Vector3(0.16f, 0.12f, 0.16f), barn_red, 4.0f, 0.8f);
 				b.add_pitched_roof(tile_center + Vector3(0, 0.83f, 0), 0.20f, 0.20f, 0.08f, false, slate_roof, 2.0f, 0.52f);
+				b.add_box(tile_center + Vector3(0, 0.945f, 0), Vector3(0.014f, 0.07f, 0.014f), dark_steel, 5.0f, 0.1f);
+				b.add_box(tile_center + Vector3(0, 0.975f, 0), Vector3(0.088f, 0.016f, 0.014f), hazard_yellow, 5.0f, 0.1f);
+				// Dirt yard apron + silver milk churns beside sliding barn doors
+				IndAddYardPad(b, tile_center + Vector3(0, 0, 0.42f), 0.52f, 0.12f, Color(0.56f, 0.46f, 0.34f), 7.0f, 0.0f);
+				b.add_prism_cone(tile_center + Vector3(-0.24f, 0.016f, 0.435f), 0.020f, 0.016f, 0.056f, 6, steel, 5.0f, 0.1f);
+				b.add_prism_cone(tile_center + Vector3(-0.19f, 0.016f, 0.44f), 0.020f, 0.016f, 0.056f, 6, steel, 5.0f, 0.1f);
+				IndAddSplitRailFence(b, tile_center + Vector3(-0.44f, 0, -0.44f), tile_center + Vector3(0.44f, 0, -0.44f), 3, timber_wall);
+				IndAddHedgeCorner(b, tile_center + Vector3(0.40f, 0, 0.38f), -1.0f, -1.0f, Color(0.18f, 0.44f, 0.16f));
 			} else if (gfx == 34) {
 				// Twin White Grain Silos w/ hoop ribs, red domes, overhead auger, exterior chute & caged ladder
 				for (int s = 0; s < 2; s++) {
@@ -1417,10 +1602,12 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 					IndAddCoolingBands(b, sp, 0.15f, 0.15f, sh, 3, steel);
 					b.add_prism_cone(sp + Vector3(0, sh, 0), 0.16f, 0.012f, 0.14f, 12, Color(0.74f, 0.24f, 0.18f), 2.0f, 0.8f);
 					IndAddCagedLadder(b, sp + Vector3(0, 0.02f, 0.16f), sh * 0.94f, Vector3(0, 0, 1), steel, false);
+					IndAddRustSkirt(b, sp, 0.15f, 0.06f, 12, Color(0.40f, 0.36f, 0.32f));
 				}
 				IndAddPipeRun(b, tile_center + Vector3(-0.18f, 0.78f, -0.12f), tile_center + Vector3(0.20f, 0.66f, 0.14f), 0.028f, steel, dark_steel);
-				// Inclined unloading grain auger spout
+				// Inclined unloading grain auger spout + rear split-rail fence
 				IndAddPipeRun(b, tile_center + Vector3(-0.34f, 0.08f, 0.20f), tile_center + Vector3(-0.18f, 0.48f, -0.02f), 0.026f, steel, dark_steel);
+				IndAddSplitRailFence(b, tile_center + Vector3(-0.44f, 0, -0.42f), tile_center + Vector3(0.44f, 0, -0.42f), 3, timber_wall);
 			} else if (gfx == 35) {
 				// Farmhouse with terracotta roof, porch overhang, stone chimney & picket fence
 				Color stucco(0.86f, 0.80f, 0.68f);
@@ -1433,6 +1620,8 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 				b.add_box(tile_center + Vector3(-0.18f, 0.08f, 0.34f), Vector3(0.026f, 0.16f, 0.026f), white_tank, 5.0f, 0.1f);
 				b.add_box(tile_center + Vector3( 0.18f, 0.08f, 0.34f), Vector3(0.026f, 0.16f, 0.026f), white_tank, 5.0f, 0.1f);
 				IndAddBollards(b, tile_center + Vector3(-0.36f, 0, 0.40f), tile_center + Vector3(0.36f, 0, 0.40f), 5, 0.07f, white_tank, stucco);
+				IndAddHedgeCorner(b, tile_center + Vector3(-0.38f, 0, -0.36f), 1.0f, 1.0f, Color(0.18f, 0.46f, 0.16f));
+				IndAddHedgeCorner(b, tile_center + Vector3( 0.38f, 0, -0.36f), -1.0f, 1.0f, Color(0.18f, 0.46f, 0.16f));
 			} else if (gfx == 36) {
 				// Wooden post-and-rail fenced livestock paddock + water trough + cows (no windows on cows!)
 				for (int px = -1; px <= 1; px++) {
@@ -1459,19 +1648,25 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 					b.add_box(cp + Vector3(0.068f, 0.015f, 0), Vector3(0.042f, 0.040f, 0.040f), (c == 0) ? Color(0.18f, 0.16f, 0.15f) : cc, 5.0f, 0.1f);
 				}
 			} else if (gfx == 37) {
-				// Open Timber Hay Shed + Stacked Golden Cylindrical Hay Bales + parked green tractor!
+				// Open Timber Hay Shed + Packed Dirt Yard Pad + Extra Hay Bales + Tractor + Rustic Fence & Hedge!
 				Color hay(0.84f, 0.68f, 0.24f);
+				IndAddYardPad(b, tile_center + Vector3(0.0f, 0, 0.04f), 0.84f, 0.80f, Color(0.56f, 0.46f, 0.34f), 7.0f, 0.0f);
 				for (int px = -1; px <= 1; px += 2) {
 					for (int pz = -1; pz <= 1; pz += 2) {
 						b.add_box(tile_center + Vector3(-0.10f + px * 0.26f, 0.16f, -0.16f + pz * 0.18f), Vector3(0.036f, 0.32f, 0.036f), timber_wall, 4.0f, 0.8f);
 					}
 				}
 				b.add_pitched_roof(tile_center + Vector3(-0.10f, 0.32f, -0.16f), 0.62f, 0.44f, 0.12f, true, rust_steel, 2.0f, 0.8f);
-				b.add_cylinder_h(tile_center + Vector3(-0.24f, 0.085f, -0.16f), tile_center + Vector3(-0.06f, 0.085f, -0.16f), 0.082f, 8, hay, 4.0f, 0.8f);
-				b.add_cylinder_h(tile_center + Vector3(-0.02f, 0.085f, -0.16f), tile_center + Vector3( 0.14f, 0.085f, -0.16f), 0.082f, 8, ShadeCol(hay, 0.92f), 4.0f, 0.8f);
-				b.add_cylinder_h(tile_center + Vector3(-0.14f, 0.21f, -0.16f), tile_center + Vector3( 0.04f, 0.21f, -0.16f), 0.082f, 8, ShadeCol(hay, 1.06f), 4.0f, 0.8f);
-				IndAddTractor(b, tile_center + Vector3(0.18f, 0, 0.24f), 2.8f, Color(0.18f, 0.56f, 0.22f), dark_steel, hazard_yellow);
-				b.add_cylinder_h(tile_center + Vector3(-0.24f, 0.08f, 0.24f), tile_center + Vector3(-0.08f, 0.08f, 0.24f), 0.075f, 8, hay, 4.0f, 0.8f);
+				b.add_cylinder_h(tile_center + Vector3(-0.24f, 0.095f, -0.16f), tile_center + Vector3(-0.06f, 0.095f, -0.16f), 0.082f, 8, hay, 4.0f, 0.8f);
+				b.add_cylinder_h(tile_center + Vector3(-0.02f, 0.095f, -0.16f), tile_center + Vector3( 0.14f, 0.095f, -0.16f), 0.082f, 8, ShadeCol(hay, 0.92f), 4.0f, 0.8f);
+				b.add_cylinder_h(tile_center + Vector3(-0.14f, 0.22f, -0.16f), tile_center + Vector3( 0.04f, 0.22f, -0.16f), 0.082f, 8, ShadeCol(hay, 1.06f), 4.0f, 0.8f);
+				IndAddTractor(b, tile_center + Vector3(0.18f, 0.016f, 0.24f), 2.8f, Color(0.18f, 0.56f, 0.22f), dark_steel, hazard_yellow);
+				b.add_cylinder_h(tile_center + Vector3(-0.24f, 0.09f, 0.24f), tile_center + Vector3(-0.08f, 0.09f, 0.24f), 0.075f, 8, hay, 4.0f, 0.8f);
+				// Stacked square hay bales beside shed
+				b.add_box(tile_center + Vector3(0.28f, 0.056f, -0.18f), Vector3(0.14f, 0.08f, 0.09f), ShadeCol(hay, 0.96f), 4.0f, 0.8f);
+				b.add_box(tile_center + Vector3(0.28f, 0.132f, -0.18f), Vector3(0.13f, 0.072f, 0.085f), ShadeCol(hay, 1.08f), 4.0f, 0.8f);
+				IndAddSplitRailFence(b, tile_center + Vector3(-0.44f, 0, -0.44f), tile_center + Vector3(0.44f, 0, -0.44f), 3, timber_wall);
+				IndAddHedgeCorner(b, tile_center + Vector3(-0.40f, 0, 0.38f), 1.0f, -1.0f, Color(0.18f, 0.44f, 0.16f));
 			} else {
 				// True X-braced Farm Windmill + 8-vane multi-blade rotor + tail vane + greenhouse/crop rows!
 				Vector3 wm = tile_center + Vector3(-0.20f, 0, -0.20f);
@@ -1518,8 +1713,11 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 					b.add_box(gh + Vector3(rx, 0.072f, -0.083f), Vector3(0.010f, 0.064f, 0.010f), gh_frame, 5.0f, 0.1f);
 					b.add_box(gh + Vector3(rx, 0.072f,  0.083f), Vector3(0.010f, 0.064f, 0.010f), gh_frame, 5.0f, 0.1f);
 				}
-				// Framed doorway on east gable end
+				// Framed doorway on east gable end + raised roof vent hatch + split-rail fence + hedge corner
 				b.add_box(gh + Vector3(0.163f, 0.064f, 0), Vector3(0.012f, 0.084f, 0.056f), timber_wall, 4.0f, 0.8f);
+				b.add_box(gh + Vector3(-0.04f, 0.172f, 0.026f), Vector3(0.075f, 0.016f, 0.044f), gh_frame, 5.0f, 0.1f);
+				IndAddSplitRailFence(b, tile_center + Vector3(-0.44f, 0, -0.44f), tile_center + Vector3(0.44f, 0, -0.44f), 3, timber_wall);
+				IndAddHedgeCorner(b, tile_center + Vector3(-0.38f, 0, 0.36f), 1.0f, -1.0f, Color(0.18f, 0.46f, 0.16f));
 			}
 			break;
 		}
@@ -1563,6 +1761,8 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 				b.add_box(tile_center + Vector3(-0.34f, 0.08f, 0.24f), Vector3(0.18f, 0.16f, 0.18f), rust_steel, 2.0f, 0.8f);
 				IndAddConveyorGallery(b, tile_center + Vector3(-0.28f, 0.16f, 0.20f), tile_center + Vector3(-0.16f, 0.35f, -0.12f), 0.09f, 0.036f, dark_steel, Color(0.32f, 0.56f, 0.44f), tile_center.y, false);
 				IndAddWorkTruck(b, tile_center + Vector3(0.22f, 0, -0.26f), 0.45f, hazard_yellow, Color(0.58f, 0.32f, 0.18f), true);
+				IndAddCableSpool(b, tile_center + Vector3(-0.32f, 0, -0.34f), 0.042f, 0.050f, timber_wall, dark_steel);
+				IndAddRailSpur(b, tile_center + Vector3(0.06f, 0, -0.42f), tile_center + Vector3(0.42f, 0, -0.42f), 0.06f, timber_wall, steel);
 			}
 			break;
 		}
@@ -1697,14 +1897,17 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 				b.add_prism_cone(dg, 0.145f, 0.145f, 0.72f, 12, white_tank, 5.0f, 0.8f);
 				b.add_prism_cone(dg + Vector3(0, 0.72f, 0), 0.145f, 0.05f, 0.08f, 12, steel, 5.0f, 0.8f);
 				IndAddRingCatwalk(b, dg + Vector3(0, 0.62f, 0), 0.145f, 0.20f, 8, dark_steel, hazard_yellow, true);
+				IndAddRustSkirt(b, dg, 0.145f, 0.06f, 12, Color(0.34f, 0.32f, 0.30f));
 				IndAddPipeRun(b, dg + Vector3(0.14f, 0.58f, 0), tile_center + Vector3(0.26f, 0.58f, -0.22f), 0.034f, steel, dark_steel);
+				IndAddGasRack(b, tile_center + Vector3(0.32f, 0.0f, 0.32f), Color(0.18f, 0.44f, 0.66f), hazard_yellow, dark_steel);
 			} else if (gfx == 68 || gfx == 69) {
 				// Pale woodchip conical heap + pulpwood log deck + woodchip conveyor
 				b.add_prism_cone(tile_center + Vector3(-0.16f, 0, -0.14f), 0.30f, 0.03f, 0.36f, 9, lumber_blonde, 4.0f, 0.2f);
 				IndAddConveyorGallery(b, tile_center + Vector3(-0.42f, 0.10f, 0.24f), tile_center + Vector3(-0.16f, 0.38f, -0.14f), 0.09f, 0.04f, steel, lumber_blonde, tile_center.y, false);
 				AddLogStack(b, tile_center + Vector3(0.18f, 0, 0.18f), 0.46f, 0.05f, true, bark_brown, lumber_blonde, 3);
 			} else if (gfx == 70 || gfx == 71) {
-				// Loading bay + stacked giant white paper reels + forklift
+				// Loading bay + stacked giant white paper reels + yellow forklift lane
+				IndAddYardPad(b, tile_center + Vector3(0, 0, 0.24f), 0.84f, 0.36f, Color(0.42f, 0.43f, 0.45f), 5.0f, 0.1f, false, true, true, 0.15f);
 				b.add_box(tile_center + Vector3(0, 0.20f, -0.18f), Vector3(0.82f, 0.40f, 0.42f), concrete, 5.0f, 0.1f);
 				IndAddLoadingDock(b, tile_center + Vector3(0, 0, 0.03f), Vector3(0, 0, 1), 0.36f, 0.20f, Color(0.28f, 0.42f, 0.56f), steel, hazard_yellow, dark_steel);
 				for (int i = 0; i < 3; i++) {
@@ -1780,11 +1983,12 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 				b.add_box(tile_center + Vector3(-0.16f, 0.15f, 0.26f), Vector3(0.05f, 0.30f, 0.05f), timber_wall, 4.0f, 0.8f);
 				b.add_box(tile_center + Vector3( 0.16f, 0.15f, 0.26f), Vector3(0.05f, 0.30f, 0.05f), timber_wall, 4.0f, 0.8f);
 				b.add_box(tile_center + Vector3( 0.0f, 0.30f, 0.26f), Vector3(0.40f, 0.055f, 0.06f), timber_wall, 4.0f, 0.8f);
-				// Narrow mine cart rails & tiny ore cart
-				IndAddStrut(b, tile_center + Vector3(-0.06f, 0.02f, 0.16f), tile_center + Vector3(-0.06f, 0.02f, 0.44f), 0.016f, 0.016f, steel);
-				IndAddStrut(b, tile_center + Vector3( 0.06f, 0.02f, 0.16f), tile_center + Vector3( 0.06f, 0.02f, 0.44f), 0.016f, 0.016f, steel);
-				b.add_box(tile_center + Vector3(0, 0.075f, 0.34f), Vector3(0.14f, 0.08f, 0.16f), dark_steel, 5.0f, 0.8f);
+				// Narrow mine cart rail spur w/ timber sleepers + ore cart + spare pit-props
+				IndAddRailSpur(b, tile_center + Vector3(0.0f, 0.0f, 0.16f), tile_center + Vector3(0.0f, 0.0f, 0.45f), 0.11f, timber_wall, steel);
+				b.add_box(tile_center + Vector3(0, 0.075f, 0.34f), Vector3(0.14f, 0.08f, 0.16f), dark_steel, 5.0f, 0.1f);
 				b.add_box(tile_center + Vector3(0, 0.12f, 0.34f), Vector3(0.12f, 0.03f, 0.13f), Color(0.92f, 0.74f, 0.18f), 5.0f, 0.8f);
+				b.add_cylinder_h(tile_center + Vector3(-0.34f, 0.03f, 0.28f), tile_center + Vector3(-0.20f, 0.03f, 0.40f), 0.026f, 6, bark_brown, 4.0f, 0.2f);
+				b.add_cylinder_h(tile_center + Vector3(-0.32f, 0.07f, 0.30f), tile_center + Vector3(-0.18f, 0.07f, 0.42f), 0.026f, 6, bark_brown, 4.0f, 0.2f);
 			} else {
 				b.add_prism_cone(tile_center + Vector3(-0.14f, 0, -0.06f), 0.30f, 0.05f, 0.28f, 8, Color(0.56f, 0.48f, 0.36f), 7.0f, 0.0f);
 				b.add_prism_cone(tile_center + Vector3( 0.18f, 0,  0.14f), 0.18f, 0.02f, 0.22f, 6, Color(0.92f, 0.74f, 0.16f), 5.0f, 0.8f);
@@ -1848,8 +2052,11 @@ inline void AddDetailedIndustry(MeshData &b, const Godot3DTileData &td, Godot3DC
 				b.add_prism_cone(tile_center + Vector3( 0.18f, 0,  0.14f), 0.28f, 0.03f, 0.30f, 7, ShadeCol(hematite, 0.84f), 7.0f, 0.0f);
 				b.add_box(tile_center + Vector3(-0.38f, 0.08f, 0), Vector3(0.06f, 0.16f, 0.72f), dark_steel, 5.0f, 0.8f);
 				IndAddHazardStripe(b, tile_center + Vector3(-0.38f, 0.16f, 0.34f), Vector3(0.08f, 0.03f, 0.06f), false, hazard_yellow, dark_steel, 2);
+				IndAddYardPad(b, tile_center, 0.90f, 0.90f, Color(0.40f, 0.20f, 0.13f), 7.0f, 0.0f);
 				if (sub % 4 == 2) {
-					IndAddWorkTruck(b, tile_center + Vector3(0.24f, 0, -0.24f), 2.1f, hazard_yellow, hematite, true);
+					IndAddWorkTruck(b, tile_center + Vector3(0.24f, 0.016f, -0.24f), 2.1f, hazard_yellow, hematite, true);
+				} else {
+					IndAddGasRack(b, tile_center + Vector3(0.28f, 0.016f, -0.28f), Color(0.18f, 0.44f, 0.66f), hazard_red, dark_steel);
 				}
 			} else if (sub % 4 == 1) {
 				// Elevated domed iron-ore loading hopper silo + trestle frame + chute funnel

@@ -60,11 +60,11 @@ float aa_line(float x, float center, float half_w, float fw_x) {
 
 vec3 sky_env_reflection(vec3 refl_dir) {
 	float h = clamp(refl_dir.y, -1.0, 1.0);
-	vec3 ground_b = vec3(0.09, 0.10, 0.10);
-	vec3 horizon = vec3(0.56, 0.68, 0.80);
-	vec3 zenith = vec3(0.14, 0.32, 0.62);
-	vec3 sky = mix(horizon, zenith, smoothstep(0.0, 0.65, max(h, 0.0)));
-	return mix(ground_b, sky, smoothstep(-0.18, 0.12, h));
+	vec3 ground_b = vec3(0.09, 0.095, 0.09);
+	vec3 horizon = vec3(0.54, 0.68, 0.84);
+	vec3 zenith = vec3(0.11, 0.28, 0.58);
+	vec3 sky = mix(horizon, zenith, smoothstep(0.0, 0.62, max(h, 0.0)));
+	return mix(ground_b, sky, smoothstep(-0.18, 0.10, h));
 }
 
 void vertex() {
@@ -99,7 +99,7 @@ void fragment() {
 
 	float rough = 0.84;
 	float metal = 0.03;
-	float spec = 0.36;
+	float spec = 0.34;
 	float clearcoat = 0.0;
 	float cc_rough = 0.25;
 	vec3 emit = vec3(0.0);
@@ -107,18 +107,18 @@ void fragment() {
 	vec2 bump = vec2(0.0);
 
 	if (mat_id == 0) {
-		// Brick / Stone / Stucco / Clapboard Building Walls with mortar, weathering, framed glass & lively interiors
+		// Brick / Stone / Stucco / Clapboard Building Walls with deeper recess AO, weathering & cozy interiors
 		if (is_wall > 0.45) {
 			float lum = dot(COLOR.rgb, vec3(0.299, 0.587, 0.114));
-			float base_ao = mix(0.70, 1.0, smoothstep(0.0, 0.14, v_uv.y));
+			float base_ao = mix(0.66, 1.0, smoothstep(0.0, 0.16, v_uv.y));
 			float streak_n = fbm2(vec2(v_world_pos.x * 3.8 + v_world_pos.z * 3.8, v_uv.y * 1.4));
-			float damp = (1.0 - smoothstep(0.0, 0.16, v_uv.y)) * (0.35 + 0.65 * streak_n);
-			col *= base_ao * mix(1.0, 0.90, damp * 0.45);
-			col = mix(col, col * vec3(0.84, 0.90, 0.78), damp * 0.12);
+			float damp = (1.0 - smoothstep(0.0, 0.18, v_uv.y)) * (0.35 + 0.65 * streak_n);
+			float patina_macro = (fbm2(v_world_pos.xz * 1.8 + vec2(v_uv.y * 2.2)) - 0.5) * 0.14;
+			col *= base_ao * (1.0 + patina_macro) * mix(1.0, 0.88, damp * 0.50);
+			col = mix(col, col * vec3(0.80, 0.88, 0.72), damp * 0.18);
 
-			// Masonry / Stucco / Clapboard surface micro-detail with Nyquist attenuation
 			if (v_detail < 0.30) {
-				// Era-authentic matte running-bond brick courses with per-brick kiln color shift
+				// Warm varied running-bond brick courses with kiln shift & recessed mortar
 				float row = floor(v_uv.y * 18.0);
 				vec2 brk_uv = vec2(v_uv.x * 10.0 + mod(row, 2.0) * 0.5, v_uv.y * 18.0);
 				vec2 bf = fract(brk_uv);
@@ -126,18 +126,18 @@ void fragment() {
 				float nyq_b = 1.0 - smoothstep(0.28, 0.80, max(bfw.x, bfw.y));
 				float brk_rnd = hash21(floor(brk_uv));
 				float brk_tint_r = hash21(floor(brk_uv) + vec2(7.3, 19.1));
-				float mortar_x = smoothstep(0.065 - bfw.x, 0.065 + bfw.x, bf.x) * (1.0 - smoothstep(0.955 - bfw.x, 0.955 + bfw.x, bf.x));
-				float mortar_y = smoothstep(0.08 - bfw.y, 0.08 + bfw.y, bf.y) * (1.0 - smoothstep(0.94 - bfw.y, 0.94 + bfw.y, bf.y));
+				float mortar_x = smoothstep(0.068 - bfw.x, 0.068 + bfw.x, bf.x) * (1.0 - smoothstep(0.952 - bfw.x, 0.952 + bfw.x, bf.x));
+				float mortar_y = smoothstep(0.082 - bfw.y, 0.082 + bfw.y, bf.y) * (1.0 - smoothstep(0.938 - bfw.y, 0.938 + bfw.y, bf.y));
 				float mortar = mix(0.92, mortar_x * mortar_y, nyq_b);
-				float grit = (value_noise(v_uv * 48.0) - 0.5) * nyq_b;
-				vec3 brk_hue = mix(vec3(0.90, 0.84, 0.80), vec3(1.12, 1.02, 0.94), brk_tint_r);
-				vec3 mortar_col = mix(col * 0.56, vec3(0.32, 0.30, 0.27), 0.32);
-				vec3 brick_col = col * brk_hue * (0.86 + 0.26 * mix(0.5, brk_rnd, nyq_b) + grit * 0.14);
+				float grit = (value_noise(v_uv * 50.0) - 0.5) * nyq_b;
+				vec3 brk_hue = mix(vec3(0.86, 0.79, 0.75), vec3(1.16, 1.02, 0.90), brk_tint_r);
+				vec3 mortar_col = mix(col * 0.52, vec3(0.30, 0.28, 0.25), 0.34);
+				vec3 brick_col = col * brk_hue * (0.84 + 0.30 * mix(0.5, brk_rnd, nyq_b) + grit * 0.16);
 				col = mix(mortar_col, brick_col, mortar);
-				bump += vec2((0.5 - bf.x), (0.5 - bf.y)) * (1.0 - mortar) * 0.20 * nyq_b;
-				bump += noise_grad(v_uv * 34.0, 0.14) * 0.05 * nyq_b;
+				bump += vec2((0.5 - bf.x), (0.5 - bf.y)) * (1.0 - mortar) * 0.22 * nyq_b;
+				bump += noise_grad(v_uv * 34.0, 0.14) * 0.06 * nyq_b;
 				rough = mix(0.96, 0.88 + grit * 0.06, mortar);
-				spec = 0.28;
+				spec = 0.26;
 			} else if (v_detail > 0.65) {
 				// Painted horizontal timber clapboard siding
 				float c_y = v_uv.y * 22.0;
@@ -146,20 +146,19 @@ void fragment() {
 				float cf = fract(c_y);
 				float lap = mix(0.92, smoothstep(0.08 - fw_c, 0.08 + fw_c, cf), nyq_c);
 				float grain = (value_noise(vec2(v_uv.x * 8.0, v_uv.y * 48.0)) - 0.5) * nyq_c;
-				col *= mix(0.74, 0.96 + 0.10 * cf + grain * 0.08, lap);
-				bump += vec2(0.0, (cf - 0.5) * 0.10 - (1.0 - lap) * 0.20) * nyq_c;
+				col *= mix(0.70, 0.96 + 0.12 * cf + grain * 0.09, lap);
+				bump += vec2(0.0, (cf - 0.5) * 0.12 - (1.0 - lap) * 0.22) * nyq_c;
 				rough = 0.84;
-				spec = 0.32;
+				spec = 0.30;
 			} else {
-				// Textured trowel stucco / sandstone plaster with faint rain weathering
+				// Aged lime-plaster stucco / sandstone with trowel texture & faint weathering
 				vec2 g_uv = v_uv * 24.0;
 				float nyq_g = 1.0 - smoothstep(0.28, 0.80, max(fwidth(g_uv.x), fwidth(g_uv.y)));
-				float macro = (fbm2(v_world_pos.xz * 2.2 + vec2(v_uv.y * 2.4)) - 0.5) * 0.10;
 				float grain = (value_noise(g_uv) - 0.5) * nyq_g;
-				col *= 1.0 + grain * 0.13 + macro;
-				bump += noise_grad(v_uv * 20.0, 0.12) * 0.08 * nyq_g;
-				rough = 0.86;
-				spec = 0.30;
+				col *= 1.0 + grain * 0.15;
+				bump += noise_grad(v_uv * 20.0, 0.12) * 0.09 * nyq_g;
+				rough = 0.88;
+				spec = 0.28;
 			}
 
 			// Floor ledge cornices, sills, lintels & recessed derivative-antialiased window bays
@@ -176,69 +175,68 @@ void fragment() {
 				float by = floor(wuv.y) + wall_id * 23.0;
 
 				float ledge_m = (1.0 - smoothstep(0.08 - wfw.y, 0.08 + wfw.y, fy)) * nyq_w;
-				float under_ledge_ao = (1.0 - smoothstep(0.08, 0.17, fy)) * smoothstep(0.06, 0.09, fy) * nyq_w;
-				float sill_m = aa_box(vec2(fx, fy), vec2(0.17, 0.14), vec2(0.83, 0.23), wfw) * nyq_w;
-				float lintel_m = aa_box(vec2(fx, fy), vec2(0.18, 0.84), vec2(0.82, 0.91), wfw) * nyq_w;
+				float under_ledge_ao = (1.0 - smoothstep(0.08, 0.19, fy)) * smoothstep(0.06, 0.09, fy) * nyq_w;
+				float sill_m = aa_box(vec2(fx, fy), vec2(0.16, 0.13), vec2(0.84, 0.22), wfw) * nyq_w;
+				float sill_drip = aa_box(vec2(fx, fy), vec2(0.18, 0.09), vec2(0.82, 0.14), wfw) * nyq_w;
+				float lintel_m = aa_box(vec2(fx, fy), vec2(0.17, 0.84), vec2(0.83, 0.91), wfw) * nyq_w;
 				float frame_m = aa_box(vec2(fx, fy), vec2(0.20, 0.22), vec2(0.80, 0.85), wfw) * nyq_w;
 				float glass_m = aa_box(vec2(fx, fy), vec2(0.26, 0.27), vec2(0.74, 0.79), wfw) * nyq_w;
-				float mull_x = aa_line(fx, 0.5, 0.028, wfw.x);
-				float mull_y = aa_line(fy, 0.54, 0.026, wfw.y);
+				float mull_x = aa_line(fx, 0.5, 0.026, wfw.x);
+				float mull_y = aa_line(fy, 0.54, 0.024, wfw.y);
 				float mull_m = clamp(mull_x + mull_y, 0.0, 1.0) * glass_m;
 
-				col *= mix(1.0, 1.11, ledge_m);
-				col *= mix(1.0, 0.82, under_ledge_ao);
-				bump.y -= 0.14 * ledge_m;
+				col *= mix(1.0, 1.10, ledge_m);
+				col *= mix(1.0, 0.76, under_ledge_ao);
+				col *= mix(1.0, 0.82, sill_drip * (1.0 - sill_m));
+				bump.y -= 0.15 * ledge_m;
 
 				float frame_only = max(frame_m - glass_m, 0.0);
-				col = mix(col, col * 0.52, frame_only);
-				rough = mix(rough, 0.56, frame_only);
+				col = mix(col, col * 0.44, frame_only);
+				rough = mix(rough, 0.58, frame_only);
 
 				float sill_only = sill_m * (1.0 - glass_m);
-				col = mix(col, col * 0.90 + vec3(0.03), sill_only);
-				bump.y += 0.18 * sill_only;
+				col = mix(col, col * 0.88 + vec3(0.03), sill_only);
+				bump.y += 0.20 * sill_only;
 
 				float lintel_only = lintel_m * (1.0 - glass_m);
-				col = mix(col, col * 0.76, lintel_only);
-				bump.y -= 0.14 * lintel_only;
+				col = mix(col, col * 0.72, lintel_only);
+				bump.y -= 0.16 * lintel_only;
 
 				float room_rnd = hash21(vec2(bx, by));
 				float room_rnd2 = hash21(vec2(bx * 1.7 + 11.3, by * 2.3 + 5.1));
 				vec3 env_r = sky_env_reflection(refl_w);
-				vec3 dark_glass = mix(vec3(0.022, 0.042, 0.080), env_r * 0.34, 0.42 + fresnel_g * 0.45);
-				// Subtle interior top-edge overhang darkening
-				dark_glass *= mix(0.95, 0.65, smoothstep(0.68, 0.79, fy));
+				vec3 dark_glass = mix(vec3(0.018, 0.036, 0.072), env_r * 0.36, 0.44 + fresnel_g * 0.46);
+				// Deeper window-reveal top overhang AO
+				dark_glass *= mix(0.96, 0.52, smoothstep(0.64, 0.79, fy));
 
 				vec3 lit_emit = vec3(0.0);
 				float cozy = clamp(season_winter + season_autumn * 0.55, 0.0, 1.0);
-				float lit_thresh = mix(0.74, 0.56, cozy);
+				float lit_thresh = mix(0.76, 0.57, cozy);
 				float shimmer = 0.92 + 0.08 * sin(t * (0.7 + room_rnd2 * 1.4) + room_rnd * 42.0);
 				if (room_rnd > lit_thresh) {
-					// Warm varied tungsten/amber occupied room with subtle curtain sides (cozier in autumn/winter)
-					vec3 warm_a = vec3(0.42, 0.27, 0.11);
-					vec3 warm_b = vec3(0.48, 0.39, 0.21);
-					vec3 warm_int = mix(warm_a, warm_b, room_rnd2) * mix(0.84, 1.08, 1.0 - fy);
+					vec3 warm_a = vec3(0.42, 0.26, 0.10);
+					vec3 warm_b = vec3(0.46, 0.36, 0.18);
+					vec3 warm_int = mix(warm_a, warm_b, room_rnd2) * mix(0.82, 1.06, 1.0 - fy);
 					float drape = smoothstep(0.28, 0.40, fx) * smoothstep(0.72, 0.60, fx);
-					warm_int *= mix(0.70, 1.06, drape);
-					dark_glass = mix(dark_glass, warm_int, 0.78);
-					lit_emit = warm_int * ((0.58 + 0.22 * cozy) * shimmer);
-				} else if (room_rnd > (lit_thresh - 0.06) && room_rnd2 > 0.55) {
-					// Subtle cool blue-white room shimmer (TV / daylight fluorescent)
+					warm_int *= mix(0.66, 1.04, drape);
+					dark_glass = mix(dark_glass, warm_int, 0.80);
+					lit_emit = warm_int * ((0.56 + 0.24 * cozy) * shimmer);
+				} else if (room_rnd > (lit_thresh - 0.05) && room_rnd2 > 0.58) {
 					float tv = 0.78 + 0.22 * sin(t * 3.1 + room_rnd2 * 50.0) * sin(t * 1.7 + bx);
-					vec3 cool_int = vec3(0.16, 0.24, 0.34);
+					vec3 cool_int = vec3(0.15, 0.22, 0.32);
 					dark_glass = mix(dark_glass, cool_int, 0.65);
-					lit_emit = cool_int * (0.36 * tv);
+					lit_emit = cool_int * (0.34 * tv);
 				} else if (room_rnd > 0.46) {
-					// Varied blinds / curtains in unlit daytime rooms
 					float blind_h = 0.48 + room_rnd2 * 0.22;
-					float slat = 0.90 + 0.10 * sin(fy * 55.0) * nyq_w;
-					vec3 blind_col = mix(vec3(0.22, 0.21, 0.18), vec3(0.16, 0.19, 0.17), step(0.6, room_rnd2)) * slat;
+					float slat = 0.88 + 0.12 * sin(fy * 55.0) * nyq_w;
+					vec3 blind_col = mix(vec3(0.20, 0.19, 0.16), vec3(0.14, 0.17, 0.16), step(0.6, room_rnd2)) * slat;
 					if (fy > blind_h) {
-						dark_glass = mix(dark_glass, blind_col, 0.62);
+						dark_glass = mix(dark_glass, blind_col, 0.60);
 					}
 				}
 
 				float pane_m = max(glass_m - mull_m, 0.0);
-				col = mix(col, mix(col, dark_glass, 0.92), pane_m);
+				col = mix(col, mix(col, dark_glass, 0.94), pane_m);
 				rough = mix(rough, 0.06, pane_m);
 				metal = mix(metal, 0.28, pane_m);
 				spec = mix(spec, 0.95, pane_m);
@@ -247,71 +245,98 @@ void fragment() {
 				emit = mix(emit, lit_emit, pane_m);
 				bump *= (1.0 - pane_m);
 
-				col = mix(col, vec3(0.16, 0.15, 0.14), mull_m);
+				col = mix(col, vec3(0.14, 0.13, 0.12), mull_m);
 				rough = mix(rough, 0.48, mull_m);
 			}
 		} else {
-			// Flat concrete/stone top ledges & caps
 			float grit = (fbm2(v_world_pos.xz * 8.0) - 0.5) * 0.10;
-			col *= 0.94 + grit;
+			col *= 0.93 + grit;
 			rough = 0.86;
 			spec = 0.30;
 		}
 	} else if (mat_id == 1) {
-		// Glass Curtain-Wall Office Towers: spandrel bands, bowed pane sky reflections & lit ceiling troffers
+		// Film-miniature Skyscraper Curtain-Wall Towers: fine multi-pane mullions, louver bands, slab shadows & realistic desk bays
 		if (is_wall > 0.45) {
-			vec2 guv_scaled = vec2(v_uv.x * 5.0, v_uv.y * 4.2);
+			vec2 guv_scaled = vec2(v_uv.x * 8.0, v_uv.y * 5.8);
 			vec2 gfw = max(fwidth(guv_scaled), vec2(0.002));
 			float nyq_c = 1.0 - smoothstep(0.32, 0.80, max(gfw.x, gfw.y));
 			float gx = fract(guv_scaled.x);
 			float gy = fract(guv_scaled.y);
+			float row_idx = floor(guv_scaled.y);
+
 			vec2 wn_xz = normalize(w_n.xz + vec2(1e-5, 0.0));
 			float wall_id = floor(dot(v_world_pos.xz, wn_xz) * 3.7 + 0.19);
 			float side_id = floor(w_n.x * 2.0 + 0.5) * 3.0 + floor(w_n.z * 2.0 + 0.5);
+			// Split each mullion bay into smaller realistic suite/office keys (zero diagonal cuts!)
 			float bx = floor(guv_scaled.x) + side_id * 17.0;
-			float by = floor(guv_scaled.y) + wall_id * 23.0;
+			float by = row_idx + wall_id * 23.0;
 
-			float edge_x = 1.0 - aa_box(vec2(gx, 0.5), vec2(0.10, 0.0), vec2(0.90, 1.0), vec2(gfw.x, 0.001));
-			float edge_y = 1.0 - smoothstep(0.13 - gfw.y, 0.13 + gfw.y, gy);
-			float transom = aa_line(gy, 0.34, 0.018, gfw.y) * 0.72;
-			float mull_m = clamp(max(max(edge_x, edge_y), transom), 0.0, 1.0) * nyq_c;
+			float edge_x = 1.0 - aa_box(vec2(gx, 0.5), vec2(0.075, 0.0), vec2(0.925, 1.0), vec2(gfw.x, 0.001));
+			float sub_mull = aa_line(gx, 0.50, 0.020, gfw.x) * 0.72;
+			float edge_y = 1.0 - smoothstep(0.11 - gfw.y, 0.11 + gfw.y, gy);
+			float transom = aa_line(gy, 0.30, 0.016, gfw.y) * 0.75;
+			float mull_m = clamp(max(max(edge_x, sub_mull), max(edge_y, transom)), 0.0, 1.0) * nyq_c;
 			float pane_m = 1.0 - mull_m;
 
 			float lit = hash21(vec2(bx, by));
 			float lit2 = hash21(vec2(bx * 1.3 + 4.1, by * 2.1 + 9.7));
-			float spandrel = 1.0 - smoothstep(0.28 - gfw.y, 0.34 + gfw.y, gy);
+			float spandrel = 1.0 - smoothstep(0.24 - gfw.y, 0.30 + gfw.y, gy);
+			float slab_ao = (1.0 - smoothstep(0.84, 0.99, gy)) * 0.38;
 
-			// Slight heat-tempered glass bow per pane so adjacent tower windows catch sky differently
-			vec3 pane_n = normalize(w_n + vec3((lit - 0.5) * 0.06, (lit2 - 0.5) * 0.05, 0.0));
+			// Dark architectural mechanical louver band every 6th floor above ground lobby
+			bool is_mech_floor = (v_uv.y > 0.65 && mod(row_idx, 6.0) > 4.5);
+
+			// Slight tempered-glass bow per pane so sky reflection shimmers across the facade
+			vec3 pane_n = normalize(w_n + vec3((lit - 0.5) * 0.055, (lit2 - 0.5) * 0.045, 0.0));
 			vec3 env_r = sky_env_reflection(reflect(-w_view, pane_n));
-			vec3 glass_tint = mix(col * 0.22 + env_r * 0.42, col * 0.32 + env_r * 0.54, gy);
-			glass_tint = mix(glass_tint, col * 0.13 + vec3(0.01, 0.02, 0.04), spandrel * 0.78);
+			vec3 glass_tint = mix(col * 0.18 + env_r * 0.44, col * 0.28 + env_r * 0.58, gy);
+			glass_tint *= (1.0 - slab_ao);
+			// Subtle vertical blinds inside unlit panes
+			float blinds = smoothstep(0.45, 0.75, sin(gx * 25.13)) * step(0.42, lit2) * nyq_c;
+			glass_tint = mix(glass_tint, glass_tint * 0.78 + vec3(0.045, 0.048, 0.052), blinds * 0.38 * (1.0 - spandrel));
+			glass_tint = mix(glass_tint, col * 0.11 + vec3(0.012, 0.020, 0.036), spandrel * 0.84);
 
 			vec3 off_emit = vec3(0.0);
 			float cozy_o = clamp(season_winter + season_autumn * 0.50, 0.0, 1.0);
-			float lobby = (1.0 - smoothstep(0.0, 0.32, v_uv.y));
+			float lobby = (1.0 - smoothstep(0.0, 0.34, v_uv.y));
 			float shimmer = 0.93 + 0.07 * sin(t * (0.6 + lit2 * 1.2) + lit * 30.0);
-			if (lit > mix(0.72, 0.58, cozy_o) && spandrel < 0.5) {
-				// Subtle ceiling light troffer strip inside lit office bays
-				float troffer = smoothstep(0.68, 0.88, gy) * aa_box(vec2(gx, 0.5), vec2(0.18, 0.0), vec2(0.82, 1.0), vec2(gfw.x, 0.01));
-				vec3 office_col = mix(vec3(0.36, 0.28, 0.14), vec3(0.32, 0.34, 0.28), step(0.62, lit2));
-				glass_tint = mix(glass_tint, office_col * (0.85 + 0.45 * troffer), 0.70);
-				off_emit = office_col * ((0.42 + 0.34 * troffer) * (1.0 + 0.24 * cozy_o)) * shimmer;
-			} else if (lobby > 0.15 && spandrel < 0.5) {
-				vec3 lobby_glow = vec3(0.36, 0.28, 0.15) * lobby;
-				glass_tint = mix(glass_tint, lobby_glow, 0.45);
-				off_emit = lobby_glow * 0.35;
+
+			if (is_mech_floor) {
+				// Crisp horizontal dark aluminum mechanical louvers with tight Nyquist fade
+				float nyq_louv = 1.0 - smoothstep(0.05, 0.14, gfw.y);
+				float louv = (sin(gy * 62.83) * 0.5 + 0.5) * nyq_louv;
+				vec3 mech_col = mix(vec3(0.045, 0.052, 0.062), vec3(0.11, 0.125, 0.145), louv);
+				glass_tint = mech_col;
+				rough = mix(0.48, 0.26, mull_m);
+				metal = mix(0.65, 0.80, mull_m);
+				spec = mix(0.55, 0.84, mull_m);
+				bump = vec2(0.0, cos(gy * 62.83) * 0.18 * nyq_louv);
+			} else if (lit > mix(0.75, 0.60, cozy_o) && spandrel < 0.5) {
+				float half_bay = step(0.5, gx);
+				float sub_rnd = hash21(vec2(bx * 2.0 + half_bay, by));
+				if (sub_rnd > 0.32) {
+					float troffer = smoothstep(0.70, 0.88, gy) * aa_box(vec2(gx, 0.5), vec2(0.14, 0.0), vec2(0.86, 1.0), vec2(gfw.x, 0.01));
+					vec3 office_col = mix(vec3(0.36, 0.27, 0.12), vec3(0.28, 0.32, 0.30), step(0.60, lit2));
+					glass_tint = mix(glass_tint, office_col * (0.78 + 0.42 * troffer), 0.68);
+					off_emit = office_col * ((0.38 + 0.32 * troffer) * (1.0 + 0.22 * cozy_o)) * shimmer;
+				}
+			} else if (lobby > 0.18 && spandrel < 0.5) {
+				vec3 lobby_glow = vec3(0.38, 0.28, 0.14) * lobby;
+				glass_tint = mix(glass_tint, lobby_glow, 0.52);
+				off_emit = lobby_glow * 0.42;
 			}
 
-			vec3 mull_col = col * 0.34 + vec3(0.06, 0.068, 0.080);
+			vec3 mull_col = col * 0.28 + vec3(0.06, 0.068, 0.082);
 			col = mix(glass_tint, mull_col, mull_m);
-			rough = mix(0.05, 0.24, mull_m);
-			metal = mix(0.42, 0.80, mull_m);
-			spec = mix(0.98, 0.86, mull_m);
-			clearcoat = mix(0.95, 0.15, mull_m);
-			cc_rough = mix(0.03, 0.20, mull_m);
+			if (!is_mech_floor) {
+				rough = mix(0.11, 0.26, mull_m);
+				metal = mix(0.36, 0.78, mull_m);
+				spec = mix(0.68, 0.76, mull_m);
+				clearcoat = mix(0.32, 0.10, mull_m);
+				cc_rough = mix(0.10, 0.22, mull_m);
+				bump = vec2((gx < 0.075 ? -0.14 : 0.14), gy < 0.11 ? -0.14 : 0.0) * mull_m;
+			}
 			emit = off_emit * pane_m;
-			bump = vec2((gx < 0.10 ? -0.14 : 0.14), gy < 0.13 ? -0.14 : 0.0) * mull_m;
 		} else {
 			float roof_g = (fbm2(v_world_pos.xz * 6.0) - 0.5) * 0.10;
 			col *= 0.70 + roof_g;
@@ -320,42 +345,40 @@ void fragment() {
 			spec = 0.44;
 		}
 	} else if (mat_id == 2) {
-		// Roofs: Terracotta Barrel Tiles / Slate Shingles / Corrugated Steel with subtle weathering & moss
+		// Roofs: Terracotta Barrel Tiles / Slate Shingles / Matte Corrugated Metal + moss & weathering
 		float moss_n = fbm2(v_world_pos.xz * 3.6 + vec2(4.2, 9.1));
-		float moss_m = smoothstep(0.66, 0.84, moss_n) * smoothstep(0.25, 0.75, w_n.y);
+		float moss_m = smoothstep(0.62, 0.84, moss_n) * smoothstep(0.25, 0.75, w_n.y);
 		if (v_detail < 0.35) {
-			// Kiln-varied curved terracotta barrel tiles
 			float row = floor(v_uv.y * 12.0);
 			float phase = v_uv.x * 48.0;
 			float nyq_t = 1.0 - smoothstep(0.28, 0.80, fwidth(phase) / 6.283185);
 			float barrel = sin(phase) * nyq_t;
 			float step_y = mix(0.9, fract(v_uv.y * 12.0), nyq_t);
 			float tile_rnd = hash21(vec2(floor(v_uv.x * 16.0), row));
-			vec3 clay_shift = mix(vec3(0.90, 0.82, 0.76), vec3(1.12, 0.98, 0.88), tile_rnd);
-			float under_lip = mix(0.70, 1.08, smoothstep(0.0, 0.22, step_y) * 0.7 + step_y * 0.3);
+			vec3 clay_shift = mix(vec3(0.86, 0.78, 0.72), vec3(1.14, 0.96, 0.84), tile_rnd);
+			float under_lip = mix(0.66, 1.06, smoothstep(0.0, 0.24, step_y) * 0.7 + step_y * 0.3);
 			col *= clay_shift * under_lip * (0.93 + 0.10 * barrel);
-			col = mix(col, vec3(0.11, 0.15, 0.06), moss_m * 0.28 * (1.0 - step_y * 0.5));
-			bump = vec2(cos(phase) * 0.19, -0.14 * (1.0 - step_y)) * nyq_t;
-			rough = mix(0.76, 0.90, moss_m * 0.5);
-			spec = 0.34;
+			col = mix(col, vec3(0.10, 0.145, 0.055), moss_m * 0.34 * (1.0 - step_y * 0.5));
+			bump = vec2(cos(phase) * 0.20, -0.15 * (1.0 - step_y)) * nyq_t;
+			rough = mix(0.78, 0.92, moss_m * 0.5);
+			spec = 0.32;
 		} else if (v_detail < 0.70) {
-			// Staggered mineral slate shingles with overlap shadow
 			float row = floor(v_uv.y * 14.0);
 			vec2 suv = vec2(v_uv.x * 12.0 + mod(row, 2.0) * 0.5, v_uv.y * 14.0);
 			vec2 sfw = max(fwidth(suv), vec2(0.002));
 			float nyq_s = 1.0 - smoothstep(0.30, 0.82, max(sfw.x, sfw.y));
 			vec2 sf = fract(suv);
 			float srnd = hash21(floor(suv));
-			float edge = mix(0.92, smoothstep(0.07 - sfw.y, 0.07 + sfw.y, sf.y), nyq_s);
+			float edge = mix(0.92, smoothstep(0.075 - sfw.y, 0.075 + sfw.y, sf.y), nyq_s);
 			float side_s = mix(0.95, smoothstep(0.03 - sfw.x, 0.03 + sfw.x, min(sf.x, 1.0 - sf.x)), nyq_s);
-			vec3 slate_shift = mix(vec3(0.90, 0.93, 1.04), vec3(1.06, 1.02, 0.96), srnd);
-			col *= slate_shift * (0.84 + 0.24 * mix(0.5, srnd, nyq_s)) * mix(0.68, 1.0, edge) * mix(0.84, 1.0, side_s);
-			col = mix(col, vec3(0.10, 0.14, 0.07), moss_m * 0.22);
-			bump = vec2((0.5 - sf.x) * 0.08, -0.18 * (1.0 - edge)) * nyq_s;
-			rough = mix(0.64, 0.78, srnd * 0.5 + moss_m * 0.4);
-			spec = 0.36;
+			vec3 slate_shift = mix(vec3(0.88, 0.92, 1.04), vec3(1.06, 1.01, 0.94), srnd);
+			col *= slate_shift * (0.82 + 0.24 * mix(0.5, srnd, nyq_s)) * mix(0.64, 1.0, edge) * mix(0.82, 1.0, side_s);
+			col = mix(col, vec3(0.09, 0.135, 0.06), moss_m * 0.26);
+			bump = vec2((0.5 - sf.x) * 0.09, -0.19 * (1.0 - edge)) * nyq_s;
+			rough = mix(0.66, 0.80, srnd * 0.5 + moss_m * 0.4);
+			spec = 0.34;
 		} else {
-			// Painted corrugated steel roofing ribs with subtle zinc patina & controlled specular (no whiteout glare)
+			// Painted corrugated metal roofing (matte/controlled specular — zero sun whiteout!)
 			float phase = v_uv.x * 54.0;
 			float nyq_c = 1.0 - smoothstep(0.28, 0.78, fwidth(phase) / 6.283185);
 			float rib = (sin(phase) + 0.20 * sin(phase * 3.0)) * nyq_c;
@@ -370,11 +393,11 @@ void fragment() {
 			spec = mix(0.46, 0.30, rust);
 		}
 	} else if (mat_id == 3) {
-		// Tree Foliage & Garden Shrubs with subtle breeze sheen & climate/species-aware seasonal palettes
+		// Botanical Foliage: volumetric inner-crown AO, subsurface backlit glow & species/season tapestry
 		vec2 f_uv = v_world_pos.xz * 18.0 + vec2(v_world_pos.y * 9.0, 0.0);
 		float nyq_l = 1.0 - smoothstep(0.25, 0.75, max(fwidth(f_uv.x), fwidth(f_uv.y)));
 		float leaf_clump = mix(0.5, value_noise(f_uv), nyq_l);
-		float fine_leaf = mix(0.5, value_noise(v_world_pos.xz * 42.0 - vec2(0.0, v_world_pos.y * 17.0)), nyq_l);
+		float fine_leaf = mix(0.5, value_noise(v_world_pos.xz * 44.0 - vec2(0.0, v_world_pos.y * 18.0)), nyq_l);
 		float dapple = 0.94 + 0.06 * sin(t * 2.1 + v_world_pos.x * 3.1 + v_world_pos.z * 2.3);
 
 		// Classify species cleanly from AddDetailedTrees vertex color contract (sRGB COLOR.rgb)
@@ -385,46 +408,45 @@ void fragment() {
 		vec3 base_leaf = col;
 		float winter_bough_snow = 0.0;
 		if (is_snow_cap) {
-			// Keep pre-baked Arctic snow caps cool matte snow across all seasons
 			base_leaf = vec3(0.56, 0.62, 0.72);
 		} else if (is_conifer) {
-			// Evergreen conifers stay rich pine green with crisp snow-dusted upper boughs in winter
-			base_leaf = mix(col, col * vec3(0.86, 0.96, 1.04), season_winter * 0.55);
+			base_leaf = mix(col, col * vec3(0.84, 0.95, 1.04), season_winter * 0.55);
 			float bough_n = fbm2(v_world_pos.xz * 5.2 + vec2(v_world_pos.y * 4.0));
 			winter_bough_snow = smoothstep(0.16, 0.55, w_n.y) * smoothstep(0.32, 0.72, bough_n) * season_winter * 0.88;
 		} else if (!is_palm) {
-			// Deciduous broadleaf trees & shrubs: smooth grove noise prevents split half-tree seams
 			float grove_a = fbm2(v_world_pos.xz * 0.42 + vec2(2.3, 6.7));
 			float grove_b = value_noise(v_world_pos.xz * 0.78 + vec2(17.3, 9.1));
-			// Spring: fresh bright lime-emerald + soft cherry/apple blossom groves
-			vec3 spring_green = base_leaf * vec3(1.06, 1.24, 0.84);
+			// Spring: fresh luminous emerald + delicate pink/cream cherry-blossom groves
+			vec3 spring_green = base_leaf * vec3(1.04, 1.20, 0.82);
 			vec3 blossom_col = mix(vec3(0.70, 0.42, 0.48), vec3(0.76, 0.72, 0.64), smoothstep(0.35, 0.75, grove_a));
 			float blossom_m = smoothstep(0.68, 0.84, grove_b) * 0.88;
 			base_leaf = mix(base_leaf, mix(spring_green, blossom_col, blossom_m), season_spring * 0.82);
-			// Autumn: rich golden yellow, burnt orange, copper, crimson & lingering olive
-			vec3 aut_col = mix(vec3(0.24, 0.27, 0.06), vec3(0.58, 0.42, 0.06), smoothstep(0.18, 0.38, grove_a));
-			aut_col = mix(aut_col, vec3(0.54, 0.22, 0.04), smoothstep(0.38, 0.58, grove_a));
-			aut_col = mix(aut_col, vec3(0.40, 0.12, 0.04), smoothstep(0.58, 0.76, grove_a));
-			aut_col = mix(aut_col, vec3(0.44, 0.08, 0.05), smoothstep(0.76, 0.90, grove_a));
-			base_leaf = mix(base_leaf, aut_col, season_autumn * 0.88);
-			// Winter: frosted muted slate-brown dormant crowns + snow-capped tops (no summer green blobs!)
-			vec3 bare_tint = vec3(0.14, 0.115, 0.10) * (0.78 + 0.44 * leaf_clump);
+			// Autumn: rich tapestry of golden yellow, burnt orange, copper, crimson & lingering olive
+			vec3 aut_col = mix(vec3(0.24, 0.27, 0.055), vec3(0.60, 0.42, 0.055), smoothstep(0.18, 0.38, grove_a));
+			aut_col = mix(aut_col, vec3(0.56, 0.21, 0.036), smoothstep(0.38, 0.56, grove_a));
+			aut_col = mix(aut_col, vec3(0.42, 0.11, 0.036), smoothstep(0.56, 0.74, grove_a));
+			aut_col = mix(aut_col, vec3(0.46, 0.068, 0.045), smoothstep(0.74, 0.90, grove_a));
+			base_leaf = mix(base_leaf, aut_col, season_autumn * 0.90);
+			// Winter: frosted muted slate-brown dormant crowns + crisp snow caps
+			vec3 bare_tint = vec3(0.14, 0.112, 0.096) * (0.76 + 0.48 * leaf_clump);
 			base_leaf = mix(base_leaf, bare_tint, season_winter * 0.86);
 			float cap_n = fbm2(v_world_pos.xz * 4.5 + vec2(v_world_pos.y * 3.0));
 			winter_bough_snow = smoothstep(0.22, 0.62, w_n.y) * smoothstep(0.28, 0.68, cap_n) * season_winter * 0.92;
 		}
 
-		vec3 warm_tip = base_leaf * vec3(1.22, 1.18, 0.80);
-		vec3 cool_hollow = base_leaf * vec3(0.58, 0.72, 0.76);
-		col = mix(cool_hollow, warm_tip, clamp(leaf_clump * 0.60 + fine_leaf * 0.40 + w_n.y * 0.24, 0.0, 1.0)) * dapple;
+		// Deeper inner-crown self-occlusion vs sunlit outer leaf lobes (kills plastic sphere look!)
+		float lobe_ao = clamp(leaf_clump * 0.56 + fine_leaf * 0.44 + w_n.y * 0.36 - 0.08, 0.0, 1.0);
+		vec3 warm_tip = base_leaf * vec3(1.26, 1.22, 0.78);
+		vec3 cool_hollow = base_leaf * vec3(0.38, 0.52, 0.56);
+		col = mix(cool_hollow, warm_tip, smoothstep(0.08, 0.92, lobe_ao)) * dapple;
 		if (winter_bough_snow > 0.01) {
-			vec3 b_snow = mix(vec3(0.48, 0.55, 0.66), vec3(0.64, 0.69, 0.77), leaf_clump);
+			vec3 b_snow = mix(vec3(0.46, 0.54, 0.66), vec3(0.64, 0.69, 0.77), leaf_clump);
 			col = mix(col, b_snow, winter_bough_snow);
 		}
-		bump = noise_grad(v_world_pos.xz * 26.0 + v_world_pos.y * 12.0, 0.12) * 0.22 * nyq_l;
-		rough = mix(0.86, 0.68, winter_bough_snow);
-		spec = mix(0.24, 0.36, winter_bough_snow);
-		backl = col * 0.32 * (1.0 - winter_bough_snow * 0.75);
+		bump = noise_grad(v_world_pos.xz * 28.0 + v_world_pos.y * 14.0, 0.12) * 0.28 * nyq_l;
+		rough = mix(0.84, 0.68, winter_bough_snow);
+		spec = mix(0.22, 0.34, winter_bough_snow);
+		backl = col * 0.42 * (1.0 - winter_bough_snow * 0.75);
 	} else if (mat_id == 4) {
 		// Bark & Timber Planks
 		if (v_detail < 0.5) {
@@ -432,11 +454,11 @@ void fragment() {
 			float nyq_k = 1.0 - smoothstep(0.30, 0.82, max(fwidth(b_uv.x), fwidth(b_uv.y)));
 			float furrow = mix(0.5, fbm2(b_uv), nyq_k);
 			float north_moss = smoothstep(0.25, 0.85, -w_n.z) * (1.0 - smoothstep(0.0, 0.55, v_uv.y));
-			col *= (0.72 + 0.48 * furrow);
-			col = mix(col, vec3(0.11, 0.17, 0.07), north_moss * 0.28);
-			bump = vec2((furrow - 0.5) * 0.28, 0.0);
+			col *= (0.70 + 0.48 * furrow);
+			col = mix(col, vec3(0.11, 0.17, 0.07), north_moss * 0.30);
+			bump = vec2((furrow - 0.5) * 0.30, 0.0);
 			rough = 0.92;
-			spec = 0.22;
+			spec = 0.20;
 		} else {
 			float p_y = v_uv.y * 10.0;
 			float fw_y = max(fwidth(p_y), 0.001);
@@ -448,14 +470,13 @@ void fragment() {
 			float plank_rnd = hash21(vec2(floor(v_uv.x * 2.2 + mod(p_row, 2.0) * 0.5), p_row));
 			float grain = mix(0.5, value_noise(vec2(v_uv.x * 5.0, v_uv.y * 42.0)), nyq_k);
 			float seam = mix(0.92, smoothstep(0.06 - fw_y, 0.06 + fw_y, plank), nyq_k);
-			col *= (0.84 + 0.24 * grain) * mix(0.90, 1.08, plank_rnd) * mix(0.64, 1.0, seam * butt_seam);
+			col *= (0.84 + 0.24 * grain) * mix(0.90, 1.08, plank_rnd) * mix(0.62, 1.0, seam * butt_seam);
 			bump = vec2((1.0 - butt_seam) * 0.10, -0.18 * (1.0 - seam));
-			rough = 0.82;
-			spec = 0.28;
+			rough = 0.84;
+			spec = 0.26;
 		}
 	} else if (mat_id == 5) {
 		if (v_detail < 0.5) {
-			// Formwork Architectural Concrete with tie-rod pinholes & rain streaks
 			vec2 f_sc = v_uv * 2.5;
 			vec2 ffw = max(fwidth(f_sc), vec2(0.002));
 			float nyq_m = 1.0 - smoothstep(0.30, 0.82, max(ffw.x, ffw.y));
@@ -466,13 +487,12 @@ void fragment() {
 			vec2 pin_d = abs(fuv - vec2(0.5)) - vec2(0.28, 0.24);
 			float pinhole = (1.0 - smoothstep(0.022, 0.045, length(pin_d))) * nyq_pin;
 			float grit = (fbm2(v_uv * 22.0) - 0.5) * nyq_m;
-			float base_ao = mix(0.76, 1.0, smoothstep(0.0, 0.18, v_uv.y));
+			float base_ao = mix(0.74, 1.0, smoothstep(0.0, 0.20, v_uv.y));
 			col *= (0.92 + grit * 0.18) * mix(0.74, 1.0, joint) * mix(1.0, 0.65, pinhole) * base_ao;
 			bump = noise_grad(v_uv * 18.0, 0.14) * 0.10 * nyq_m;
-			rough = 0.84;
-			spec = 0.30;
+			rough = 0.86;
+			spec = 0.28;
 		} else {
-			// Riveted Structural Steel Girders / Cranes / Towers with bolted seams
 			vec2 s_sc = v_uv * 4.0;
 			vec2 sfw = max(fwidth(s_sc), vec2(0.002));
 			float nyq_m = 1.0 - smoothstep(0.30, 0.82, max(sfw.x, sfw.y));
@@ -486,16 +506,14 @@ void fragment() {
 			float grit = (value_noise(v_uv * 22.0) - 0.5) * nyq_m;
 			float wear = smoothstep(0.70, 0.90, fbm2(v_world_pos.xz * 6.0 + vec2(v_world_pos.y * 3.0)));
 			col *= (0.92 + grit * 0.14) * mix(0.78, 1.0, seam) * (1.0 + rivet * 0.10);
-			col = mix(col, col * vec3(1.10, 0.82, 0.64), wear * 0.18);
-			metal = mix(0.74, 0.32, wear * 0.6);
-			rough = mix(0.30, 0.54, wear * 0.6);
+			col = mix(col, col * vec3(1.10, 0.82, 0.64), wear * 0.20);
+			metal = mix(0.74, 0.30, wear * 0.6);
+			rough = mix(0.30, 0.56, wear * 0.6);
 			spec = 0.84;
 			bump = (noise_grad(v_uv * 24.0, 0.12) * 0.05 + vec2(rivet * 0.12)) * nyq_m;
 		}
 	} else if (mat_id == 6) {
 		if (v_detail >= 0.5) {
-			// Emissive Signal Lamps / Beacons / Lantern Room
-			// Realistic slow aviation pulse ONLY on red beacons; steady warm shimmer on lanterns/floodlights
 			bool is_red_beacon = (COLOR.r > 0.72 && COLOR.g < 0.35 && COLOR.b < 0.35);
 			float pulse = 1.0;
 			if (is_red_beacon) {
@@ -509,7 +527,6 @@ void fragment() {
 			metal = 0.10;
 			spec = 0.85;
 		} else {
-			// Structural Skylight / Control Tower Glazing with sky reflection & crisp metallic mullions
 			vec2 suv = v_uv * 5.0;
 			vec2 sfw = max(fwidth(suv), vec2(0.002));
 			float nyq_sk = 1.0 - smoothstep(0.32, 0.82, max(sfw.x, sfw.y));
@@ -519,14 +536,14 @@ void fragment() {
 			float mull_m = clamp(max(edge_x, edge_y), 0.0, 1.0) * nyq_sk;
 			vec3 glass_c = mix(col, sky_env_reflection(refl_w) * 0.65 + vec3(0.04, 0.09, 0.16), 0.58 + fresnel_g * 0.30);
 			col = mix(glass_c, vec3(0.16, 0.19, 0.23), mull_m);
-			rough = mix(0.05, 0.28, mull_m);
-			metal = mix(0.36, 0.78, mull_m);
-			spec = mix(0.98, 0.56, mull_m);
-			clearcoat = mix(0.92, 0.12, mull_m);
-			cc_rough = mix(0.03, 0.22, mull_m);
+			rough = mix(0.06, 0.28, mull_m);
+			metal = mix(0.34, 0.78, mull_m);
+			spec = mix(0.95, 0.56, mull_m);
+			clearcoat = mix(0.88, 0.12, mull_m);
+			cc_rough = mix(0.04, 0.22, mull_m);
 		}
 	} else if (mat_id == 7) {
-		// Dressed Ashlar Stone (Plinths, Tunnels, Bridge Piers, Lock Walls) with damp base moss
+		// Dressed Ashlar Stone (Plinths, Tunnels, Bridge Piers, Lock Walls) with chiseled patina & base moss
 		float row = floor(v_uv.y * 6.0);
 		vec2 suv = vec2(v_uv.x * 3.2 + mod(row, 2.0) * 0.5, v_uv.y * 6.0);
 		vec2 sfw = max(fwidth(suv), vec2(0.002));
@@ -537,13 +554,13 @@ void fragment() {
 		float seam = min(min(bf.x, 1.0 - bf.x), min(bf.y, 1.0 - bf.y));
 		float mortar = mix(0.92, smoothstep(0.045 - sfw.x, 0.045 + sfw.x, seam), nyq_a);
 		float chisel = (fbm2(v_uv * 28.0) - 0.5) * nyq_a;
-		float base_moss = (1.0 - smoothstep(0.0, 0.18, v_uv.y)) * (0.4 + 0.6 * fbm2(v_world_pos.xz * 7.0));
-		vec3 stone_shift = mix(vec3(0.93, 0.93, 0.96), vec3(1.06, 1.01, 0.92), btint);
-		col *= stone_shift * (0.76 + 0.34 * mix(0.5, brnd, nyq_a) + chisel * 0.18) * mix(0.50, 1.0, mortar) * mix(0.72, 1.0, smoothstep(0.0, 0.14, v_uv.y));
-		col = mix(col, col * vec3(0.68, 0.88, 0.60), base_moss * 0.32);
-		bump = (noise_grad(v_uv * 18.0, 0.12) * 0.18 + vec2((0.5 - bf.x), (0.5 - bf.y)) * (1.0 - mortar) * 0.18) * nyq_a;
-		rough = mix(0.95, 0.86, mortar);
-		spec = 0.28;
+		float base_moss = (1.0 - smoothstep(0.0, 0.20, v_uv.y)) * (0.4 + 0.6 * fbm2(v_world_pos.xz * 7.0));
+		vec3 stone_shift = mix(vec3(0.91, 0.91, 0.95), vec3(1.08, 1.01, 0.90), btint);
+		col *= stone_shift * (0.74 + 0.36 * mix(0.5, brnd, nyq_a) + chisel * 0.20) * mix(0.48, 1.0, mortar) * mix(0.70, 1.0, smoothstep(0.0, 0.14, v_uv.y));
+		col = mix(col, col * vec3(0.64, 0.86, 0.56), base_moss * 0.38);
+		bump = (noise_grad(v_uv * 18.0, 0.12) * 0.20 + vec2((0.5 - bf.x), (0.5 - bf.y)) * (1.0 - mortar) * 0.20) * nyq_a;
+		rough = mix(0.96, 0.88, mortar);
+		spec = 0.26;
 	}
 
 	// Winter snow resting naturally ONLY on upward surfaces (roofs, flat tops, stone ledges — never vertical walls/windows/beacons!)
@@ -552,16 +569,14 @@ void fragment() {
 		float up_m = smoothstep(0.48, 0.78, w_n.y);
 		float base_cov = 0.0;
 		if (mat_id == 2) {
-			// Shingles/barrel tiles/corrugated ribs subtly peek through feathered winter snow
 			float rib_peek = (v_detail < 0.35 || v_detail >= 0.70) ? (0.78 + 0.22 * sin(v_uv.x * 48.0)) : 0.90;
 			base_cov = smoothstep(0.76 - season_winter * 0.70, 0.96 - season_winter * 0.36, sn_n) * rib_peek;
 		} else if (mat_id == 5 || mat_id == 7 || (mat_id <= 1 && is_wall <= 0.45)) {
-			// Flat concrete roofs, ledges, stone parapets & building top caps
 			base_cov = smoothstep(0.80 - season_winter * 0.72, 0.98 - season_winter * 0.38, sn_n) * 0.88;
 		}
 		float roof_snow = clamp(base_cov * up_m * smoothstep(0.01, 0.25, season_winter), 0.0, 0.90);
 		if (roof_snow > 0.005) {
-			vec3 r_snow = mix(vec3(0.48, 0.55, 0.66), vec3(0.64, 0.69, 0.77), sn_n);
+			vec3 r_snow = mix(vec3(0.46, 0.54, 0.66), vec3(0.63, 0.68, 0.76), sn_n);
 			col = mix(col, r_snow, roof_snow);
 			rough = mix(rough, 0.74, roof_snow);
 			metal = mix(metal, 0.0, roof_snow);

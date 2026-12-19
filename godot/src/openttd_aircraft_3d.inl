@@ -379,10 +379,10 @@ void AddTurbofanPodDetailed(MeshData &m, const Vector3 &center, float radius, fl
 	const Vector3 &pylon_attach = Vector3(0, 0, 0), const Color &pylon_col = Color(0.68f, 0.71f, 0.76f, 0.0f),
 	bool horizontal_pylon = false)
 {
-	Color intake_lip(0.86f, 0.88f, 0.92f, 0.0f);
-	Color dark_fan(0.12f, 0.13f, 0.16f, 0.0f);
-	Color exhaust(0.26f, 0.24f, 0.26f, 0.0f);
-	Color hot_cone(0.38f, 0.34f, 0.32f, 0.0f);
+	Color intake_lip(0.76f, 0.79f, 0.84f, 0.0f);
+	Color dark_fan(0.07f, 0.08f, 0.10f, 0.0f);
+	Color exhaust(0.20f, 0.18f, 0.21f, 0.0f);
+	Color hot_cone(0.32f, 0.27f, 0.25f, 0.0f);
 
 	float z_front = center.z - len * 0.5f;
 	float z_back = center.z + len * 0.5f;
@@ -477,13 +477,13 @@ void AddAircraftNavLights(MeshData &m, float x_span, float y_tip, float z_tip,
 	bool nose_beacon = true, float y_nose = 0.08f, float z_nose = -0.35f,
 	float z_tail = 0.35f, float y_tail = 0.12f, float y_fin_beacon = 0.25f, float z_fin_beacon = 0.35f)
 {
-	// Port red & starboard green wingtip nav lights
-	m.add_box(Vector3(-x_span, y_tip, z_tip), Vector3(0.018f, 0.016f, 0.020f), MatColor(1.0f, 0.14f, 0.10f), 5.0f);
-	m.add_box(Vector3( x_span, y_tip, z_tip), Vector3(0.018f, 0.016f, 0.020f), MatColor(0.14f, 1.0f, 0.30f), 5.0f);
+	// Port red & starboard green wingtip nav lights (crisp readable bevel size)
+	m.add_box(Vector3(-x_span, y_tip, z_tip), Vector3(0.022f, 0.018f, 0.024f), MatColor(1.0f, 0.12f, 0.08f), 5.0f);
+	m.add_box(Vector3( x_span, y_tip, z_tip), Vector3(0.022f, 0.018f, 0.024f), MatColor(0.12f, 1.0f, 0.28f), 5.0f);
 	// White tail strobe light
-	m.add_box(Vector3(0.0f, y_tail, z_tail), Vector3(0.014f, 0.014f, 0.016f), MatColor(0.98f, 0.98f, 1.0f), 5.0f);
+	m.add_box(Vector3(0.0f, y_tail, z_tail), Vector3(0.016f, 0.016f, 0.018f), MatColor(0.98f, 0.98f, 1.0f), 5.0f);
 	// Red anti-collision dorsal fin beacon
-	m.add_box(Vector3(0.0f, y_fin_beacon, z_fin_beacon), Vector3(0.013f, 0.013f, 0.013f), MatColor(1.0f, 0.18f, 0.12f), 5.0f);
+	m.add_box(Vector3(0.0f, y_fin_beacon, z_fin_beacon), Vector3(0.015f, 0.015f, 0.015f), MatColor(1.0f, 0.16f, 0.10f), 5.0f);
 	if (nose_beacon) {
 		m.add_box(Vector3(0.0f, y_nose, z_nose), Vector3(0.016f, 0.014f, 0.012f), MatColor(1.0f, 0.94f, 0.72f), 5.0f);
 	}
@@ -502,9 +502,9 @@ void AddSatcomDome(MeshData &m, float y_spine, float z_pos, float r_x, float r_z
 void BuildAircraftMesh_LightProp(MeshData &m)
 {
 	// Compact high-wing vintage trimotor prop plane (Sampson U52 / Cotswald / Ploddyphut 100)
-	Color alum(0.78f, 0.81f, 0.85f, 0.0f);
+	Color alum(0.66f, 0.70f, 0.75f, 0.0f);
 	Color trim_col = AirLivery(0.96f);
-	Color glass(0.11f, 0.22f, 0.36f, 0.0f);
+	Color glass(0.06f, 0.14f, 0.24f, 0.0f);
 	Color tire(0.13f, 0.13f, 0.15f, 0.0f);
 	Color hub(0.72f, 0.75f, 0.80f, 0.0f);
 
@@ -552,9 +552,9 @@ void BuildAircraftMesh_LightProp(MeshData &m)
 void BuildAircraftMesh_HeavyPropliner(MeshData &m)
 {
 	// Classic 4-engine propliner (DC-4 / Constellation style: Coleman Count, Ploddyphut 500)
-	Color fuse(0.86f, 0.88f, 0.92f, 0.0f);
-	Color alum(0.68f, 0.72f, 0.78f, 0.0f);
-	Color glass(0.10f, 0.19f, 0.32f, 0.0f);
+	Color fuse(0.78f, 0.80f, 0.84f, 0.0f);
+	Color alum(0.56f, 0.60f, 0.66f, 0.0f);
+	Color glass(0.05f, 0.11f, 0.20f, 0.0f);
 	Color liv = AirLivery(0.96f);
 
 	FuselageStation st[6] = {
@@ -596,9 +596,9 @@ void BuildAircraftMesh_HeavyPropliner(MeshData &m)
 void BuildAircraftMesh_RegionalJet(MeshData &m)
 {
 	// Compact T-tail rear-engine regional jet (CRJ / ERJ / F28 / FFP Dart)
-	Color white(0.88f, 0.90f, 0.93f, 0.0f);
-	Color alum(0.68f, 0.72f, 0.78f, 0.0f);
-	Color glass(0.09f, 0.17f, 0.29f, 0.0f);
+	Color white(0.79f, 0.81f, 0.85f, 0.0f);
+	Color alum(0.56f, 0.60f, 0.66f, 0.0f);
+	Color glass(0.05f, 0.10f, 0.19f, 0.0f);
 	Color liv = AirLivery(0.96f);
 
 	FuselageStation st[6] = {
@@ -633,9 +633,9 @@ void BuildAircraftMesh_RegionalJet(MeshData &m)
 void BuildAircraftMesh_NarrowbodyJet(MeshData &m)
 {
 	// Classic twin-engine medium airliner (737 / A320 class)
-	Color white(0.87f, 0.89f, 0.92f, 0.0f);
-	Color alu(0.65f, 0.69f, 0.75f, 0.0f);
-	Color glass(0.09f, 0.17f, 0.29f, 0.0f);
+	Color white(0.78f, 0.80f, 0.84f, 0.0f);
+	Color alu(0.54f, 0.58f, 0.64f, 0.0f);
+	Color glass(0.05f, 0.10f, 0.19f, 0.0f);
 	Color liv = AirLivery(0.96f);
 
 	FuselageStation st[6] = {
@@ -677,9 +677,9 @@ void BuildAircraftMesh_NarrowbodyJet(MeshData &m)
 void BuildAircraftMesh_WidebodyTrijet(MeshData &m)
 {
 	// Widebody 3-engine airliner (DC-10 / MD-11 / L-1011 class)
-	Color white(0.87f, 0.89f, 0.92f, 0.0f);
-	Color alu(0.65f, 0.69f, 0.75f, 0.0f);
-	Color glass(0.09f, 0.17f, 0.29f, 0.0f);
+	Color white(0.78f, 0.80f, 0.84f, 0.0f);
+	Color alu(0.54f, 0.58f, 0.64f, 0.0f);
+	Color glass(0.05f, 0.10f, 0.19f, 0.0f);
 	Color liv = AirLivery(0.96f);
 
 	FuselageStation st[6] = {
@@ -719,9 +719,9 @@ void BuildAircraftMesh_WidebodyTrijet(MeshData &m)
 void BuildAircraftMesh_WidebodyTwin(MeshData &m)
 {
 	// Long-haul high-bypass widebody twinjet (Boeing 777 / A330 / A350 class)
-	Color white(0.88f, 0.90f, 0.93f, 0.0f);
-	Color alu(0.67f, 0.71f, 0.77f, 0.0f);
-	Color mask(0.07f, 0.12f, 0.20f, 0.0f);
+	Color white(0.79f, 0.81f, 0.85f, 0.0f);
+	Color alu(0.55f, 0.59f, 0.65f, 0.0f);
+	Color mask(0.04f, 0.08f, 0.14f, 0.0f);
 	Color liv = AirLivery(0.96f);
 
 	FuselageStation st[6] = {
@@ -762,9 +762,9 @@ void BuildAircraftMesh_WidebodyTwin(MeshData &m)
 void BuildAircraftMesh_JumboJet(MeshData &m)
 {
 	// Iconic Boeing 747 humped upper-deck 4-engine jumbo
-	Color white(0.88f, 0.90f, 0.93f, 0.0f);
-	Color alu(0.65f, 0.69f, 0.75f, 0.0f);
-	Color glass(0.09f, 0.17f, 0.29f, 0.0f);
+	Color white(0.79f, 0.81f, 0.85f, 0.0f);
+	Color alu(0.54f, 0.58f, 0.64f, 0.0f);
+	Color glass(0.05f, 0.10f, 0.19f, 0.0f);
 	Color liv = AirLivery(0.96f);
 
 	// Wide lower deck
@@ -817,9 +817,9 @@ void BuildAircraftMesh_JumboJet(MeshData &m)
 void BuildAircraftMesh_SuperJumbo(MeshData &m)
 {
 	// Full-length double-decker 4-engine A380 class (>=350 pax)
-	Color white(0.89f, 0.91f, 0.94f, 0.0f);
-	Color alu(0.67f, 0.71f, 0.77f, 0.0f);
-	Color glass(0.09f, 0.17f, 0.29f, 0.0f);
+	Color white(0.80f, 0.82f, 0.86f, 0.0f);
+	Color alu(0.55f, 0.59f, 0.65f, 0.0f);
+	Color glass(0.05f, 0.10f, 0.19f, 0.0f);
 	Color liv = AirLivery(0.96f);
 
 	FuselageStation st[6] = {
@@ -867,7 +867,7 @@ void BuildAircraftMesh_LightCargoFreighter(MeshData &m)
 	Color cargo_grey(0.58f, 0.61f, 0.65f, 0.0f);
 	Color dark_metal(0.32f, 0.35f, 0.40f, 0.0f);
 	Color hazard_orange(0.94f, 0.48f, 0.12f, 0.0f);
-	Color glass(0.09f, 0.18f, 0.29f, 0.0f);
+	Color glass(0.05f, 0.11f, 0.20f, 0.0f);
 	Color liv = AirLivery(0.95f);
 
 	// Muscular boxy flat-belly cargo fuselage + sculpted radome nose + upswept rear ramp!
@@ -917,7 +917,7 @@ void BuildAircraftMesh_HeavyCargoFreighter(MeshData &m)
 	Color steel_grey(0.70f, 0.73f, 0.78f, 0.0f);
 	Color dark_metal(0.30f, 0.33f, 0.39f, 0.0f);
 	Color hazard_amber(0.96f, 0.56f, 0.12f, 0.0f);
-	Color glass(0.09f, 0.17f, 0.29f, 0.0f);
+	Color glass(0.05f, 0.10f, 0.19f, 0.0f);
 	Color liv = AirLivery(0.96f);
 
 	FuselageStation st[6] = {
@@ -960,9 +960,9 @@ void BuildAircraftMesh_HeavyCargoFreighter(MeshData &m)
 void BuildAircraftMesh_SupersonicSST(MeshData &m)
 {
 	// Concorde-class supersonic airliner (needle droop-nose, cranked ogival delta wing, 4 afterburners)
-	Color white(0.92f, 0.93f, 0.95f, 0.0f);
-	Color dark_ti(0.24f, 0.26f, 0.30f, 0.0f);
-	Color glass(0.07f, 0.14f, 0.24f, 0.0f);
+	Color white(0.82f, 0.84f, 0.87f, 0.0f);
+	Color dark_ti(0.20f, 0.22f, 0.26f, 0.0f);
+	Color glass(0.04f, 0.09f, 0.17f, 0.0f);
 	Color glow(1.0f, 0.54f, 0.18f, 0.0f);
 	Color liv = AirLivery(0.96f);
 
@@ -998,9 +998,9 @@ void BuildAircraftMesh_SupersonicSST(MeshData &m)
 void BuildAircraftMesh_SupersonicHeavy(MeshData &m)
 {
 	// Futuristic heavy/high-cargo supersonic SST (XB-70 / Tu-144 canard + twin canted tail fins!)
-	Color off_white(0.86f, 0.87f, 0.90f, 0.0f);
-	Color dark_ti(0.20f, 0.22f, 0.26f, 0.0f);
-	Color glass(0.08f, 0.16f, 0.28f, 0.0f);
+	Color off_white(0.76f, 0.78f, 0.82f, 0.0f);
+	Color dark_ti(0.17f, 0.19f, 0.23f, 0.0f);
+	Color glass(0.04f, 0.10f, 0.19f, 0.0f);
 	Color glow(0.30f, 0.84f, 1.0f, 0.0f); // Mach-3 blue-white afterburner core
 	Color liv = AirLivery(0.96f);
 
@@ -1044,7 +1044,7 @@ void BuildAircraftMesh_LightHelicopter(MeshData &m)
 	Color metal(0.58f, 0.61f, 0.66f, 0.0f);
 	Color dark_metal(0.24f, 0.26f, 0.30f, 0.0f);
 	Color skid(0.14f, 0.14f, 0.16f, 0.0f);
-	Color glass(0.10f, 0.24f, 0.38f, 0.0f);
+	Color glass(0.05f, 0.14f, 0.25f, 0.0f);
 	Color yellow(0.96f, 0.82f, 0.16f, 0.0f);
 	Color liv = AirLivery(0.96f);
 
@@ -1113,8 +1113,8 @@ void BuildAircraftMesh_HeavyHelicopter(MeshData &m)
 	// Fast twin-turbine sponson/stub-wing heavy helicopter (Guru X2 Helicopter / S-92 / H225)
 	Color dark_metal(0.30f, 0.33f, 0.38f, 0.0f);
 	Color metal(0.62f, 0.65f, 0.70f, 0.0f);
-	Color white(0.86f, 0.88f, 0.92f, 0.0f);
-	Color glass(0.09f, 0.19f, 0.32f, 0.0f);
+	Color white(0.78f, 0.80f, 0.84f, 0.0f);
+	Color glass(0.05f, 0.12f, 0.22f, 0.0f);
 	Color tire(0.13f, 0.13f, 0.15f, 0.0f);
 	Color hub(0.72f, 0.75f, 0.80f, 0.0f);
 	Color liv = AirLivery(0.96f);

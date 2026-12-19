@@ -35,9 +35,11 @@ void AddTramCamberedRoof(MeshData &m, float base_y, float width, float z_center,
 void AddTramInsulatorBase(MeshData &m, float y_base, float z_center, float span_x, float span_z,
 	const Color &steel, const Color &ceramic)
 {
+	Color collar(0.24f, 0.18f, 0.16f, 0.0f);
 	for (float sx : {-1.0f, 1.0f}) {
 		for (float sz : {-1.0f, 1.0f}) {
-			m.add_prism_cone(Vector3(sx * span_x, y_base, z_center + sz * span_z), 0.008f, 0.006f, 0.012f, 5, ceramic, 0.0f);
+			m.add_prism_cone(Vector3(sx * span_x, y_base, z_center + sz * span_z), 0.0095f, 0.0090f, 0.004f, 5, collar, 3.0f);
+			m.add_prism_cone(Vector3(sx * span_x, y_base + 0.004f, z_center + sz * span_z), 0.008f, 0.0055f, 0.009f, 5, ceramic, 0.0f);
 		}
 		m.add_box(Vector3(sx * span_x, y_base + 0.014f, z_center), Vector3(0.007f, 0.005f, span_z * 2.15f), steel, 1.0f);
 	}
@@ -46,13 +48,15 @@ void AddTramInsulatorBase(MeshData &m, float y_base, float z_center, float span_
 
 void AddTramCollectorBow(MeshData &m, float y_top, float z_center, const Color &steel, const Color &carbon)
 {
-	// Twin carbon contact strips + angled side arcing horns
+	// Twin carbon contact strips + angled side arcing horns w/ copper-bronze wiper tips
+	Color copper(0.76f, 0.44f, 0.22f, 0.0f);
 	for (float dz : {-0.008f, 0.008f}) {
 		m.add_box(Vector3(0.0f, y_top, z_center + dz), Vector3(0.116f, 0.005f, 0.006f), carbon, 3.0f);
 	}
 	m.add_box(Vector3(0.0f, y_top - 0.004f, z_center), Vector3(0.106f, 0.005f, 0.022f), steel, 1.0f);
 	for (float sx : {-1.0f, 1.0f}) {
 		m.add_beam(Vector3(sx * 0.056f, y_top - 0.002f, z_center), Vector3(sx * 0.074f, y_top - 0.018f, z_center), 0.006f, 0.005f, steel, 1.0f);
+		m.add_box(Vector3(sx * 0.074f, y_top - 0.019f, z_center), Vector3(0.006f, 0.005f, 0.008f), copper, 1.0f);
 	}
 }
 
@@ -126,8 +130,12 @@ void AddTramDestinationBox(MeshData &m, float z_end, float z_out_sign, float y_c
 	float width, float height, const Color &iron, const Color &glow_col)
 {
 	float dz = z_end + z_out_sign * 0.008f;
-	m.add_box(Vector3(0.0f, y_center, dz), Vector3(width + 0.012f, height + 0.008f, 0.016f), iron, 3.0f);
-	m.add_box(Vector3(0.0f, y_center, dz + z_out_sign * 0.006f), Vector3(width, height, 0.008f), glow_col, 5.0f);
+	float num_w = width * 0.24f;
+	float text_w = width * 0.68f;
+	m.add_box(Vector3(0.0f, y_center, dz), Vector3(width + 0.012f, height + 0.008f, 0.016f), ShadeCol(iron, 0.72f), 3.0f);
+	// Split route-number badge chip + crisp dark-separated amber destination bar
+	m.add_box(Vector3(-width * 0.36f, y_center, dz + z_out_sign * 0.006f), Vector3(num_w, height, 0.008f), Color(0.86f, 0.90f, 0.94f, 0.0f), 5.0f);
+	m.add_box(Vector3( width * 0.14f, y_center, dz + z_out_sign * 0.006f), Vector3(text_w, height * 0.86f, 0.008f), glow_col, 5.0f);
 }
 
 void AddTramDoorPair(MeshData &m, float body_half_w, float y_bot, float door_h, float z_center, float door_w,
@@ -164,10 +172,11 @@ void AddTramAccordionBellows(MeshData &m, float z_center, float width, float y_b
 
 void AddTramBogieSkirt(MeshData &m, float body_half_w, float z_center, float len, float y_center, float height, const Color &col, const Color &trim_col)
 {
-	// Keep skirt outer shell cleanly outside wheel outer faces (x = ±0.090)
+	// Keep skirt outer shell cleanly outside wheel outer faces (x = ±0.090) w/ brushed trim + grime seam
 	float sx_abs = std::max(body_half_w - 0.001f, 0.095f);
 	for (float sx : {-1.0f, 1.0f}) {
 		m.add_box(Vector3(sx * sx_abs, y_center, z_center), Vector3(0.008f, height, len), col, 0.0f);
+		m.add_box(Vector3(sx * (sx_abs + 0.0025f), y_center + height * 0.36f, z_center), Vector3(0.003f, 0.005f, len + 0.002f), trim_col, 1.0f);
 		m.add_box(Vector3(sx * (sx_abs + 0.003f), y_center - height * 0.42f, z_center), Vector3(0.004f, 0.006f, len + 0.002f), trim_col, 1.0f);
 	}
 }
@@ -184,11 +193,11 @@ inline void BuildTramMeshes(std::array<Ref<ArrayMesh>, static_cast<size_t>(Godot
 	const Color brass(0.84f, 0.68f, 0.28f, 0.0f);
 	const Color ceramic(0.90f, 0.86f, 0.78f, 0.0f);
 	const Color glass(0.11f, 0.21f, 0.34f, 0.0f);
-	const Color cream(0.94f, 0.90f, 0.78f, 0.0f);
-	const Color silver_white(0.92f, 0.93f, 0.95f, 0.0f);
+	const Color cream(0.90f, 0.85f, 0.72f, 0.0f);
+	const Color silver_white(0.86f, 0.88f, 0.91f, 0.0f);
 	const Color warm_light(1.0f, 0.92f, 0.62f, 0.0f);
-	const Color warm_interior(0.54f, 0.44f, 0.24f, 0.0f);
-	const Color headsign_amber(0.98f, 0.72f, 0.22f, 0.0f);
+	const Color warm_interior(0.46f, 0.36f, 0.19f, 0.0f);
+	const Color headsign_amber(0.92f, 0.64f, 0.16f, 0.0f);
 	const Color tail_light(0.98f, 0.18f, 0.14f, 0.0f);
 
 	// 0. HeritageStreetcar: vintage teak-and-cream clerestory streetcar w/ diamond pantograph
@@ -282,7 +291,9 @@ inline void BuildTramMeshes(std::array<Ref<ArrayMesh>, static_cast<size_t>(Godot
 		for (int l = 0; l < 4; l++) {
 			m.add_box(Vector3(0, 0.268f, 0.008f + static_cast<float>(l) * 0.040f), Vector3(0.082f, 0.005f, 0.014f), iron, 3.0f);
 		}
-		// Single-arm pantograph on insulators (top y = 0.406)
+		// Single-arm pantograph on insulators (top y = 0.406) + roof cable conduit / arrestor box
+		m.add_box(Vector3(0.0f, 0.254f, -0.008f), Vector3(0.068f, 0.012f, 0.022f), iron, 3.0f);
+		m.add_box(Vector3(0.036f, 0.251f, 0.068f), Vector3(0.006f, 0.006f, 0.160f), dark_iron, 3.0f);
 		AddTramSingleArmPantograph(m, 0.249f, -0.055f, -0.130f, -0.050f, 0.406f, steel, dark_iron, ceramic);
 		// Dual chrome-ringed headlamps + nose emblem + taillights
 		m.add_box(Vector3(0, 0.126f, -0.248f), Vector3(0.042f, 0.008f, 0.006f), chrome, 1.0f);
@@ -332,8 +343,12 @@ inline void BuildTramMeshes(std::array<Ref<ArrayMesh>, static_cast<size_t>(Godot
 			m.add_box(Vector3(sx * 0.104f, 0.184f, -0.278f), Vector3(0.012f, 0.028f, 0.010f), iron, 3.0f);
 		}
 		m.add_box(Vector3(0, 0.062f, -0.294f), Vector3(0.188f, 0.020f, 0.018f), dark_iron, 3.0f);
+		m.add_box(Vector3(0, 0.072f, -0.295f), Vector3(0.190f, 0.005f, 0.019f), steel, 1.0f);
 		m.add_box(Vector3(0, 0.062f,  0.294f), Vector3(0.188f, 0.020f, 0.018f), dark_iron, 3.0f);
-		// Modern Z-arm pantograph over front car on porcelain insulators (top y = 0.406)
+		m.add_box(Vector3(0, 0.072f,  0.295f), Vector3(0.190f, 0.005f, 0.019f), steel, 1.0f);
+		// Modern Z-arm pantograph over front car + HV roof cable conduit (top y = 0.406)
+		m.add_box(Vector3(0.034f, 0.251f, 0.030f), Vector3(0.006f, 0.006f, 0.240f), dark_iron, 3.0f);
+		m.add_box(Vector3(-0.042f, 0.255f, -0.156f), Vector3(0.034f, 0.012f, 0.036f), iron, 3.0f);
 		AddTramSingleArmPantograph(m, 0.249f, -0.100f, -0.188f, -0.100f, 0.406f, steel, dark_iron, ceramic);
 		// Headlights + corner amber turn lamps + red rear markers
 		for (float sx : {-0.062f, 0.062f}) {
@@ -383,7 +398,9 @@ inline void BuildTramMeshes(std::array<Ref<ArrayMesh>, static_cast<size_t>(Godot
 		// Full-width LED light bars + corner DRL accents
 		m.add_box(Vector3(0, 0.088f, -0.310f), Vector3(0.154f, 0.014f, 0.010f), warm_light, 5.0f);
 		m.add_box(Vector3(0, 0.088f,  0.310f), Vector3(0.154f, 0.014f, 0.010f), tail_light, 5.0f);
-		// Center sleek Z-arm pantograph on porcelain insulators (top y = 0.408)
+		// Center sleek Z-arm pantograph on porcelain insulators + HV conduit (top y = 0.408)
+		m.add_box(Vector3(0.0f, 0.253f, -0.028f), Vector3(0.068f, 0.010f, 0.028f), iron, 3.0f);
+		m.add_box(Vector3(0.038f, 0.252f, 0.0f), Vector3(0.006f, 0.006f, 0.300f), dark_iron, 3.0f);
 		AddTramSingleArmPantograph(m, 0.250f, 0.040f, -0.045f, 0.040f, 0.408f, steel, dark_iron, ceramic);
 		trams[static_cast<size_t>(Godot3DTramKind::ModernLowFloor)] = m.build_mesh();
 	}

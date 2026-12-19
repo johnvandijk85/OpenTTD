@@ -40,7 +40,7 @@ void AddWagonBrakeWheel(MeshData &m, float z_face, float z_out_sign, float y_cen
 	m.add_box(Vector3(0.068f, y_center - 0.022f, z_face + z_out_sign * 0.008f), Vector3(0.006f, 0.056f, 0.006f), col, 1.0f);
 	m.add_cylinder_h(Vector3(0.068f, y_center, z_face + z_out_sign * 0.004f), Vector3(0.068f, y_center, wz + z_out_sign * 0.004f),
 		0.005f, 6, col, 1.0f, 0.0f);
-	// Octagonal wheel rim ring built from 4 spokes + perimeter bars
+	// Octagonal wheel rim ring built from 6 perimeter bars + hub boss + ratchet pawl
 	const float r = 0.020f;
 	for (int i = 0; i < 6; i++) {
 		float a0 = (2.0f * kPi * static_cast<float>(i)) / 6.0f;
@@ -51,6 +51,8 @@ void AddWagonBrakeWheel(MeshData &m, float z_face, float z_out_sign, float y_cen
 	}
 	m.add_box(Vector3(0.068f, y_center, wz), Vector3(r * 1.9f, 0.004f, 0.004f), col, 1.0f);
 	m.add_box(Vector3(0.068f, y_center, wz), Vector3(0.004f, r * 1.9f, 0.004f), col, 1.0f);
+	m.add_box(Vector3(0.068f, y_center, wz + z_out_sign * 0.003f), Vector3(0.008f, 0.008f, 0.005f), ShadeCol(col, 0.72f), 3.0f);
+	m.add_box(Vector3(0.068f + 0.011f, y_center - 0.013f, wz - z_out_sign * 0.002f), Vector3(0.005f, 0.010f, 0.005f), ShadeCol(col, 0.65f), 3.0f);
 }
 
 // Low-poly faceted heightfield pile seated inside hopper walls — crisp angular ore/coal/grain facets
@@ -261,9 +263,12 @@ void AddBogieTruck(MeshData &m, float bz, float width, const Color &iron, const 
 		for (float sz : {-0.010f, 0.010f}) {
 			m.add_prism_cone(Vector3(fx + sx * 0.002f, 0.026f, bz + sz), 0.007f, 0.007f, 0.020f, 5, spring_col, 3.0f);
 		}
-		// Journal axle boxes protruding over wheel hubs
+		// Journal axle boxes protruding over wheel hubs w/ bolted grease-lid caps
 		for (float dz : {-axle_spread, axle_spread}) {
-			m.add_box(Vector3(fx + sx * 0.005f, wheel_r, bz + dz), Vector3(0.012f, 0.022f, 0.022f), ShadeCol(iron, 1.18f), 3.0f);
+			float abx = fx + sx * 0.005f;
+			m.add_box(Vector3(abx, wheel_r, bz + dz), Vector3(0.012f, 0.022f, 0.022f), ShadeCol(iron, 1.18f), 3.0f);
+			m.add_box(Vector3(abx + sx * 0.007f, wheel_r, bz + dz), Vector3(0.004f, 0.014f, 0.014f), ShadeCol(spring_col, 0.90f), 3.0f);
+			m.add_box(Vector3(abx + sx * 0.009f, wheel_r + 0.004f, bz + dz), Vector3(0.003f, 0.004f, 0.008f), steel, 1.0f);
 		}
 	}
 	// Brake shoe beams tucked between axles
@@ -302,25 +307,35 @@ void AddWagonChassis(MeshData &m, float length = 0.56f, float width = 0.23f, flo
 	m.add_cylinder_h(Vector3(-0.072f, 0.050f, -0.024f), Vector3(-0.072f, 0.050f, 0.036f), 0.014f, 12, dark_iron, 3.0f);
 	m.add_cylinder_h(Vector3( 0.068f, 0.050f, -0.020f), Vector3( 0.068f, 0.050f, 0.032f), 0.012f, 12, ShadeCol(iron, 1.15f), 3.0f);
 
-	// Side sill rub-rails + stake pocket accents
+	// Side sill rub-rails + subtle lower rust/brake-dust weathering band
+	Color rust_dust(0.28f, 0.21f, 0.16f, 0.0f);
 	for (float sx : {-1.0f, 1.0f}) {
 		m.add_box(Vector3(sx * (width * 0.5f + 0.002f), sill_cy, 0.0f), Vector3(0.005f, sill_h * 0.72f, length * 0.96f), ShadeCol(iron, 1.25f), 3.0f);
+		m.add_box(Vector3(sx * (width * 0.5f + 0.003f), sill_bot + 0.003f, 0.0f), Vector3(0.004f, 0.005f, length * 0.94f), rust_dust, 3.0f);
 	}
 
 	if (end_buffers) {
 		float bz = length * 0.5f + 0.009f;
+		Color refl_amber(0.92f, 0.62f, 0.14f, 0.0f);
+		Color refl_white(0.90f, 0.90f, 0.88f, 0.0f);
 		for (float sz : {-1.0f, 1.0f}) {
-			// Crimson end buffer beam
+			// Crimson end buffer beam w/ painted hazard corner end-stripes & reflector tabs
 			m.add_box(Vector3(0.0f, 0.062f, sz * bz), Vector3(width + 0.008f, 0.026f, 0.016f), buffer_red, 0.0f);
+			for (float sx : {-1.0f, 1.0f}) {
+				m.add_box(Vector3(sx * (width * 0.5f - 0.006f), 0.062f, sz * (bz + 0.0085f)), Vector3(0.014f, 0.022f, 0.003f), refl_white, 0.0f);
+				m.add_box(Vector3(sx * (width * 0.5f + 0.0045f), 0.062f, sz * bz), Vector3(0.003f, 0.009f, 0.012f), refl_amber, 0.0f);
+			}
 			// Twin cylindrical sprung buffers w/ round contact plates
 			for (float bx : {-0.078f, 0.078f}) {
 				m.add_cylinder_h(Vector3(bx, 0.062f, sz * (bz + 0.006f)), Vector3(bx, 0.062f, sz * (bz + 0.022f)), 0.009f, 12, dark_iron, 3.0f);
 				m.add_cylinder_h(Vector3(bx, 0.062f, sz * (bz + 0.021f)), Vector3(bx, 0.062f, sz * (bz + 0.025f)), 0.015f, 12, steel, 1.0f);
 			}
-			// Central knuckle/hook coupler + dangling rubber air hose
+			// Central knuckle/hook coupler w/ locking pin cap + dangling rubber air hose & gladhand
 			m.add_box(Vector3(0.0f, 0.058f, sz * (bz + 0.014f)), Vector3(0.026f, 0.018f, 0.020f), steel, 1.0f);
 			m.add_box(Vector3(0.0f, 0.058f, sz * (bz + 0.024f)), Vector3(0.018f, 0.022f, 0.010f), iron, 3.0f);
+			m.add_box(Vector3(0.0f, 0.072f, sz * (bz + 0.022f)), Vector3(0.007f, 0.010f, 0.007f), refl_amber, 1.0f);
 			m.add_beam(Vector3(-0.032f, 0.054f, sz * (bz + 0.008f)), Vector3(-0.026f, 0.028f, sz * (bz + 0.018f)), 0.006f, 0.006f, dark_iron, 3.0f);
+			m.add_box(Vector3(-0.026f, 0.026f, sz * (bz + 0.020f)), Vector3(0.010f, 0.008f, 0.008f), steel, 1.0f);
 			// Corner grab steps
 			for (float sx : {-1.0f, 1.0f}) {
 				m.add_box(Vector3(sx * (width * 0.5f - 0.010f), 0.044f, sz * (length * 0.5f - 0.004f)), Vector3(0.020f, 0.005f, 0.010f), iron, 3.0f);
@@ -363,13 +378,21 @@ void AddOpenHopperShell(MeshData &m, float length, float width, float wall_h, co
 	// Inner floor liner highlight strip & angled end slope plates
 	m.add_box(Vector3(0.0f, deck_y + 0.017f, 0.0f), Vector3(width - rim_thick * 2.2f, 0.006f, length - rim_thick * 2.2f), ShadeCol(wall_col, inner_col_mul), 3.0f);
 
-	// Top rolled rim collar + company livery stripe + stencil placard
+	// Top rolled rim collar + company livery stripe + stencil numberplate + lower weathering band
 	float top_y = deck_y + wall_h;
+	Color rust_patina = wall_col.lerp(Color(0.24f, 0.16f, 0.12f, 0.0f), 0.45f);
 	for (float sx : {-1.0f, 1.0f}) {
 		m.add_box(Vector3(sx * (width * 0.5f - rim_thick * 0.5f), top_y + 0.007f, 0.0f), Vector3(rim_thick + 0.010f, 0.014f, length + 0.010f), rib_col, 1.0f);
 		m.add_box(Vector3(sx * (width * 0.5f + 0.002f), deck_y + wall_h * 0.36f, 0.0f), Vector3(0.006f, wall_h * 0.24f, length * 0.94f), LiveryColor(0.92f), 0.0f);
-		// Small crisp white data/number placard stencil
-		m.add_box(Vector3(sx * (width * 0.5f + 0.005f), deck_y + wall_h * 0.36f, sx * length * 0.28f), Vector3(0.004f, 0.020f, 0.046f), MatColor(0.92f, 0.90f, 0.84f), 0.0f);
+		// Subtle lower sill rust/dust band
+		m.add_box(Vector3(sx * (width * 0.5f + 0.0025f), deck_y + 0.020f, 0.0f), Vector3(0.004f, 0.020f, length * 0.96f), rust_patina, 3.0f);
+		// Framed reporting numberplate stencil
+		m.add_box(Vector3(sx * (width * 0.5f + 0.0045f), deck_y + wall_h * 0.36f, sx * length * 0.28f), Vector3(0.004f, 0.024f, 0.052f), iron, 3.0f);
+		m.add_box(Vector3(sx * (width * 0.5f + 0.0060f), deck_y + wall_h * 0.36f, sx * length * 0.28f), Vector3(0.003f, 0.016f, 0.044f), MatColor(0.92f, 0.89f, 0.81f), 0.0f);
+		// Small red/amber corner reflector tabs along lower side sill
+		for (float sz : {-1.0f, 1.0f}) {
+			m.add_box(Vector3(sx * (width * 0.5f + 0.006f), deck_y + 0.012f, sz * (length * 0.44f)), Vector3(0.003f, 0.008f, 0.018f), MatColor(0.94f, 0.66f, 0.14f), 0.0f);
+		}
 		// Exterior-only vertical stanchion ribs (keeps empty interior cleanly hollow!)
 		for (int i = 0; i < 5; i++) {
 			float rz = -length * 0.40f + static_cast<float>(i) * (length * 0.20f);
@@ -460,12 +483,19 @@ void AddCylindricalTankerCar(MeshData &m, float cyl_r, float cyl_len, const Colo
 	Color sc = fill_livery_stripe ? LiveryColor(0.95f) : stripe_col;
 	AddTankerWaistStripe(m, cy, cyl_r, cyl_len, sc, 0.0f);
 
-	// Side hazmat/cargo identification placard diamond plates
+	// Side hazmat/cargo identification placard diamond plates + framed reporting numberplate
 	Color placard_col = fill_livery_stripe ? hazard_orange : MatColor(0.94f, 0.94f, 0.96f);
 	for (float sx : {-1.0f, 1.0f}) {
 		float px = sx * (cyl_r + 0.006f);
 		m.add_box(Vector3(px, cy - 0.004f, sx * cyl_len * 0.24f), Vector3(0.004f, 0.026f, 0.032f), placard_col, 0.0f);
 		m.add_box(Vector3(px + sx * 0.001f, cy + 0.002f, sx * cyl_len * 0.24f), Vector3(0.004f, 0.008f, 0.026f), dark_iron, 3.0f);
+		// Opposite-end reporting numberplate
+		m.add_box(Vector3(px, cy - 0.002f, -sx * cyl_len * 0.24f), Vector3(0.004f, 0.018f, 0.044f), dark_iron, 3.0f);
+		m.add_box(Vector3(px + sx * 0.001f, cy - 0.002f, -sx * cyl_len * 0.24f), Vector3(0.003f, 0.011f, 0.036f), MatColor(0.91f, 0.89f, 0.83f), 0.0f);
+	}
+	// Subtle lower saddle-spill grime band along chassis tank skirts
+	for (float sx : {-1.0f, 1.0f}) {
+		m.add_box(Vector3(sx * (cyl_r * 0.82f), deck_y + 0.006f, 0.0f), Vector3(0.010f, 0.010f, cyl_len * 0.80f), MatColor(0.22f, 0.17f, 0.14f), 3.0f);
 	}
 
 	// Top cylindrical loading dome(s) w/ bolted collar ring, hinged hatch & relief valves
@@ -527,9 +557,9 @@ void BuildSingleTrainWagonMesh(Godot3DWagonKind kind, bool loaded, Ref<ArrayMesh
 	switch (kind) {
 		case Godot3DWagonKind::Passenger: {
 			AddWagonChassis(m, 0.56f, 0.22f, 0.024f, false);
-			Color cream(0.94f, 0.90f, 0.80f, 0.0f);
-			Color gold_pin(0.90f, 0.74f, 0.28f, 0.0f);
-			Color roof_col(0.66f, 0.69f, 0.74f, 0.0f);
+			Color cream(0.90f, 0.85f, 0.74f, 0.0f);
+			Color gold_pin(0.88f, 0.71f, 0.24f, 0.0f);
+			Color roof_col(0.62f, 0.65f, 0.71f, 0.0f);
 			// Lower livery coachwork + pinstripe belt + cream upper window band + cantrail
 			m.add_box(Vector3(0.0f, 0.132f, 0.0f), Vector3(0.230f, 0.106f, 0.548f), LiveryColor(0.95f), 0.0f);
 			m.add_box(Vector3(0.0f, 0.184f, 0.0f), Vector3(0.235f, 0.010f, 0.552f), gold_pin, 0.0f);
@@ -606,34 +636,34 @@ void BuildSingleTrainWagonMesh(Godot3DWagonKind kind, bool loaded, Ref<ArrayMesh
 			if (loaded) {
 				AddBulkHeapMound(m, 0.185f, 0.194f, 0.47f, 0.088f, MatColor(0.09f, 0.09f, 0.10f), 3.0f, 101u);
 				// Occasional sharp anthracite glint chunks for crisp readability
-				AddWagonOreChunk(m, Vector3( 0.036f, 0.238f, -0.08f), 0.030f, 0.026f, 0.034f, MatColor(0.15f, 0.16f, 0.18f), 1.0f, 117u);
-				AddWagonOreChunk(m, Vector3(-0.032f, 0.242f,  0.07f), 0.028f, 0.024f, 0.030f, MatColor(0.14f, 0.15f, 0.17f), 1.0f, 129u);
+				AddWagonOreChunk(m, Vector3( 0.036f, 0.238f, -0.08f), 0.030f, 0.026f, 0.034f, MatColor(0.19f, 0.20f, 0.23f), 1.0f, 117u);
+				AddWagonOreChunk(m, Vector3(-0.032f, 0.242f,  0.07f), 0.028f, 0.024f, 0.030f, MatColor(0.17f, 0.18f, 0.21f), 1.0f, 129u);
 			}
 			break;
 		}
 
 		case Godot3DWagonKind::IronOre: {
 			AddWagonChassis(m, 0.54f, 0.23f, 0.024f, true);
-			// Heavy steel-grey short mineral ore jenny w/ rust-red hematite load
-			AddOpenHopperShell(m, 0.48f, 0.242f, 0.135f, MatColor(0.46f, 0.48f, 0.52f), 1.0f, MatColor(0.30f, 0.32f, 0.36f));
+			// Heavy steel-grey short mineral ore jenny w/ deep rust-crimson hematite load
+			AddOpenHopperShell(m, 0.48f, 0.242f, 0.135f, MatColor(0.44f, 0.46f, 0.50f), 1.0f, MatColor(0.29f, 0.31f, 0.35f));
 			if (loaded) {
-				AddBulkHeapMound(m, 0.175f, 0.200f, 0.43f, 0.092f, MatColor(0.62f, 0.23f, 0.14f), 3.0f, 202u);
-				AddWagonOreChunk(m, Vector3(-0.030f, 0.232f, -0.06f), 0.032f, 0.026f, 0.034f, MatColor(0.48f, 0.16f, 0.11f), 3.0f, 211u);
-				AddWagonOreChunk(m, Vector3( 0.030f, 0.228f,  0.08f), 0.030f, 0.025f, 0.032f, MatColor(0.72f, 0.29f, 0.16f), 3.0f, 223u);
+				AddBulkHeapMound(m, 0.175f, 0.200f, 0.43f, 0.092f, MatColor(0.66f, 0.20f, 0.11f), 3.0f, 202u);
+				AddWagonOreChunk(m, Vector3(-0.030f, 0.232f, -0.06f), 0.032f, 0.026f, 0.034f, MatColor(0.32f, 0.13f, 0.10f), 3.0f, 211u);
+				AddWagonOreChunk(m, Vector3( 0.030f, 0.228f,  0.08f), 0.030f, 0.025f, 0.032f, MatColor(0.76f, 0.27f, 0.13f), 3.0f, 223u);
 			}
 			break;
 		}
 
 		case Godot3DWagonKind::CopperOre: {
 			AddWagonChassis(m, 0.54f, 0.23f, 0.024f, true);
-			// Weathered bronze-slate hopper + oxidized verdigris teal-green copper ore mound
-			AddOpenHopperShell(m, 0.48f, 0.240f, 0.135f, MatColor(0.44f, 0.36f, 0.28f), 4.0f, MatColor(0.28f, 0.25f, 0.22f));
+			// Weathered bronze-slate hopper + vivid malachite/verdigris teal copper ore mound
+			AddOpenHopperShell(m, 0.48f, 0.240f, 0.135f, MatColor(0.42f, 0.34f, 0.26f), 4.0f, MatColor(0.27f, 0.24f, 0.21f));
 			if (loaded) {
-				AddBulkHeapMound(m, 0.175f, 0.198f, 0.43f, 0.090f, MatColor(0.22f, 0.58f, 0.46f), 3.0f, 303u);
-				// Raw copper-brown mineral boulders peeking out of the malachite/verdigris heap
-				AddWagonOreChunk(m, Vector3(-0.030f, 0.234f, -0.065f), 0.036f, 0.028f, 0.040f, MatColor(0.64f, 0.31f, 0.16f), 3.0f, 311u);
-				AddWagonOreChunk(m, Vector3( 0.032f, 0.228f,  0.075f), 0.034f, 0.028f, 0.038f, MatColor(0.68f, 0.36f, 0.18f), 3.0f, 329u);
-				AddWagonOreChunk(m, Vector3( 0.008f, 0.246f, -0.015f), 0.028f, 0.024f, 0.030f, MatColor(0.28f, 0.68f, 0.54f), 3.0f, 347u);
+				AddBulkHeapMound(m, 0.175f, 0.198f, 0.43f, 0.090f, MatColor(0.16f, 0.62f, 0.46f), 3.0f, 303u);
+				// Raw copper-bronze mineral boulders peeking out of the malachite/verdigris heap
+				AddWagonOreChunk(m, Vector3(-0.030f, 0.234f, -0.065f), 0.036f, 0.028f, 0.040f, MatColor(0.72f, 0.34f, 0.14f), 3.0f, 311u);
+				AddWagonOreChunk(m, Vector3( 0.032f, 0.228f,  0.075f), 0.034f, 0.028f, 0.038f, MatColor(0.74f, 0.38f, 0.16f), 3.0f, 329u);
+				AddWagonOreChunk(m, Vector3( 0.008f, 0.246f, -0.015f), 0.028f, 0.024f, 0.030f, MatColor(0.22f, 0.72f, 0.54f), 3.0f, 347u);
 			}
 			break;
 		}
@@ -715,13 +745,23 @@ void BuildSingleTrainWagonMesh(Godot3DWagonKind kind, bool loaded, Ref<ArrayMesh
 			for (float sz : {-0.262f, -0.175f, 0.175f, 0.262f}) {
 				m.add_box(Vector3(0.0f, 0.184f, sz), Vector3(0.238f, 0.216f, 0.012f), ShadeCol(steel, 0.85f), 1.0f);
 			}
-			// Sliding corrugated cargo door + center seam + twin vertical lock bars + upper/lower roller tracks
-			m.add_box(Vector3(0.0f, 0.180f, 0.0f), Vector3(0.240f, 0.186f, 0.162f), MatColor(0.76f, 0.78f, 0.82f), 4.0f);
+			// Sliding corrugated cargo door + recessed seam + twin lock bars w/ latch cams + logo/manifest plaques
+			m.add_box(Vector3(0.0f, 0.180f, 0.0f), Vector3(0.240f, 0.186f, 0.162f), MatColor(0.72f, 0.75f, 0.80f), 4.0f);
 			m.add_box(Vector3(0.0f, 0.180f, 0.0f), Vector3(0.244f, 0.182f, 0.010f), iron, 3.0f);
 			for (float lx : {-1.0f, 1.0f}) {
 				m.add_box(Vector3(lx * 0.123f, 0.172f, -0.024f), Vector3(0.005f, 0.145f, 0.005f), steel, 1.0f);
 				m.add_box(Vector3(lx * 0.123f, 0.172f,  0.024f), Vector3(0.005f, 0.145f, 0.005f), steel, 1.0f);
-				// Cargo manifest stencil placard
+				// Locking bar latch cam handles
+				m.add_box(Vector3(lx * 0.125f, 0.128f, -0.024f), Vector3(0.004f, 0.014f, 0.018f), iron, 3.0f);
+				m.add_box(Vector3(lx * 0.125f, 0.128f,  0.024f), Vector3(0.004f, 0.014f, 0.018f), iron, 3.0f);
+				// Lower weathered rust/grime skirt band + corner reflector dots
+				m.add_box(Vector3(lx * 0.118f, 0.090f, 0.0f), Vector3(0.004f, 0.022f, 0.520f), MatColor(0.28f, 0.21f, 0.16f), 3.0f);
+				for (float sz : {-0.232f, 0.232f}) {
+					m.add_box(Vector3(lx * 0.121f, 0.090f, sz), Vector3(0.003f, 0.009f, 0.020f), MatColor(0.95f, 0.68f, 0.14f), 0.0f);
+				}
+				// Company logo badge + cargo manifest stencil placard
+				m.add_box(Vector3(lx * 0.119f, 0.212f, -lx * 0.214f), Vector3(0.004f, 0.036f, 0.056f), MatColor(0.94f, 0.92f, 0.86f), 0.0f);
+				m.add_box(Vector3(lx * 0.1205f, 0.212f, -lx * 0.214f), Vector3(0.003f, 0.014f, 0.044f), LiveryColor(0.75f), 0.0f);
 				m.add_box(Vector3(lx * 0.119f, 0.164f, lx * 0.218f), Vector3(0.004f, 0.026f, 0.048f), MatColor(0.95f, 0.93f, 0.86f), 0.0f);
 			}
 			m.add_box(Vector3(0.0f, 0.278f, 0.0f), Vector3(0.243f, 0.012f, 0.34f), steel, 1.0f);
@@ -740,8 +780,8 @@ void BuildSingleTrainWagonMesh(Godot3DWagonKind kind, bool loaded, Ref<ArrayMesh
 			AddWagonChassis(m, 0.56f, 0.23f, 0.024f, true);
 			AddOpenHopperShell(m, 0.52f, 0.232f, 0.140f, MatColor(0.74f, 0.62f, 0.40f), 4.0f, MatColor(0.56f, 0.46f, 0.28f));
 			if (loaded) {
-				// Smooth warm golden wheat heap
-				AddBulkHeapMound(m, 0.180f, 0.194f, 0.47f, 0.076f, MatColor(0.92f, 0.76f, 0.24f), 3.0f, 404u);
+				// Rich warm golden-amber wheat heap
+				AddBulkHeapMound(m, 0.180f, 0.194f, 0.47f, 0.076f, MatColor(0.88f, 0.66f, 0.14f), 3.0f, 404u);
 			}
 			break;
 		}
@@ -751,9 +791,16 @@ void BuildSingleTrainWagonMesh(Godot3DWagonKind kind, bool loaded, Ref<ArrayMesh
 			float deck_y = 0.076f;
 			Color timber_deck(0.46f, 0.34f, 0.22f, 0.0f);
 			Color stake_col(0.76f, 0.24f, 0.16f, 0.0f);
-			// Plank-seamed timber deck + livery side sill band
+			// Plank-seamed timber deck w/ alternating weathered wood plank tones + outer livery side sill bands
 			m.add_box(Vector3(0.0f, deck_y + 0.008f, 0.0f), Vector3(0.235f, 0.016f, 0.53f), timber_deck, 4.0f);
-			m.add_box(Vector3(0.0f, deck_y + 0.012f, 0.0f), Vector3(0.239f, 0.014f, 0.50f), LiveryColor(0.90f), 0.0f);
+			for (int p = 0; p < 3; p++) {
+				float px = -0.068f + static_cast<float>(p) * 0.068f;
+				Color pcol = (p == 1) ? MatColor(0.51f, 0.37f, 0.24f) : MatColor(0.40f, 0.29f, 0.18f);
+				m.add_box(Vector3(px, deck_y + 0.0175f, 0.0f), Vector3(0.056f, 0.003f, 0.510f), pcol, 4.0f);
+			}
+			for (float sx : {-1.0f, 1.0f}) {
+				m.add_box(Vector3(sx * 0.1165f, deck_y + 0.012f, 0.0f), Vector3(0.007f, 0.014f, 0.50f), LiveryColor(0.90f), 0.0f);
+			}
 			// Steel braced end bulkheads
 			for (float sz : {-0.262f, 0.262f}) {
 				m.add_box(Vector3(0.0f, deck_y + 0.095f, sz), Vector3(0.232f, 0.175f, 0.016f), iron, 1.0f);
@@ -772,9 +819,9 @@ void BuildSingleTrainWagonMesh(Godot3DWagonKind kind, bool loaded, Ref<ArrayMesh
 			AddWagonBrakeWheel(m, 0.270f, 1.0f, deck_y + 0.056f, steel);
 			if (loaded) {
 				// 6 stacked natural logs w/ bark variation, pale cut ends + heartwood rings + steel ratchet straps
-				Color bark(0.36f, 0.22f, 0.12f, 0.0f);
-				Color cut_wood(0.86f, 0.74f, 0.52f, 0.0f);
-				Color heartwood(0.58f, 0.39f, 0.22f, 0.0f);
+				Color bark(0.32f, 0.19f, 0.10f, 0.0f);
+				Color cut_wood(0.82f, 0.68f, 0.44f, 0.0f);
+				Color heartwood(0.54f, 0.35f, 0.19f, 0.0f);
 				static constexpr float kLogPos[6][3] = {
 					{-0.062f, 0.120f, 0.030f}, { 0.000f, 0.120f, 0.031f}, { 0.062f, 0.120f, 0.029f},
 					{-0.032f, 0.172f, 0.030f}, { 0.032f, 0.172f, 0.029f}, { 0.000f, 0.222f, 0.031f},
@@ -818,8 +865,8 @@ void BuildSingleTrainWagonMesh(Godot3DWagonKind kind, bool loaded, Ref<ArrayMesh
 			AddWagonBrakeWheel(m, 0.270f, 1.0f, deck_y + 0.048f, steel);
 			if (loaded) {
 				// 3 gleaming brushed-metallic rolled steel coils oriented transverse across X
-				Color coil_metal(0.76f, 0.79f, 0.85f, 0.0f);
-				Color coil_core(0.20f, 0.22f, 0.26f, 0.0f);
+				Color coil_metal(0.72f, 0.76f, 0.83f, 0.0f);
+				Color coil_core(0.18f, 0.20f, 0.24f, 0.0f);
 				for (int i = 0; i < 3; i++) {
 					float cz = -0.16f + static_cast<float>(i) * 0.16f;
 					float cy = deck_y + 0.088f;
@@ -976,7 +1023,7 @@ void BuildSingleTrainWagonMesh(Godot3DWagonKind kind, bool loaded, Ref<ArrayMesh
 			AddWagonChassis(m, 0.56f, 0.23f, 0.024f, true);
 			AddOpenHopperShell(m, 0.52f, 0.232f, 0.140f, MatColor(0.46f, 0.74f, 0.90f), 0.0f, MatColor(0.30f, 0.56f, 0.74f));
 			if (loaded) {
-				AddBulkHeapMound(m, 0.180f, 0.194f, 0.47f, 0.078f, MatColor(0.97f, 0.98f, 1.00f), 0.0f, 505u);
+				AddBulkHeapMound(m, 0.180f, 0.194f, 0.47f, 0.078f, MatColor(0.93f, 0.94f, 0.97f), 0.0f, 505u);
 			}
 			break;
 		}
@@ -985,7 +1032,7 @@ void BuildSingleTrainWagonMesh(Godot3DWagonKind kind, bool loaded, Ref<ArrayMesh
 			AddWagonChassis(m, 0.56f, 0.23f, 0.024f, true);
 			AddOpenHopperShell(m, 0.52f, 0.232f, 0.135f, MatColor(0.88f, 0.76f, 0.54f), 0.0f, MatColor(0.60f, 0.42f, 0.22f));
 			if (loaded) {
-				AddBulkHeapMound(m, 0.175f, 0.194f, 0.47f, 0.072f, MatColor(0.76f, 0.44f, 0.14f), 2.0f, 606u);
+				AddBulkHeapMound(m, 0.175f, 0.194f, 0.47f, 0.072f, MatColor(0.70f, 0.36f, 0.09f), 2.0f, 606u);
 			}
 			break;
 		}

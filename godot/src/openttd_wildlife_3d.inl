@@ -173,6 +173,18 @@ inline Color WlShade(const Color &c, float f)
 	return Color(std::clamp(c.r * f, 0.0f, 1.0f), std::clamp(c.g * f, 0.0f, 1.0f), std::clamp(c.b * f, 0.0f, 1.0f), c.a);
 }
 
+// Convert intuitive sRGB authoring values to linear RGB for Godot StandardMaterial3D vertex/instance colors.
+inline float WlSrgbChannel(float x)
+{
+	float c = WlClamp01(x);
+	return (c <= 0.04045f) ? (c / 12.92f) : std::pow((c + 0.055f) / 1.055f, 2.4f);
+}
+
+inline Color WlSrgb(float r, float g, float b, float a = 1.0f)
+{
+	return Color(WlSrgbChannel(r), WlSrgbChannel(g), WlSrgbChannel(b), a);
+}
+
 inline float WlWrapAngle(float a)
 {
 	float r = std::fmod(a + kWlPi, kWlTwoPi);
@@ -500,14 +512,15 @@ inline void WlAddEyes(MeshData &m, float x_off, float y, float z, float r, const
 inline void BuildDeerMesh(MeshData &body, MeshData &head, bool is_stag)
 {
 	const float sc = is_stag ? 1.0f : 0.87f;
-	const Color coat_top = is_stag ? Color(0.50f, 0.30f, 0.16f) : Color(0.59f, 0.39f, 0.22f);
-	const Color coat_mid = is_stag ? Color(0.58f, 0.37f, 0.20f) : Color(0.66f, 0.46f, 0.27f);
-	const Color belly    = Color(0.84f, 0.78f, 0.66f);
-	const Color rump_w   = Color(0.95f, 0.94f, 0.90f);
-	const Color dark_leg = is_stag ? Color(0.32f, 0.20f, 0.12f) : Color(0.42f, 0.27f, 0.16f);
-	const Color hoof     = Color(0.14f, 0.12f, 0.11f);
-	const Color snout_d  = Color(0.18f, 0.14f, 0.12f);
-	const Color antler_c = Color(0.82f, 0.74f, 0.58f);
+	const Color coat_top = is_stag ? WlSrgb(0.39f, 0.26f, 0.18f) : WlSrgb(0.48f, 0.34f, 0.24f);
+	const Color coat_mid = is_stag ? WlSrgb(0.49f, 0.34f, 0.24f) : WlSrgb(0.57f, 0.42f, 0.31f);
+	const Color belly    = WlSrgb(0.84f, 0.78f, 0.67f);
+	const Color rump_w   = WlSrgb(0.95f, 0.93f, 0.88f);
+	const Color dark_leg = is_stag ? WlSrgb(0.24f, 0.17f, 0.12f) : WlSrgb(0.32f, 0.23f, 0.17f);
+	const Color hoof     = WlSrgb(0.11f, 0.09f, 0.08f);
+	const Color snout_d  = WlSrgb(0.15f, 0.11f, 0.09f);
+	const Color antler_c = WlSrgb(0.76f, 0.66f, 0.49f);
+	const Color mane_dk  = WlSrgb(0.24f, 0.17f, 0.12f);
 
 	const WlLoftRing rings[] = {
 		{-0.088f * sc, 0.118f * sc, 0.018f * sc, 0.021f * sc, rump_w, rump_w, rump_w},
@@ -550,30 +563,33 @@ inline void BuildDeerMesh(MeshData &body, MeshData &head, bool is_stag)
 	}
 
 	if (is_stag) {
-		// Majestic branching pale-bone antlers!
+		// Subtle shaggy dark chest/throat stag mane ridge
+		WlAddTaperedTube(head, Vector3(0.0f, -0.008f, 0.010f), 0.015f, 0.016f,
+			Vector3(0.0f, 0.026f, 0.032f), 0.010f, 0.012f, 6, mane_dk, WlShade(mane_dk, 0.78f));
+		// Majestic branching weathered-bone antlers (slightly bolder so tines read cleanly at gameplay zoom!)
 		for (float s : {-1.0f, 1.0f}) {
 			Vector3 a0(s * 0.009f, 0.070f, 0.026f);
-			Vector3 a1(s * 0.028f, 0.096f, 0.018f);
-			Vector3 a2(s * 0.046f, 0.120f, 0.010f);
-			Vector3 a3(s * 0.050f, 0.142f, 0.022f);
-			WlAddTaperedTube(head, a0, 0.0045f, 0.0045f, a1, 0.0038f, 0.0038f, 5, antler_c, WlShade(antler_c, 0.85f));
-			WlAddTaperedTube(head, a1, 0.0038f, 0.0038f, a2, 0.0030f, 0.0030f, 5, antler_c, WlShade(antler_c, 0.86f));
-			WlAddTaperedTube(head, a2, 0.0030f, 0.0030f, a3, 0.0014f, 0.0014f, 5, WlShade(antler_c, 1.05f), antler_c);
-			// Brow tine & royal tine
-			WlAddTaperedTube(head, a1, 0.0028f, 0.0028f, a1 + Vector3(s * 0.006f, 0.016f, 0.020f), 0.0012f, 0.0012f, 5, antler_c, antler_c);
-			WlAddTaperedTube(head, a2, 0.0026f, 0.0026f, a2 + Vector3(s * 0.008f, 0.022f, 0.002f), 0.0011f, 0.0011f, 5, antler_c, antler_c);
-			WlAddTaperedTube(head, a2, 0.0024f, 0.0024f, a2 + Vector3(s * 0.014f, 0.012f, -0.016f), 0.0011f, 0.0011f, 5, antler_c, antler_c);
+			Vector3 a1(s * 0.030f, 0.098f, 0.018f);
+			Vector3 a2(s * 0.050f, 0.126f, 0.010f);
+			Vector3 a3(s * 0.054f, 0.150f, 0.024f);
+			WlAddTaperedTube(head, a0, 0.0052f, 0.0052f, a1, 0.0044f, 0.0044f, 5, antler_c, WlShade(antler_c, 0.80f));
+			WlAddTaperedTube(head, a1, 0.0044f, 0.0044f, a2, 0.0034f, 0.0034f, 5, antler_c, WlShade(antler_c, 0.82f));
+			WlAddTaperedTube(head, a2, 0.0034f, 0.0034f, a3, 0.0018f, 0.0018f, 5, WlShade(antler_c, 1.06f), antler_c);
+			// Brow tine & royal tines
+			WlAddTaperedTube(head, a1, 0.0032f, 0.0032f, a1 + Vector3(s * 0.007f, 0.019f, 0.023f), 0.0015f, 0.0015f, 5, antler_c, antler_c);
+			WlAddTaperedTube(head, a2, 0.0030f, 0.0030f, a2 + Vector3(s * 0.009f, 0.025f, 0.002f), 0.0014f, 0.0014f, 5, antler_c, antler_c);
+			WlAddTaperedTube(head, a2, 0.0028f, 0.0028f, a2 + Vector3(s * 0.016f, 0.014f, -0.018f), 0.0014f, 0.0014f, 5, antler_c, antler_c);
 		}
 	}
 }
 
 inline void BuildSheepMesh(MeshData &body, MeshData &head)
 {
-	const Color wool_top = Color(0.95f, 0.93f, 0.88f);
-	const Color wool_mid = Color(0.89f, 0.86f, 0.80f);
-	const Color wool_bot = Color(0.75f, 0.72f, 0.66f);
-	const Color face_dk  = Color(0.20f, 0.19f, 0.19f);
-	const Color face_md  = Color(0.28f, 0.26f, 0.25f);
+	const Color wool_top = WlSrgb(0.93f, 0.90f, 0.83f);
+	const Color wool_mid = WlSrgb(0.84f, 0.80f, 0.72f);
+	const Color wool_bot = WlSrgb(0.68f, 0.63f, 0.56f);
+	const Color face_dk  = WlSrgb(0.15f, 0.14f, 0.15f);
+	const Color face_md  = WlSrgb(0.24f, 0.22f, 0.21f);
 
 	// Multi-lobe fluffy rounded wool coat!
 	const WlLoftRing rings[] = {
@@ -583,13 +599,14 @@ inline void BuildSheepMesh(MeshData &body, MeshData &head)
 		{ 0.036f, 0.067f, 0.038f, 0.033f, wool_top, wool_mid, wool_bot},
 		{ 0.058f, 0.065f, 0.026f, 0.024f, wool_top, wool_mid, wool_bot},
 	};
-	WlAddLoftedBody(body, rings, 5, 10, true, true, 0.085f);
-	// Extra puffy cloud tufts along back and flanks so it unmistakably reads as wool!
-	WlAddEllipsoid(body, Vector3(0.0f, 0.088f, -0.016f), 0.026f, 0.017f, 0.028f, 4, 8, wool_top, wool_mid);
-	WlAddEllipsoid(body, Vector3(0.0f, 0.087f,  0.022f), 0.024f, 0.016f, 0.024f, 4, 8, wool_top, wool_mid);
+	WlAddLoftedBody(body, rings, 5, 10, true, true, 0.105f);
+	// Extra puffy cloud tufts along back, shoulders, and flanks so it unmistakably reads as curly wool!
+	WlAddEllipsoid(body, Vector3(0.0f, 0.089f, -0.018f), 0.027f, 0.018f, 0.029f, 4, 8, wool_top, wool_mid);
+	WlAddEllipsoid(body, Vector3(0.0f, 0.088f,  0.022f), 0.025f, 0.017f, 0.025f, 4, 8, wool_top, wool_mid);
+	WlAddEllipsoid(body, Vector3(0.0f, 0.084f,  0.046f), 0.022f, 0.014f, 0.018f, 4, 6, wool_top, wool_mid);
 	for (float s : {-1.0f, 1.0f}) {
-		WlAddEllipsoid(body, Vector3(s * 0.028f, 0.070f, -0.022f), 0.018f, 0.020f, 0.024f, 4, 8, wool_top, wool_bot);
-		WlAddEllipsoid(body, Vector3(s * 0.027f, 0.070f,  0.020f), 0.018f, 0.019f, 0.022f, 4, 8, wool_top, wool_bot);
+		WlAddEllipsoid(body, Vector3(s * 0.029f, 0.070f, -0.022f), 0.019f, 0.021f, 0.024f, 4, 8, wool_top, wool_bot);
+		WlAddEllipsoid(body, Vector3(s * 0.028f, 0.070f,  0.020f), 0.019f, 0.020f, 0.022f, 4, 8, wool_top, wool_bot);
 	}
 	// Little wool tail puff
 	WlAddEllipsoid(body, Vector3(0.0f, 0.066f, -0.068f), 0.014f, 0.015f, 0.016f, 4, 6, wool_top, wool_bot);
@@ -617,14 +634,14 @@ inline void BuildSheepMesh(MeshData &body, MeshData &head)
 
 inline void BuildCowMesh(MeshData &body, MeshData &head)
 {
-	// Base white coat with Holstein charcoal patches (instance tinting can shift this into brown/red dairy cows!)
-	const Color cow_w   = Color(0.95f, 0.94f, 0.90f);
-	const Color cow_b   = Color(0.20f, 0.19f, 0.19f);
-	const Color belly   = Color(0.84f, 0.80f, 0.76f);
-	const Color muzzle  = Color(0.88f, 0.68f, 0.66f);
-	const Color udder_c = Color(0.92f, 0.72f, 0.72f);
-	const Color horn_c  = Color(0.84f, 0.78f, 0.64f);
-	const Color hoof_c  = Color(0.18f, 0.16f, 0.15f);
+	// Base warm-cream coat with crisp charcoal Holstein patches (instance tinting shifts cleanly into Jersey/Hereford!)
+	const Color cow_w   = WlSrgb(0.92f, 0.90f, 0.85f);
+	const Color cow_b   = WlSrgb(0.14f, 0.13f, 0.14f);
+	const Color belly   = WlSrgb(0.80f, 0.75f, 0.69f);
+	const Color muzzle  = WlSrgb(0.86f, 0.62f, 0.59f);
+	const Color udder_c = WlSrgb(0.90f, 0.66f, 0.66f);
+	const Color horn_c  = WlSrgb(0.80f, 0.72f, 0.56f);
+	const Color hoof_c  = WlSrgb(0.14f, 0.12f, 0.11f);
 
 	const WlLoftRing rings[] = {
 		{-0.098f, 0.096f, 0.028f, 0.032f, cow_w, cow_w, belly},
@@ -677,12 +694,12 @@ inline void BuildCowMesh(MeshData &body, MeshData &head)
 
 inline void BuildRabbitMesh(MeshData &body, bool is_toyland)
 {
-	const Color fur_top  = is_toyland ? Color(0.98f, 0.90f, 0.92f) : Color(0.62f, 0.48f, 0.34f);
-	const Color fur_mid  = is_toyland ? Color(0.96f, 0.84f, 0.88f) : Color(0.70f, 0.56f, 0.40f);
-	const Color belly    = is_toyland ? Color(0.99f, 0.96f, 0.96f) : Color(0.90f, 0.86f, 0.78f);
-	const Color ear_in   = is_toyland ? Color(0.98f, 0.62f, 0.74f) : Color(0.86f, 0.68f, 0.64f);
-	const Color tail_w   = Color(0.98f, 0.98f, 0.96f);
-	const Color nose_p   = Color(0.94f, 0.60f, 0.64f);
+	const Color fur_top  = is_toyland ? WlSrgb(0.96f, 0.93f, 0.93f) : WlSrgb(0.54f, 0.37f, 0.23f);
+	const Color fur_mid  = is_toyland ? WlSrgb(0.92f, 0.88f, 0.89f) : WlSrgb(0.64f, 0.46f, 0.30f);
+	const Color belly    = is_toyland ? WlSrgb(0.98f, 0.96f, 0.95f) : WlSrgb(0.86f, 0.81f, 0.72f);
+	const Color ear_in   = is_toyland ? WlSrgb(0.96f, 0.48f, 0.62f) : WlSrgb(0.84f, 0.60f, 0.56f);
+	const Color tail_w   = WlSrgb(0.96f, 0.96f, 0.94f);
+	const Color nose_p   = WlSrgb(0.92f, 0.48f, 0.54f);
 	const float sc = is_toyland ? 1.12f : 1.0f;
 
 	// Plump crouched body
@@ -710,12 +727,12 @@ inline void BuildRabbitMesh(MeshData &body, bool is_toyland)
 
 inline void BuildMooseMesh(MeshData &body, MeshData &head)
 {
-	const Color coat_dk = Color(0.24f, 0.16f, 0.12f);
-	const Color coat_md = Color(0.32f, 0.22f, 0.16f);
-	const Color belly   = Color(0.26f, 0.19f, 0.14f);
-	const Color leg_lt  = Color(0.56f, 0.49f, 0.40f);
-	const Color hoof    = Color(0.11f, 0.09f, 0.08f);
-	const Color antler  = Color(0.76f, 0.66f, 0.50f);
+	const Color coat_dk = WlSrgb(0.24f, 0.15f, 0.10f);
+	const Color coat_md = WlSrgb(0.33f, 0.21f, 0.14f);
+	const Color belly   = WlSrgb(0.25f, 0.17f, 0.12f);
+	const Color leg_lt  = WlSrgb(0.55f, 0.46f, 0.36f);
+	const Color hoof    = WlSrgb(0.10f, 0.08f, 0.07f);
+	const Color antler  = WlSrgb(0.76f, 0.63f, 0.44f);
 
 	// Towering sloped-shouldered hulking moose torso
 	const WlLoftRing rings[] = {
@@ -775,12 +792,12 @@ inline void BuildMooseMesh(MeshData &body, MeshData &head)
 
 inline void BuildArcticFoxMesh(MeshData &body)
 {
-	// Warm cream/ivory top + cool ice-gray flank shadow so it stays clearly legible against Arctic snow!
-	const Color fur_top = Color(0.95f, 0.94f, 0.90f);
-	const Color fur_mid = Color(0.84f, 0.85f, 0.88f);
-	const Color fur_bot = Color(0.68f, 0.72f, 0.78f);
-	const Color tip_dk  = Color(0.24f, 0.26f, 0.32f);
-	const Color paw_dk  = Color(0.46f, 0.48f, 0.54f);
+	// Warm pearly-cream top + silver-slate flank shadow so foxes read crisply against Arctic winter snow!
+	const Color fur_top = WlSrgb(0.90f, 0.87f, 0.80f);
+	const Color fur_mid = WlSrgb(0.72f, 0.74f, 0.79f);
+	const Color fur_bot = WlSrgb(0.54f, 0.58f, 0.66f);
+	const Color tip_dk  = WlSrgb(0.18f, 0.20f, 0.26f);
+	const Color paw_dk  = WlSrgb(0.32f, 0.35f, 0.42f);
 
 	const WlLoftRing rings[] = {
 		{-0.056f, 0.052f, 0.016f, 0.016f, fur_top, fur_mid, fur_bot},
@@ -813,11 +830,12 @@ inline void BuildArcticFoxMesh(MeshData &body)
 
 inline void BuildCamelMesh(MeshData &body, MeshData &head)
 {
-	const Color sand_top = Color(0.76f, 0.59f, 0.36f);
-	const Color sand_mid = Color(0.83f, 0.67f, 0.43f);
-	const Color sand_bot = Color(0.66f, 0.52f, 0.33f);
-	const Color hump_top = Color(0.62f, 0.46f, 0.27f);
-	const Color hoof_dk  = Color(0.24f, 0.19f, 0.15f);
+	// Rich warm cinnamon-ochre dromedary coat so caravans stand out cleanly against golden desert dunes!
+	const Color sand_top = WlSrgb(0.60f, 0.38f, 0.18f);
+	const Color sand_mid = WlSrgb(0.69f, 0.47f, 0.25f);
+	const Color sand_bot = WlSrgb(0.50f, 0.33f, 0.18f);
+	const Color hump_top = WlSrgb(0.42f, 0.25f, 0.12f);
+	const Color hoof_dk  = WlSrgb(0.18f, 0.13f, 0.10f);
 
 	const WlLoftRing rings[] = {
 		{-0.094f, 0.130f, 0.026f, 0.030f, sand_top, sand_mid, sand_bot},
@@ -827,22 +845,25 @@ inline void BuildCamelMesh(MeshData &body, MeshData &head)
 		{ 0.088f, 0.136f, 0.027f, 0.032f, sand_top, sand_mid, sand_bot},
 	};
 	WlAddLoftedBody(body, rings, 5, 10, true, true);
-	// Prominent iconic dromedary hump!
+	// Prominent iconic dromedary hump with dark shaggy wool crest!
 	WlAddEllipsoid(body, Vector3(0.0f, 0.180f, -0.004f), 0.031f, 0.038f, 0.042f, 5, 10, hump_top, sand_top);
+	WlAddEllipsoid(body, Vector3(0.0f, 0.214f, -0.006f), 0.021f, 0.011f, 0.028f, 4, 8, WlShade(hump_top, 0.78f), hump_top);
 	// Tufted tail
 	WlAddTaperedTube(body, Vector3(0.0f, 0.136f, -0.092f), 0.006f, 0.006f,
 		Vector3(0.0f, 0.072f, -0.106f), 0.004f, 0.004f, 5, sand_mid, sand_bot);
 	WlAddEllipsoid(body, Vector3(0.0f, 0.064f, -0.108f), 0.008f, 0.011f, 0.008f, 4, 6, hoof_dk, hoof_dk);
 
-	// Tall padded desert legs
+	// Tall padded desert legs with subtle darker lower legs
 	for (float s : {-1.0f, 1.0f}) {
-		WlAddQuadLeg(body, s * 0.026f, -0.064f, 0.114f, -0.068f, 0.056f, 0.013f, 0.009f, 0.010f, sand_mid, sand_bot, hoof_dk);
-		WlAddQuadLeg(body, s * 0.025f,  0.054f, 0.118f,  0.056f, 0.056f, 0.013f, 0.009f, 0.010f, sand_mid, sand_bot, hoof_dk);
+		WlAddQuadLeg(body, s * 0.026f, -0.064f, 0.114f, -0.068f, 0.056f, 0.013f, 0.009f, 0.010f, sand_mid, WlShade(sand_bot, 0.76f), hoof_dk);
+		WlAddQuadLeg(body, s * 0.025f,  0.054f, 0.118f,  0.056f, 0.056f, 0.013f, 0.009f, 0.010f, sand_mid, WlShade(sand_bot, 0.76f), hoof_dk);
 	}
 
-	// Long graceful S-curved neck & noble head pivoted at (0, 0.140, 0.092)
+	// Long graceful S-curved neck, subtle throat mane & noble head pivoted at (0, 0.140, 0.092)
 	WlAddTaperedTube(head, Vector3(0.0f, -0.010f, -0.008f), 0.022f, 0.025f,
 		Vector3(0.0f, -0.008f, 0.036f), 0.017f, 0.020f, 8, sand_top, sand_bot);
+	WlAddTaperedTube(head, Vector3(0.0f, -0.018f, 0.014f), 0.009f, 0.010f,
+		Vector3(0.0f, 0.022f, 0.044f), 0.007f, 0.008f, 5, hump_top, WlShade(hump_top, 0.75f));
 	WlAddTaperedTube(head, Vector3(0.0f, -0.008f, 0.032f), 0.017f, 0.019f,
 		Vector3(0.0f, 0.062f, 0.056f), 0.014f, 0.016f, 8, sand_top, sand_mid);
 	WlAddEllipsoid(head, Vector3(0.0f, 0.066f, 0.062f), 0.015f, 0.015f, 0.022f, 4, 8, sand_top, sand_mid);
@@ -857,11 +878,11 @@ inline void BuildCamelMesh(MeshData &body, MeshData &head)
 
 inline void BuildGazelleMesh(MeshData &body, MeshData &head)
 {
-	const Color gold_top = Color(0.76f, 0.56f, 0.28f);
-	const Color gold_mid = Color(0.84f, 0.65f, 0.36f);
-	const Color stripe_d = Color(0.24f, 0.16f, 0.10f);
-	const Color white_b  = Color(0.96f, 0.94f, 0.89f);
-	const Color horn_d   = Color(0.18f, 0.15f, 0.13f);
+	const Color gold_top = WlSrgb(0.66f, 0.42f, 0.18f);
+	const Color gold_mid = WlSrgb(0.76f, 0.52f, 0.25f);
+	const Color stripe_d = WlSrgb(0.16f, 0.10f, 0.06f);
+	const Color white_b  = WlSrgb(0.95f, 0.92f, 0.86f);
+	const Color horn_d   = WlSrgb(0.13f, 0.11f, 0.10f);
 
 	const WlLoftRing rings[] = {
 		{-0.072f, 0.098f, 0.016f, 0.018f, gold_top, white_b, white_b},
@@ -907,10 +928,10 @@ inline void BuildGazelleMesh(MeshData &body, MeshData &head)
 
 inline void BuildSwanMesh(MeshData &body)
 {
-	const Color white_hi = Color(0.98f, 0.98f, 0.96f);
-	const Color white_lo = Color(0.84f, 0.86f, 0.88f);
-	const Color bill_org = Color(0.96f, 0.50f, 0.10f);
-	const Color knob_dk  = Color(0.14f, 0.14f, 0.15f);
+	const Color white_hi = WlSrgb(0.96f, 0.96f, 0.93f);
+	const Color white_lo = WlSrgb(0.70f, 0.74f, 0.79f);
+	const Color bill_org = WlSrgb(0.96f, 0.44f, 0.06f);
+	const Color knob_dk  = WlSrgb(0.11f, 0.11f, 0.12f);
 
 	// Graceful floating hull at waterline y=0
 	const WlLoftRing rings[] = {
@@ -921,9 +942,9 @@ inline void BuildSwanMesh(MeshData &body)
 		{ 0.056f, 0.022f, 0.012f, 0.014f, white_hi, white_hi, white_lo},
 	};
 	WlAddLoftedBody(body, rings, 5, 10, true, true);
-	// Arched layered ruffled wing shells hugging the sides
+	// Arched layered ruffled wing shells lifted slightly for an iconic regal mute-swan profile
 	for (float s : {-1.0f, 1.0f}) {
-		WlAddEllipsoid(body, Vector3(s * 0.021f, 0.028f, -0.008f), 0.013f, 0.017f, 0.036f, 4, 8, white_hi, white_lo);
+		WlAddEllipsoid(body, Vector3(s * 0.021f, 0.032f, -0.010f), 0.013f, 0.020f, 0.040f, 4, 8, white_hi, white_lo);
 	}
 	// Iconic graceful S-curved swan neck!
 	WlAddTaperedTube(body, Vector3(0.0f, 0.020f, 0.044f), 0.012f, 0.013f, Vector3(0.0f, 0.048f, 0.038f), 0.009f, 0.009f, 7, white_hi, white_lo);
@@ -937,13 +958,13 @@ inline void BuildSwanMesh(MeshData &body)
 
 inline void BuildDuckMesh(MeshData &body)
 {
-	const Color back_br  = Color(0.46f, 0.36f, 0.27f);
-	const Color wing_gr  = Color(0.60f, 0.56f, 0.52f);
-	const Color breast_c = Color(0.48f, 0.24f, 0.14f);
-	const Color head_em  = Color(0.08f, 0.42f, 0.24f);
-	const Color collar_w = Color(0.95f, 0.95f, 0.92f);
-	const Color bill_org = Color(0.95f, 0.68f, 0.12f);
-	const Color spec_bl  = Color(0.16f, 0.36f, 0.72f);
+	const Color back_br  = WlSrgb(0.42f, 0.31f, 0.22f);
+	const Color wing_gr  = WlSrgb(0.58f, 0.54f, 0.49f);
+	const Color breast_c = WlSrgb(0.44f, 0.20f, 0.11f);
+	const Color head_em  = WlSrgb(0.06f, 0.38f, 0.20f);
+	const Color collar_w = WlSrgb(0.95f, 0.94f, 0.90f);
+	const Color bill_org = WlSrgb(0.95f, 0.64f, 0.08f);
+	const Color spec_bl  = WlSrgb(0.12f, 0.32f, 0.72f);
 
 	const WlLoftRing rings[] = {
 		{-0.036f, 0.018f, 0.008f, 0.008f, back_br, wing_gr, wing_gr},
@@ -964,9 +985,9 @@ inline void BuildDuckMesh(MeshData &body)
 
 inline void BuildDolphinMesh(MeshData &body)
 {
-	const Color top_col = Color(0.28f, 0.42f, 0.56f);
-	const Color mid_col = Color(0.42f, 0.56f, 0.68f);
-	const Color bel_col = Color(0.86f, 0.90f, 0.94f);
+	const Color top_col = WlSrgb(0.18f, 0.32f, 0.46f);
+	const Color mid_col = WlSrgb(0.36f, 0.50f, 0.64f);
+	const Color bel_col = WlSrgb(0.88f, 0.91f, 0.94f);
 
 	// Sleek hydro-streamlined body facing +Z (centered vertically around y=0 waterline)
 	const WlLoftRing rings[] = {
@@ -1008,12 +1029,12 @@ inline void BuildDolphinMesh(MeshData &body)
 
 inline void BuildHawkMesh(MeshData &body, MeshData &wing)
 {
-	const Color umber_dk = Color(0.24f, 0.16f, 0.10f);
-	const Color umber_md = Color(0.36f, 0.24f, 0.14f);
-	const Color chest_bf = Color(0.68f, 0.56f, 0.38f);
-	const Color tail_rf  = Color(0.56f, 0.26f, 0.14f);
-	const Color beak_gl  = Color(0.92f, 0.72f, 0.16f);
-	const Color tip_blk  = Color(0.14f, 0.11f, 0.09f);
+	const Color umber_dk = WlSrgb(0.20f, 0.13f, 0.08f);
+	const Color umber_md = WlSrgb(0.34f, 0.21f, 0.12f);
+	const Color chest_bf = WlSrgb(0.68f, 0.53f, 0.34f);
+	const Color tail_rf  = WlSrgb(0.56f, 0.22f, 0.10f);
+	const Color beak_gl  = WlSrgb(0.94f, 0.68f, 0.12f);
+	const Color tip_blk  = WlSrgb(0.10f, 0.08f, 0.07f);
 
 	// Compact streamlined soaring raptor torso facing +Z
 	const WlLoftRing rings[] = {
@@ -1063,7 +1084,7 @@ inline void BuildHawkMesh(MeshData &body, MeshData &wing)
 
 inline void BuildButterflyMesh(MeshData &body, MeshData &wing)
 {
-	const Color thorax_d = Color(0.16f, 0.14f, 0.16f);
+	const Color thorax_d = WlSrgb(0.12f, 0.10f, 0.12f);
 	// Tiny slender body facing +Z
 	WlAddTaperedTube(body, Vector3(0.0f, 0.0f, -0.018f), 0.0025f, 0.0025f, Vector3(0.0f, 0.0f, 0.014f), 0.0035f, 0.0035f, 6, thorax_d, thorax_d);
 	WlAddEllipsoid(body, Vector3(0.0f, 0.001f, 0.017f), 0.0038f, 0.0038f, 0.0038f, 4, 6, thorax_d, thorax_d);
@@ -1073,9 +1094,9 @@ inline void BuildButterflyMesh(MeshData &body, MeshData &wing)
 	}
 
 	// White-based delicate forewing + scalloped hindwing extending +X (instance color tints Monarch orange, sky blue, lemon yellow!)
-	const Color w_in  = Color(0.98f, 0.98f, 0.98f);
-	const Color w_out = Color(0.92f, 0.92f, 0.92f);
-	const Color w_rim = Color(0.32f, 0.28f, 0.28f); // dark border blends gracefully with any tint!
+	const Color w_in  = WlSrgb(0.98f, 0.98f, 0.98f);
+	const Color w_out = WlSrgb(0.90f, 0.90f, 0.90f);
+	const Color w_rim = WlSrgb(0.24f, 0.20f, 0.20f); // dark border blends gracefully with any tint!
 	// Forewing
 	wing.add_quad_facing(Vector3(0.002f, 0.0f, 0.010f), Vector3(0.029f, 0.0f, 0.020f),
 		Vector3(0.032f, 0.0f, -0.002f), Vector3(0.002f, 0.0f, -0.004f), Vector3(0, 1, 0), w_in);
@@ -1090,16 +1111,42 @@ inline void BuildButterflyMesh(MeshData &body, MeshData &wing)
 
 inline Ref<ArrayMesh> BuildSplashRingMesh()
 {
+	// Smooth 36-segment circular ripple with true per-vertex radial alpha fade (0 -> crest -> 0, zero hard steps!)
 	MeshData m;
-	constexpr int kSegs = 16;
+	constexpr int kSegs = 36;
+	const Vector3 up(0.0f, 1.0f, 0.0f);
+	const Vector2 uv0(0.0f, 0.0f);
+	auto push_tri_vc = [&](const Vector3 &a, const Vector3 &b, const Vector3 &c,
+		const Color &ca, const Color &cb, const Color &cc) {
+		Vector3 n = (c - a).cross(b - a);
+		if (n.y >= 0.0f) {
+			m.verts.push_back(a); m.verts.push_back(b); m.verts.push_back(c);
+			m.colors.push_back(ca); m.colors.push_back(cb); m.colors.push_back(cc);
+		} else {
+			m.verts.push_back(a); m.verts.push_back(c); m.verts.push_back(b);
+			m.colors.push_back(ca); m.colors.push_back(cc); m.colors.push_back(cb);
+		}
+		m.norms.push_back(up); m.norms.push_back(up); m.norms.push_back(up);
+		m.uvs.push_back(uv0); m.uvs.push_back(uv0); m.uvs.push_back(uv0);
+		m.uv2s.push_back(uv0); m.uv2s.push_back(uv0); m.uv2s.push_back(uv0);
+	};
+	auto push_band = [&](const Vector3 &c0, const Vector3 &c1, float r0, float r1, const Color &col0, const Color &col1) {
+		Vector3 a = c0 * r0, b = c0 * r1, c = c1 * r1, d = c1 * r0;
+		push_tri_vc(a, b, c, col0, col1, col1);
+		push_tri_vc(a, c, d, col0, col1, col0);
+	};
+	const Color fade_in(0.72f, 0.88f, 1.00f, 0.00f);
+	const Color crest_hi(0.96f, 0.99f, 1.00f, 0.78f);
+	const Color crest_lo(0.90f, 0.96f, 1.00f, 0.44f);
+	const Color fade_out(0.68f, 0.86f, 1.00f, 0.00f);
 	for (int i = 0; i < kSegs; i++) {
 		float a0 = kWlTwoPi * static_cast<float>(i) / static_cast<float>(kSegs);
 		float a1 = kWlTwoPi * static_cast<float>(i + 1) / static_cast<float>(kSegs);
-		Vector3 i0(std::cos(a0) * 0.68f, 0.0f, std::sin(a0) * 0.68f);
-		Vector3 o0(std::cos(a0) * 1.00f, 0.0f, std::sin(a0) * 1.00f);
-		Vector3 o1(std::cos(a1) * 1.00f, 0.0f, std::sin(a1) * 1.00f);
-		Vector3 i1(std::cos(a1) * 0.68f, 0.0f, std::sin(a1) * 0.68f);
-		m.add_quad_facing(i0, o0, o1, i1, Vector3(0.0f, 1.0f, 0.0f), Color(0.95f, 0.98f, 1.0f, 0.78f));
+		Vector3 c0(std::cos(a0), 0.0f, std::sin(a0));
+		Vector3 c1(std::cos(a1), 0.0f, std::sin(a1));
+		push_band(c0, c1, 0.54f, 0.70f, fade_in, crest_hi);
+		push_band(c0, c1, 0.70f, 0.79f, crest_hi, crest_lo);
+		push_band(c0, c1, 0.79f, 1.02f, crest_lo, fade_out);
 	}
 	return m.build_mesh();
 }
@@ -1341,34 +1388,34 @@ inline WildlifeGroup MakeWildlifeGroup(uint8_t kind, const WildlifeAnchor &ancho
 	int count = 1;
 	g.roam_radius = 0.42f;
 	switch (kind) {
-		case WLG_SHEEP:         count = 4 + static_cast<int>(rng % 3u); g.roam_radius = 0.65f; break;
-		case WLG_COW:           count = 3 + static_cast<int>(rng % 3u); g.roam_radius = 0.58f; break;
-		case WLG_DEER:          count = 3 + static_cast<int>(rng % 2u); g.roam_radius = 0.72f; break;
-		case WLG_RABBIT:        count = 2 + static_cast<int>(rng % 3u); g.roam_radius = 0.55f; break;
-		case WLG_MOOSE:         count = 1 + static_cast<int>(rng % 2u); g.roam_radius = 0.58f; break;
-		case WLG_FOX:           count = 1 + static_cast<int>(rng % 2u); g.roam_radius = 0.68f; break;
-		case WLG_CAMEL:         count = 2 + static_cast<int>(rng % 3u); g.roam_radius = 0.78f; break;
-		case WLG_GAZELLE:       count = 3 + static_cast<int>(rng % 3u); g.roam_radius = 0.85f; break;
-		case WLG_WATERFOWL:     count = 2 + static_cast<int>(rng % 3u); g.roam_radius = 0.56f; break;
+		case WLG_SHEEP:         count = 4 + static_cast<int>(rng % 3u); g.roam_radius = 0.80f; break;
+		case WLG_COW:           count = 3 + static_cast<int>(rng % 3u); g.roam_radius = 0.78f; break;
+		case WLG_DEER:          count = 3 + static_cast<int>(rng % 2u); g.roam_radius = 0.86f; break;
+		case WLG_RABBIT:        count = 2 + static_cast<int>(rng % 3u); g.roam_radius = 0.65f; break;
+		case WLG_MOOSE:         count = 1 + static_cast<int>(rng % 2u); g.roam_radius = 0.78f; break;
+		case WLG_FOX:           count = 1 + static_cast<int>(rng % 2u); g.roam_radius = 0.74f; break;
+		case WLG_CAMEL:         count = 2 + static_cast<int>(rng % 3u); g.roam_radius = 0.88f; break;
+		case WLG_GAZELLE:       count = 3 + static_cast<int>(rng % 3u); g.roam_radius = 0.96f; break;
+		case WLG_WATERFOWL:     count = 2 + static_cast<int>(rng % 3u); g.roam_radius = 0.68f; break;
 		case WLG_DOLPHIN:       count = 2 + static_cast<int>(rng % 2u); g.roam_radius = 1.90f; break;
 		case WLG_HAWK:          count = 1 + static_cast<int>(rng % 2u); g.roam_radius = 3.50f; break;
-		case WLG_BUTTERFLY:     count = 3 + static_cast<int>(rng % 3u); g.roam_radius = 1.05f; break;
-		case WLG_TOYLAND_BUNNY: count = 3 + static_cast<int>(rng % 3u); g.roam_radius = 0.62f; break;
+		case WLG_BUTTERFLY:     count = 3 + static_cast<int>(rng % 3u); g.roam_radius = 1.15f; break;
+		case WLG_TOYLAND_BUNNY: count = 3 + static_cast<int>(rng % 3u); g.roam_radius = 0.72f; break;
 		default: break;
 	}
 
 	static const Color kButterflyTints[5] = {
-		Color(1.00f, 0.54f, 0.14f, 1.0f), // Monarch orange
-		Color(0.32f, 0.72f, 1.00f, 1.0f), // Morpho sky blue
-		Color(0.98f, 0.90f, 0.24f, 1.0f), // Sulphur yellow
-		Color(1.00f, 0.56f, 0.78f, 1.0f), // Meadow rose
-		Color(0.96f, 0.94f, 0.98f, 1.0f), // Cabbage white
+		WlSrgb(0.98f, 0.40f, 0.06f), // Monarch orange
+		WlSrgb(0.14f, 0.58f, 0.98f), // Morpho sky blue
+		WlSrgb(0.98f, 0.84f, 0.12f), // Sulphur yellow
+		WlSrgb(0.98f, 0.36f, 0.66f), // Meadow rose
+		WlSrgb(0.95f, 0.93f, 0.90f), // Cabbage white
 	};
 	static const Color kToyBunnyTints[4] = {
-		Color(1.00f, 0.96f, 0.98f, 1.0f),
-		Color(0.86f, 0.94f, 1.00f, 1.0f),
-		Color(1.00f, 0.96f, 0.78f, 1.0f),
-		Color(0.94f, 0.86f, 1.00f, 1.0f),
+		WlSrgb(0.98f, 0.70f, 0.82f), // Candy pink
+		WlSrgb(0.64f, 0.82f, 0.98f), // Sky blue
+		WlSrgb(0.98f, 0.86f, 0.48f), // Buttercup lemon
+		WlSrgb(0.78f, 0.66f, 0.98f), // Soft lavender
 	};
 
 	bool use_swans = (kind == WLG_WATERFOWL) && ((rng & 3u) == 0u || (climate == 1 && (rng & 1u) == 0u));
@@ -1387,9 +1434,10 @@ inline WildlifeGroup MakeWildlifeGroup(uint8_t kind, const WildlifeAnchor &ancho
 		a.scale = WlRandRange(a.rng, 0.91f, 1.11f);
 		a.tint = Color(1.0f, 1.0f, 1.0f, 1.0f);
 
-		float off_ang = kWlTwoPi * static_cast<float>(i) / static_cast<float>(std::max(count, 1)) + WlRandRange(a.rng, -0.4f, 0.4f);
-		float max_off = (kind == WLG_WATERFOWL) ? 0.28f : 0.42f;
-		float off_r = (i == 0 && count == 1) ? 0.0f : WlRandRange(a.rng, 0.10f, max_off);
+		float off_ang = kWlTwoPi * static_cast<float>(i) / static_cast<float>(std::max(count, 1)) + WlRandRange(a.rng, -0.35f, 0.35f);
+		float min_off = (kind == WLG_WATERFOWL) ? 0.14f : 0.20f;
+		float max_off = (kind == WLG_WATERFOWL) ? 0.36f : 0.58f;
+		float off_r = (i == 0 && count == 1) ? 0.0f : WlRandRange(a.rng, min_off, max_off);
 		Vector3 p0 = anchor.pos + Vector3(std::cos(off_ang) * off_r, 0.0f, std::sin(off_ang) * off_r);
 		Vector3 init_target = p0;
 
@@ -1397,7 +1445,7 @@ inline WildlifeGroup MakeWildlifeGroup(uint8_t kind, const WildlifeAnchor &ancho
 			case WLG_SHEEP:
 				a.species = WILDLIFE_SHEEP;
 				a.speed = 0.11f;
-				a.tint = (a.rng & 7u) == 0u ? Color(0.84f, 0.80f, 0.74f) : Color(1.0f, 1.0f, 1.0f);
+				a.tint = (a.rng & 7u) == 0u ? WlSrgb(0.80f, 0.74f, 0.66f) : Color(1.0f, 1.0f, 1.0f);
 				a.state = (i % 2);
 				a.state_timer = WlRandRange(a.rng, 1.5f, 5.2f);
 				break;
@@ -1405,7 +1453,7 @@ inline WildlifeGroup MakeWildlifeGroup(uint8_t kind, const WildlifeAnchor &ancho
 				a.species = WILDLIFE_COW;
 				a.speed = 0.095f;
 				if (cow_herd_brown || (a.rng % 5u) == 0u) {
-					a.tint = Color(0.84f, 0.62f, 0.42f); // warm Jersey/Hereford variant
+					a.tint = WlSrgb(0.68f, 0.52f, 0.40f); // natural warm chocolate-brown Hereford variant
 				}
 				a.state = (i % 2);
 				a.state_timer = WlRandRange(a.rng, 2.2f, 6.2f);
@@ -1433,7 +1481,7 @@ inline WildlifeGroup MakeWildlifeGroup(uint8_t kind, const WildlifeAnchor &ancho
 			case WLG_MOOSE:
 				a.species = WILDLIFE_MOOSE;
 				a.speed = 0.13f;
-				a.scale = (i == 0) ? WlRandRange(a.rng, 0.98f, 1.10f) : WlRandRange(a.rng, 0.88f, 0.96f);
+				a.scale = (i == 0) ? WlRandRange(a.rng, 1.04f, 1.16f) : WlRandRange(a.rng, 0.94f, 1.02f);
 				a.state = (i % 2);
 				a.state_timer = WlRandRange(a.rng, 2.5f, 6.0f);
 				break;
@@ -1446,10 +1494,11 @@ inline WildlifeGroup MakeWildlifeGroup(uint8_t kind, const WildlifeAnchor &ancho
 			case WLG_CAMEL: {
 				a.species = WILDLIFE_CAMEL;
 				a.speed = 0.14f;
-				// Loose caravan line!
+				// Loose caravan line with clean nose-to-tail breathing room!
 				Vector3 line_dir(std::sin(shared_dir), 0.0f, std::cos(shared_dir));
-				p0 = anchor.pos - line_dir * (static_cast<float>(i) * 0.34f) + Vector3(WlRandRange(a.rng, -0.06f, 0.06f), 0.0f, WlRandRange(a.rng, -0.06f, 0.06f));
-				init_target = p0 + line_dir * 0.48f;
+				p0 = anchor.pos - line_dir * (static_cast<float>(i) * 0.44f) + Vector3(WlRandRange(a.rng, -0.07f, 0.07f), 0.0f, WlRandRange(a.rng, -0.07f, 0.07f));
+				init_target = p0 + line_dir * 0.56f;
+				a.tint = (a.rng & 3u) == 0u ? WlSrgb(0.86f, 0.74f, 0.62f) : Color(1.0f, 1.0f, 1.0f);
 				a.yaw = shared_dir;
 				a.state = 1;
 				a.state_timer = WlRandRange(a.rng, 3.0f, 6.5f);
@@ -1478,11 +1527,11 @@ inline WildlifeGroup MakeWildlifeGroup(uint8_t kind, const WildlifeAnchor &ancho
 				break;
 			case WLG_HAWK:
 				a.species = WILDLIFE_HAWK;
-				a.orbit_r = 2.6f + static_cast<float>(i) * 1.1f;
+				a.orbit_r = 2.4f + static_cast<float>(i) * 1.0f;
 				a.orbit_spd = static_cast<float>(dir_sign) * WlRandRange(a.rng, 0.24f, 0.34f);
-				a.orbit_alt = WlRandRange(a.rng, 2.3f, 3.6f);
+				a.orbit_alt = WlRandRange(a.rng, 1.55f, 2.30f);
 				a.anim_phase = shared_dir + static_cast<float>(i) * 2.1f;
-				a.scale = WlRandRange(a.rng, 0.94f, 1.14f);
+				a.scale = WlRandRange(a.rng, 0.98f, 1.18f);
 				a.state = 1;
 				p0 = anchor.pos + Vector3(std::cos(a.anim_phase) * a.orbit_r, a.orbit_alt, std::sin(a.anim_phase) * a.orbit_r);
 				break;
@@ -1501,6 +1550,31 @@ inline WildlifeGroup MakeWildlifeGroup(uint8_t kind, const WildlifeAnchor &ancho
 		a.home = anchor.pos;
 		a.target = init_target;
 		g.agents.push_back(a);
+	}
+
+	// Lightweight soft separation pass so herd/flock members never clump or overlap shoulder-to-shoulder
+	if (kind != WLG_DOLPHIN && kind != WLG_HAWK && kind != WLG_CAMEL && g.agents.size() > 1) {
+		float min_d = (kind == WLG_COW || kind == WLG_MOOSE || kind == WLG_DEER) ? 0.36f :
+			((kind == WLG_WATERFOWL || kind == WLG_RABBIT || kind == WLG_TOYLAND_BUNNY) ? 0.26f : 0.30f);
+		float min_d_sq = min_d * min_d;
+		for (int iter = 0; iter < 3; iter++) {
+			for (size_t i = 0; i < g.agents.size(); i++) {
+				for (size_t j = i + 1; j < g.agents.size(); j++) {
+					Vector3 delta = g.agents[j].pos - g.agents[i].pos;
+					delta.y = 0.0f;
+					float d2 = delta.length_squared();
+					if (d2 >= min_d_sq) continue;
+					float d = std::sqrt(std::max(d2, 1e-6f));
+					Vector3 push = (d > 1e-4f) ? (delta / d) : Vector3(1.0f, 0.0f, 0.0f);
+					float amt = (min_d - d) * 0.55f;
+					g.agents[i].pos -= push * amt;
+					g.agents[j].pos += push * amt;
+				}
+			}
+		}
+		for (WildlifeAgent &a : g.agents) {
+			if (kind != WLG_BUTTERFLY) a.target = a.pos;
+		}
 	}
 	return g;
 }
@@ -1590,9 +1664,13 @@ inline void UpdateWildlifeSim(WildlifeState &st,
 		if (active_per_kind[kind] >= cap) continue;
 
 		float min_sp_sq = WildlifeMinGroupSpacingSq(kind);
-		// Build a quick candidate list from compatible habitats
+		// Build a quick candidate list from compatible habitats (moose prefer snow clearings / forest edges over deep canopy!)
 		int tried = 0;
-		for (uint8_t hab = 0; hab < 7 && active_per_kind[kind] < cap; hab++) {
+		static const uint8_t kHabDefault[7] = {0, 1, 2, 3, 4, 5, 6};
+		static const uint8_t kHabMoose[7]   = {2, 1, 0, 3, 4, 5, 6};
+		const uint8_t *hab_order = (kind == WLG_MOOSE) ? kHabMoose : kHabDefault;
+		for (int hi = 0; hi < 7 && active_per_kind[kind] < cap; hi++) {
+			uint8_t hab = hab_order[hi];
 			if (!WildlifeAnchorMatchesGroup(kind, hab, climate)) continue;
 			const auto &list = by_hab[hab];
 			if (list.empty()) continue;
@@ -1617,6 +1695,42 @@ inline void UpdateWildlifeSim(WildlifeState &st,
 					}
 				}
 				if (too_close) continue;
+				// For moose inside forest tiles, nudge toward the clearest local forest edge if surrounded by dense canopy
+				if (kind == WLG_MOOSE && hab == WILDLIFE_HAB_FOREST && !by_hab[WILDLIFE_HAB_FOREST].empty()) {
+					int best_n = 99;
+					const auto &flist = by_hab[WILDLIFE_HAB_FOREST];
+					size_t fstep = std::max<size_t>(1, flist.size() / 48);
+					auto count_forest = [&](const WildlifeAnchor *cand) {
+						int cnt = 0;
+						for (size_t fi = 0; fi < flist.size(); fi += fstep) {
+							if (WlDistXZSq(flist[fi]->pos, cand->pos) < 4.84f) cnt++;
+						}
+						return cnt;
+					};
+					best_n = count_forest(an);
+					if (best_n > 3) {
+						for (size_t alt_i = 1; alt_i <= 4 && k + alt_i * step < list.size(); alt_i++) {
+							const WildlifeAnchor *alt_an = list[(offset + k + alt_i * step) % list.size()];
+							if (WlDistXZSq(alt_an->pos, focus) > spawn_r_sq) continue;
+							int alt_n = count_forest(alt_an);
+							if (alt_n < best_n) {
+								bool alt_close = false;
+								for (const WildlifeGroup &eg : st.groups) {
+									if (eg.kind == WLG_HAWK || eg.kind == WLG_BUTTERFLY) continue;
+									if (WlDistXZSq(eg.center, alt_an->pos) < ((eg.kind == kind) ? min_sp_sq : 2.6f * 2.6f)) {
+										alt_close = true;
+										break;
+									}
+								}
+								if (!alt_close) {
+									an = alt_an;
+									best_n = alt_n;
+									if (best_n <= 2) break;
+								}
+							}
+						}
+					}
+				}
 				uint32_t gid = WlHash2(an->tx, an->ty, static_cast<uint32_t>(kind) * 97u + 13u);
 				bool instant = (st.time < 0.25);
 				st.groups.push_back(MakeWildlifeGroup(kind, *an, gid, climate, instant));
@@ -1882,7 +1996,7 @@ inline void UpdateWildlifeSim(WildlifeState &st,
 		}
 		float u = sp.age / sp.life;
 		float rad = 0.06f + sp.max_radius * WlSmoothStep(0.0f, 1.0f, u);
-		float alpha = (1.0f - u) * 0.72f;
+		float alpha = (1.0f - u) * (1.0f - u * 0.25f) * 0.76f;
 		st.out_splashes.emplace_back(
 			Transform3D(Basis().scaled(Vector3(rad, 1.0f, rad)), sp.pos),
 			Color(0.95f, 0.98f, 1.0f, alpha));

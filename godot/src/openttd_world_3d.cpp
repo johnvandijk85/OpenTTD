@@ -147,6 +147,30 @@ struct MeshData {
 		uv2s.push_back(tag); uv2s.push_back(tag); uv2s.push_back(tag);
 	}
 
+	void add_tri_smooth_vcol(const Vector3 &a, const Vector3 &b, const Vector3 &c,
+		const Vector3 &na, const Vector3 &nb, const Vector3 &nc,
+		const Vector3 &outward, const Color &ca, const Color &cb, const Color &cc,
+		const Vector2 &uva, const Vector2 &uvb, const Vector2 &uvc,
+		float mat_id = 0.0f, float detail_var = 0.0f)
+	{
+		Vector3 fn = (c - a).cross(b - a);
+		float len = fn.length();
+		if (len < 1e-6f) return;
+		Vector2 tag(mat_id, detail_var);
+		if (fn.dot(outward) < 0.0f) {
+			verts.push_back(a); verts.push_back(c); verts.push_back(b);
+			norms.push_back(na); norms.push_back(nc); norms.push_back(nb);
+			colors.push_back(ca); colors.push_back(cc); colors.push_back(cb);
+			uvs.push_back(uva); uvs.push_back(uvc); uvs.push_back(uvb);
+		} else {
+			verts.push_back(a); verts.push_back(b); verts.push_back(c);
+			norms.push_back(na); norms.push_back(nb); norms.push_back(nc);
+			colors.push_back(ca); colors.push_back(cb); colors.push_back(cc);
+			uvs.push_back(uva); uvs.push_back(uvb); uvs.push_back(uvc);
+		}
+		uv2s.push_back(tag); uv2s.push_back(tag); uv2s.push_back(tag);
+	}
+
 	void add_tri_smooth_uv2(const Vector3 &a, const Vector3 &b, const Vector3 &c,
 		const Vector3 &na, const Vector3 &nb, const Vector3 &nc,
 		const Vector3 &outward, const Color &col,
@@ -168,6 +192,30 @@ struct MeshData {
 			uv2s.push_back(uv2a); uv2s.push_back(uv2b); uv2s.push_back(uv2c);
 		}
 		colors.push_back(col); colors.push_back(col); colors.push_back(col);
+	}
+
+	void add_tri_smooth_uv2_vcol(const Vector3 &a, const Vector3 &b, const Vector3 &c,
+		const Vector3 &na, const Vector3 &nb, const Vector3 &nc,
+		const Vector3 &outward, const Color &ca, const Color &cb, const Color &cc,
+		const Vector2 &uva, const Vector2 &uvb, const Vector2 &uvc,
+		const Vector2 &uv2a, const Vector2 &uv2b, const Vector2 &uv2c)
+	{
+		Vector3 fn = (c - a).cross(b - a);
+		float len = fn.length();
+		if (len < 1e-6f) return;
+		if (fn.dot(outward) < 0.0f) {
+			verts.push_back(a); verts.push_back(c); verts.push_back(b);
+			norms.push_back(na); norms.push_back(nc); norms.push_back(nb);
+			colors.push_back(ca); colors.push_back(cc); colors.push_back(cb);
+			uvs.push_back(uva); uvs.push_back(uvc); uvs.push_back(uvb);
+			uv2s.push_back(uv2a); uv2s.push_back(uv2c); uv2s.push_back(uv2b);
+		} else {
+			verts.push_back(a); verts.push_back(b); verts.push_back(c);
+			norms.push_back(na); norms.push_back(nb); norms.push_back(nc);
+			colors.push_back(ca); colors.push_back(cb); colors.push_back(cc);
+			uvs.push_back(uva); uvs.push_back(uvb); uvs.push_back(uvc);
+			uv2s.push_back(uv2a); uv2s.push_back(uv2b); uv2s.push_back(uv2c);
+		}
 	}
 
 	void add_quad_facing(const Vector3 &a, const Vector3 &b, const Vector3 &c, const Vector3 &d, const Vector3 &outward, const Color &col,
@@ -679,42 +727,67 @@ Color ComputeGroundColor(const Godot3DTileData &td, Godot3DClimate climate, int 
 {
 	(void)tx;
 	(void)ty;
-	// Smooth continuous colors (macro variation happens seamlessly in world space inside the terrain shader)
-	if (td.ground_kind == 4) { // Snow (kept <0.85 linear to preserve sun relief & rock contrast)
-		return Color(0.74f, 0.80f, 0.88f, 1.0f);
+	// Rich, balanced natural sRGB bases (world-space fBM & biome transitions happen seamlessly across corners)
+	if (td.ground_kind == 4) { // Snow (matte <0.85 linear to preserve crisp sun relief & sky-blue shadow contrast)
+		return Color(0.76f, 0.81f, 0.89f, 1.0f);
 	}
-	if (td.ground_kind == 5) { // Desert
-		return Color(0.80f, 0.65f, 0.36f, 1.0f);
+	if (td.ground_kind == 5) { // Desert (warm sandstone-ochre rather than flat pale yellow)
+		return Color(0.76f, 0.60f, 0.37f, 1.0f);
 	}
-	if (td.ground_kind == 2) { // Rocks
-		return Color(0.41f, 0.39f, 0.36f, 1.0f);
+	if (td.ground_kind == 2) { // Rocks (warm mineral granite)
+		return Color(0.42f, 0.40f, 0.37f, 1.0f);
 	}
-	if (td.ground_kind == 3) { // Farm fields
+	if (td.ground_kind == 3) { // Farm fields (deep natural loam, clover & golden wheat hues)
 		static const Color kFields[5] = {
-			Color(0.38f, 0.58f, 0.17f, 1.0f),
-			Color(0.76f, 0.62f, 0.20f, 1.0f),
-			Color(0.36f, 0.25f, 0.15f, 1.0f),
-			Color(0.26f, 0.50f, 0.18f, 1.0f),
-			Color(0.62f, 0.50f, 0.21f, 1.0f),
+			Color(0.32f, 0.49f, 0.16f, 1.0f),
+			Color(0.68f, 0.54f, 0.18f, 1.0f),
+			Color(0.30f, 0.21f, 0.13f, 1.0f),
+			Color(0.22f, 0.43f, 0.16f, 1.0f),
+			Color(0.56f, 0.44f, 0.18f, 1.0f),
 		};
 		return kFields[td.ground_density % 5];
 	}
-	if (td.ground_kind == 1) { // Rough earth / heathland
-		if (climate == Godot3DClimate::Tropic) return Color(0.22f, 0.43f, 0.16f, 1.0f);
-		return Color(0.32f, 0.43f, 0.20f, 1.0f);
+	if (td.ground_kind == 1) { // Rough earth / olive-sage heathland (blends organically with grass)
+		if (climate == Godot3DClimate::Tropic) return Color(0.28f, 0.41f, 0.18f, 1.0f);
+		return Color(0.30f, 0.41f, 0.20f, 1.0f);
 	}
 
 	switch (climate) {
 		case Godot3DClimate::Arctic:
-			return Color(0.24f, 0.45f, 0.21f, 1.0f);
+			return Color(0.23f, 0.42f, 0.21f, 1.0f);
 		case Godot3DClimate::Tropic:
-			return Color(0.20f, 0.48f, 0.16f, 1.0f);
+			return Color(0.21f, 0.45f, 0.17f, 1.0f);
 		case Godot3DClimate::Toyland:
-			return Color(0.35f, 0.68f, 0.32f, 1.0f);
+			return Color(0.32f, 0.62f, 0.29f, 1.0f);
 		case Godot3DClimate::Temperate:
 		default:
-			return Color(0.25f, 0.51f, 0.19f, 1.0f);
+			return Color(0.24f, 0.47f, 0.19f, 1.0f);
 	}
+}
+
+bool IsNaturalBlendTile(const Godot3DTileData &td)
+{
+	if (td.tile_class == Godot3DTileClass::Void || td.tile_class == Godot3DTileClass::Water || td.tile_class == Godot3DTileClass::Coast) {
+		return false;
+	}
+	if (td.ground_kind == 3) return false; // Keep crisp farm field boundaries
+	if (td.tile_class == Godot3DTileClass::Clear || td.tile_class == Godot3DTileClass::Trees ||
+	    td.tile_class == Godot3DTileClass::Road || td.tile_class == Godot3DTileClass::Rail ||
+	    td.tile_class == Godot3DTileClass::RoadRailCrossing || td.tile_class == Godot3DTileClass::Tunnel) {
+		return true;
+	}
+	if (td.tile_class == Godot3DTileClass::House) {
+		Godot3DHouseKind hk = static_cast<Godot3DHouseKind>(td.variant);
+		return hk == Godot3DHouseKind::Park || hk == Godot3DHouseKind::OldHouse ||
+		       hk == Godot3DHouseKind::SuburbanHouse || hk == Godot3DHouseKind::Church ||
+		       hk == Godot3DHouseKind::ToylandSpecial;
+	}
+	if (td.tile_class == Godot3DTileClass::Industry) {
+		uint16_t itype = td.extra_id;
+		return itype == 3 || itype == 9 || itype == 11 || itype == 19 || itype == 20 || itype == 24 ||
+		       itype == 26 || itype == 28 || itype == 29 || itype == 32;
+	}
+	return false;
 }
 
 void AddExtrudedRibbon(
@@ -907,16 +980,16 @@ void EmitRoadSegment3D(
 	std::vector<Vector3> sides = {side, side};
 
 	Color asphalt(0.21f, 0.22f, 0.25f, 1.0f);
-	Color curb(0.58f, 0.59f, 0.61f, 1.0f);
+	Color curb(0.65f, 0.64f, 0.60f, 1.0f);
 	Color stripe(0.92f, 0.86f, 0.54f, 1.0f);
 
 	AddExtrudedRibbon(terrain, pts, sides, 0.22f, 0.22f, 0.0f, 0.026f, asphalt, ShadeCol(asphalt, 0.90f), 6.0f, 0.0f, false, false);
 
 	if (with_curbs) {
-		std::vector<Vector3> c_left = {a0 - side * 0.2475f, a1 - side * 0.2475f};
-		std::vector<Vector3> c_right = {a0 + side * 0.2475f, a1 + side * 0.2475f};
-		AddExtrudedRibbon(terrain, c_left, sides, 0.0275f, 0.0275f, 0.0f, 0.046f, curb, ShadeCol(curb, 0.88f), 5.0f, 0.0f, false, false);
-		AddExtrudedRibbon(terrain, c_right, sides, 0.0275f, 0.0275f, 0.0f, 0.046f, curb, ShadeCol(curb, 0.88f), 5.0f, 0.0f, false, false);
+		std::vector<Vector3> c_left = {a0 - side * 0.252f, a1 - side * 0.252f};
+		std::vector<Vector3> c_right = {a0 + side * 0.252f, a1 + side * 0.252f};
+		AddExtrudedRibbon(terrain, c_left, sides, 0.032f, 0.032f, 0.0f, 0.048f, curb, ShadeCol(curb, 0.80f), 5.0f, 0.0f, false, false);
+		AddExtrudedRibbon(terrain, c_right, sides, 0.032f, 0.032f, 0.0f, 0.048f, curb, ShadeCol(curb, 0.80f), 5.0f, 0.0f, false, false);
 	}
 
 	if (with_stripes) {
@@ -1577,7 +1650,6 @@ void BuildVehicleMeshes(
 		Color steel(0.70f, 0.72f, 0.77f, 0.0f);
 		Color buffer_red(0.78f, 0.17f, 0.13f, 0.0f);
 		Color hazard_y(0.95f, 0.80f, 0.22f, 0.0f);
-		Color glass(0.10f, 0.20f, 0.32f, 0.0f);
 		Color copper(0.72f, 0.48f, 0.28f, 0.0f);
 
 		// Heavy underframe chassis + central fuel tank + twin air brake reservoirs
@@ -1615,25 +1687,32 @@ void BuildVehicleMeshes(
 		m.add_wheel_axle(Vector3(0, 0.042f,  0.12f), 0.23f, 0.042f, 0.028f, iron, steel, 1.0f, 1.0f);
 		m.add_wheel_axle(Vector3(0, 0.042f,  0.22f), 0.23f, 0.042f, 0.028f, iron, steel, 1.0f, 1.0f);
 
-		// Main painted carbody + lower sill skirt + yellow visibility stripe + white cheatline
-		m.add_box(Vector3(0, 0.162f, 0.005f), Vector3(0.242f, 0.145f, 0.610f), LiveryColor(0.95f), 0.0f);
-		m.add_box(Vector3(0, 0.188f, 0.005f), Vector3(0.249f, 0.034f, 0.618f), hazard_y, 0.0f);
-		m.add_box(Vector3(0, 0.214f, 0.005f), Vector3(0.246f, 0.012f, 0.614f), MatColor(0.92f, 0.92f, 0.90f), 0.0f);
+		// Main painted carbody + lower brushed-steel sill pin-stripe + bold visibility stripe + crisp cream cheatline
+		m.add_box(Vector3(0, 0.162f, 0.005f), Vector3(0.242f, 0.145f, 0.610f), LiveryColor(1.0f), 0.0f);
+		m.add_box(Vector3(0, 0.100f, 0.005f), Vector3(0.247f, 0.012f, 0.616f), steel, 1.0f);
+		m.add_box(Vector3(0, 0.188f, 0.005f), Vector3(0.250f, 0.036f, 0.620f), hazard_y, 0.0f);
+		m.add_box(Vector3(0, 0.214f, 0.005f), Vector3(0.247f, 0.014f, 0.616f), MatColor(0.95f, 0.94f, 0.90f), 0.0f);
+		// Brass builder plates on both flanks
+		m.add_box(Vector3(-0.125f, 0.156f, -0.02f), Vector3(0.006f, 0.026f, 0.056f), MatColor(0.86f, 0.68f, 0.26f), 1.0f);
+		m.add_box(Vector3( 0.125f, 0.156f, -0.02f), Vector3(0.006f, 0.026f, 0.056f), MatColor(0.86f, 0.68f, 0.26f), 1.0f);
 		// Upper body & slightly tapered brow ends
-		m.add_box(Vector3(0, 0.272f, 0.010f), Vector3(0.228f, 0.088f, 0.548f), LiveryColor(0.90f), 0.0f);
-		// Yellow nose safety panels on front and rear ends
+		m.add_box(Vector3(0, 0.272f, 0.010f), Vector3(0.228f, 0.088f, 0.548f), LiveryColor(0.96f), 0.0f);
+		// Yellow nose safety panels on front and rear ends with dark chevron bar
 		m.add_box(Vector3(0, 0.162f, -0.304f), Vector3(0.220f, 0.120f, 0.014f), hazard_y, 0.0f);
 		m.add_box(Vector3(0, 0.162f,  0.314f), Vector3(0.220f, 0.120f, 0.014f), hazard_y, 0.0f);
+		m.add_box(Vector3(0, 0.118f, -0.312f), Vector3(0.180f, 0.012f, 0.006f), buffer_red, 0.0f);
 
-		// Front & rear recessed wraparound cab glazing + center mullion + sun visors + side cab windows
-		m.add_box(Vector3(0, 0.268f, -0.232f), Vector3(0.218f, 0.068f, 0.088f), glass, 2.0f);
-		m.add_box(Vector3(0, 0.268f, -0.277f), Vector3(0.014f, 0.072f, 0.010f), dark_iron, 3.0f); // center windshield divider
-		m.add_box(Vector3(0, 0.308f, -0.276f), Vector3(0.224f, 0.012f, 0.028f), LiveryColor(0.84f), 0.0f); // brow visor
-		m.add_box(Vector3(0, 0.266f,  0.252f), Vector3(0.216f, 0.062f, 0.074f), glass, 2.0f);
-		m.add_box(Vector3(0, 0.266f,  0.290f), Vector3(0.014f, 0.066f, 0.010f), dark_iron, 3.0f);
-		// Corrugated engine room radiator louvres & side cab door seams
-		m.add_box(Vector3(-0.123f, 0.252f, 0.01f), Vector3(0.010f, 0.064f, 0.28f), MatColor(0.24f, 0.26f, 0.30f), 4.0f);
-		m.add_box( Vector3(0.123f, 0.252f, 0.01f), Vector3(0.010f, 0.064f, 0.28f), MatColor(0.24f, 0.26f, 0.30f), 4.0f);
+		// Front & rear recessed wraparound cab glazing (lighter sky-reflective glass + warm backlit cab console!) + center mullion + sun visors
+		Color cab_glass(0.20f, 0.34f, 0.48f, 0.0f);
+		m.add_box(Vector3(0, 0.268f, -0.232f), Vector3(0.218f, 0.068f, 0.088f), cab_glass, 2.0f);
+		m.add_box(Vector3(0, 0.244f, -0.275f), Vector3(0.175f, 0.016f, 0.008f), MatColor(1.0f, 0.80f, 0.44f), 5.0f); // warm cab desk glow
+		m.add_box(Vector3(0, 0.268f, -0.277f), Vector3(0.014f, 0.072f, 0.010f), steel, 1.0f); // bright center windshield divider
+		m.add_box(Vector3(0, 0.308f, -0.276f), Vector3(0.224f, 0.014f, 0.030f), MatColor(0.88f, 0.88f, 0.86f), 1.0f); // crisp brow visor
+		m.add_box(Vector3(0, 0.266f,  0.252f), Vector3(0.216f, 0.062f, 0.074f), cab_glass, 2.0f);
+		m.add_box(Vector3(0, 0.266f,  0.290f), Vector3(0.014f, 0.066f, 0.010f), steel, 1.0f);
+		// Brushed steel corrugated engine room radiator louvres (readable even on dark liveries!)
+		m.add_box(Vector3(-0.123f, 0.252f, 0.01f), Vector3(0.010f, 0.064f, 0.28f), MatColor(0.48f, 0.51f, 0.56f), 4.0f);
+		m.add_box( Vector3(0.123f, 0.252f, 0.01f), Vector3(0.010f, 0.064f, 0.28f), MatColor(0.48f, 0.51f, 0.56f), 4.0f);
 		for (int sx : {-1, 1}) {
 			float xf = static_cast<float>(sx);
 			// Boarding handrails beside cab doors + long walkway handrail
@@ -1648,8 +1727,8 @@ void BuildVehicleMeshes(
 		}
 
 		// Roof radiator housing, twin fan cowls, exhaust stack (aligned with live puffs at z=-0.13, y=0.405), air horns & sleek folded pantograph frame
-		m.add_box(Vector3(0, 0.328f, 0.005f), Vector3(0.192f, 0.030f, 0.49f), MatColor(0.35f, 0.37f, 0.41f), 1.0f);
-		m.add_prism_cone(Vector3(0, 0.343f, -0.13f), 0.044f, 0.033f, 0.062f, 10, MatColor(0.18f, 0.19f, 0.21f), 1.0f);
+		m.add_box(Vector3(0, 0.328f, 0.005f), Vector3(0.192f, 0.030f, 0.49f), MatColor(0.52f, 0.54f, 0.58f), 1.0f);
+		m.add_prism_cone(Vector3(0, 0.343f, -0.13f), 0.044f, 0.033f, 0.062f, 10, MatColor(0.24f, 0.25f, 0.28f), 1.0f);
 		m.add_prism_cone(Vector3(0, 0.402f, -0.13f), 0.035f, 0.035f, 0.010f, 10, dark_iron, 3.0f);
 		m.add_prism_cone(Vector3(0, 0.343f,  0.03f), 0.052f, 0.052f, 0.022f, 10, steel, 1.0f);
 		m.add_prism_cone(Vector3(0, 0.343f,  0.15f), 0.052f, 0.052f, 0.022f, 10, steel, 1.0f);
@@ -1662,14 +1741,15 @@ void BuildVehicleMeshes(
 		m.add_cylinder_h(Vector3( 0.032f, 0.342f, -0.22f), Vector3( 0.032f, 0.342f, -0.265f), 0.010f, 6, steel, 1.0f);
 		m.add_box(Vector3(0, 0.365f, -0.205f), Vector3(0.006f, 0.046f, 0.006f), dark_iron, 3.0f);
 
-		// 3-lamp triangular front headlight cluster with chrome bezels + twin rear red tail markers
+		// Crisp 3-lamp triangular front headlight cluster with chrome bezels + twin rear red tail markers
 		for (int hx : {-1, 1}) {
-			m.add_box(Vector3(static_cast<float>(hx) * 0.072f, 0.145f, -0.312f), Vector3(0.042f, 0.042f, 0.016f), steel, 1.0f);
-			m.add_box(Vector3(static_cast<float>(hx) * 0.072f, 0.145f, -0.319f), Vector3(0.030f, 0.030f, 0.012f), MatColor(1.0f, 0.94f, 0.68f), 5.0f);
-			m.add_box(Vector3(static_cast<float>(hx) * 0.072f, 0.145f,  0.320f), Vector3(0.036f, 0.036f, 0.014f), steel, 1.0f);
-			m.add_box(Vector3(static_cast<float>(hx) * 0.072f, 0.145f,  0.325f), Vector3(0.026f, 0.026f, 0.010f), MatColor(1.0f, 0.16f, 0.12f), 5.0f);
+			m.add_box(Vector3(static_cast<float>(hx) * 0.072f, 0.145f, -0.312f), Vector3(0.048f, 0.048f, 0.018f), steel, 1.0f);
+			m.add_box(Vector3(static_cast<float>(hx) * 0.072f, 0.145f, -0.320f), Vector3(0.034f, 0.034f, 0.014f), MatColor(1.0f, 0.96f, 0.72f), 5.0f);
+			m.add_box(Vector3(static_cast<float>(hx) * 0.072f, 0.145f,  0.320f), Vector3(0.040f, 0.040f, 0.016f), steel, 1.0f);
+			m.add_box(Vector3(static_cast<float>(hx) * 0.072f, 0.145f,  0.326f), Vector3(0.028f, 0.028f, 0.012f), MatColor(1.0f, 0.18f, 0.12f), 5.0f);
 		}
-		m.add_box(Vector3(0, 0.304f, -0.278f), Vector3(0.032f, 0.024f, 0.016f), MatColor(1.0f, 0.95f, 0.72f), 5.0f);
+		m.add_box(Vector3(0, 0.304f, -0.276f), Vector3(0.046f, 0.032f, 0.016f), steel, 1.0f);
+		m.add_box(Vector3(0, 0.304f, -0.281f), Vector3(0.034f, 0.024f, 0.014f), MatColor(1.0f, 0.96f, 0.74f), 5.0f);
 		loco = m.build_mesh();
 	}
 	{ // City Bus (bumper, mudguards, mirrors, amber route headsign, door seams, AC pod, hatches, bezels)
@@ -1866,93 +1946,162 @@ void AddDetailedTrees(MeshData &buildings, const Godot3DTileData &td, Godot3DCli
 		float rot0 = static_cast<float>((trnd >> 16) & 63) * 0.1f;
 
 		if (climate == Godot3DClimate::Tropic && !conifer) {
-			// Tropical palm: curved 3-segment ringed trunk + 7 arching palm fronds + coconuts
-			Color trunk(0.44f, 0.31f, 0.18f);
+			// Tropical palm: curved 4-segment ringed trunk + root flare + 9 two-tier arching fronds + coconuts
+			Color trunk(0.46f, 0.32f, 0.19f);
 			float lean_a = rot0;
-			Vector3 lean_dir(std::cos(lean_a) * 0.045f * scale, 0.0f, std::sin(lean_a) * 0.045f * scale);
-			Vector3 t1 = base + lean_dir * 0.35f + Vector3(0, 0.17f * scale, 0);
-			Vector3 t2 = base + lean_dir * 1.1f + Vector3(0, 0.34f * scale, 0);
-			Vector3 crown = base + lean_dir * 1.65f + Vector3(0, 0.50f * scale, 0);
-			buildings.add_beam(base, t1, 0.068f * scale, 0.064f * scale, ShadeCol(trunk, 0.88f), 4.0f, 0.2f);
-			buildings.add_beam(t1, t2, 0.054f * scale, 0.050f * scale, trunk, 4.0f, 0.2f);
-			buildings.add_beam(t2, crown, 0.042f * scale, 0.038f * scale, ShadeCol(trunk, 1.06f), 4.0f, 0.2f);
-			Color frond(0.17f * tint, 0.52f * tint, 0.15f * tint);
-			for (int f = 0; f < 7; f++) {
-				float ang = rot0 + f * (2.0f * kPi / 7.0f);
-				float droop = (f % 2 == 0) ? -0.02f : -0.075f;
+			Vector3 lean_dir(std::cos(lean_a) * 0.052f * scale, 0.0f, std::sin(lean_a) * 0.052f * scale);
+			Vector3 t1 = base + lean_dir * 0.30f + Vector3(0, 0.13f * scale, 0);
+			Vector3 t2 = base + lean_dir * 0.85f + Vector3(0, 0.27f * scale, 0);
+			Vector3 t3 = base + lean_dir * 1.45f + Vector3(0, 0.40f * scale, 0);
+			Vector3 crown = base + lean_dir * 1.85f + Vector3(0, 0.52f * scale, 0);
+			buildings.add_prism_cone(base, 0.068f * scale, 0.042f * scale, 0.08f * scale, 6, ShadeCol(trunk, 0.80f), 4.0f, 0.2f);
+			buildings.add_beam(base, t1, 0.060f * scale, 0.056f * scale, ShadeCol(trunk, 0.86f), 4.0f, 0.2f);
+			buildings.add_beam(t1, t2, 0.050f * scale, 0.046f * scale, trunk, 4.0f, 0.2f);
+			buildings.add_beam(t2, t3, 0.042f * scale, 0.038f * scale, ShadeCol(trunk, 1.04f), 4.0f, 0.2f);
+			buildings.add_beam(t3, crown, 0.036f * scale, 0.034f * scale, ShadeCol(trunk, 1.10f), 4.0f, 0.2f);
+			// Keep palm fronds strictly matching shader `is_palm` contract (r < g*0.35 && g >= 0.402)
+			auto palm_col = [&](float shade) {
+				float g = std::clamp(0.49f * tint * shade, 0.405f, 0.68f);
+				return Color(g * 0.28f, g, g * 0.27f);
+			};
+			for (int f = 0; f < 5; f++) { // Lower drooping broad fronds
+				float ang = rot0 + f * (2.0f * kPi / 5.0f);
 				Vector3 rad(std::cos(ang), 0.0f, std::sin(ang));
-				Vector3 mid = crown + rad * (0.14f * scale) + Vector3(0, 0.055f * scale, 0);
-				Vector3 tip = crown + rad * (0.27f * scale) + Vector3(0, droop * scale, 0);
-				buildings.add_beam(crown, mid, 0.068f * scale, 0.015f * scale, ShadeCol(frond, 0.92f), 3.0f, 0.5f);
-				buildings.add_beam(mid, tip, 0.046f * scale, 0.012f * scale, ShadeCol(frond, 1.12f), 3.0f, 0.5f);
+				Vector3 mid = crown + rad * (0.155f * scale) + Vector3(0, 0.030f * scale, 0);
+				Vector3 tip = crown + rad * (0.295f * scale) + Vector3(0, -0.095f * scale, 0);
+				buildings.add_beam(crown, mid, 0.070f * scale, 0.015f * scale, palm_col(0.88f), 3.0f, 0.5f);
+				buildings.add_beam(mid, tip, 0.046f * scale, 0.011f * scale, palm_col(0.96f), 3.0f, 0.5f);
 			}
-			// Small coconuts nestled under fronds
+			for (int f = 0; f < 4; f++) { // Upper sunlit arching crown fronds
+				float ang = rot0 + 0.38f + f * (2.0f * kPi / 4.0f);
+				Vector3 rad(std::cos(ang), 0.0f, std::sin(ang));
+				Vector3 mid = crown + rad * (0.115f * scale) + Vector3(0, 0.090f * scale, 0);
+				Vector3 tip = crown + rad * (0.235f * scale) + Vector3(0, 0.015f * scale, 0);
+				buildings.add_beam(crown + Vector3(0, 0.02f * scale, 0), mid, 0.056f * scale, 0.014f * scale, palm_col(1.06f), 3.0f, 0.5f);
+				buildings.add_beam(mid, tip, 0.036f * scale, 0.010f * scale, palm_col(1.16f), 3.0f, 0.5f);
+			}
 			for (int c = 0; c < 3; c++) {
 				float ca = rot0 + c * 2.1f;
-				buildings.add_sphere_tank(crown + Vector3(std::cos(ca) * 0.042f * scale, -0.018f * scale, std::sin(ca) * 0.042f * scale),
-					0.024f * scale, 0.022f * scale, 0.024f * scale, 5, Color(0.30f, 0.20f, 0.10f), 4.0f, 0.2f);
+				buildings.add_sphere_tank(crown + Vector3(std::cos(ca) * 0.044f * scale, -0.020f * scale, std::sin(ca) * 0.044f * scale),
+					0.025f * scale, 0.022f * scale, 0.025f * scale, 5, Color(0.30f, 0.20f, 0.10f), 4.0f, 0.2f);
 			}
-			buildings.add_foliage_cluster(crown + Vector3(0, 0.04f * scale, 0), 0.09f * scale, 0.06f * scale, 0.09f * scale, 6, ShadeCol(frond, 1.10f), 3.0f);
 		} else if (conifer) {
-			// Alpine / Spruce Conifer: root flare + bark trunk + 5 ragged rotated tiers (+ gentle snow dusting on Arctic snow!)
-			Color bark(0.28f, 0.17f, 0.10f);
+			// Layered Spruce / Alpine Pine: root flare + bark trunk + 6 staggered notched bough whorls + dark inner AO (+ Arctic snow caps)
+			Color bark(0.27f, 0.16f, 0.10f);
 			bool snowy = (climate == Godot3DClimate::Arctic && td.ground_kind == 4);
-			buildings.add_prism_cone(base, 0.068f * scale, 0.036f * scale, 0.10f * scale, 6, ShadeCol(bark, 0.85f), 4.0f, 0.2f);
-			buildings.add_prism_cone(base + Vector3(0, 0.08f * scale, 0), 0.042f * scale, 0.018f * scale, 0.36f * scale, 6, bark, 4.0f, 0.2f);
-			Color leaf = snowy
-				? Color(0.16f * tint, 0.36f * tint, 0.30f * tint)
-				: Color(0.09f * tint, 0.30f * tint, 0.12f * tint);
+			float lean_x = ((static_cast<float>(trnd & 7u) / 7.0f) - 0.5f) * 0.026f * scale;
+			float lean_z = ((static_cast<float>((trnd >> 3) & 7u) / 7.0f) - 0.5f) * 0.026f * scale;
+			buildings.add_prism_cone(base, 0.072f * scale, 0.038f * scale, 0.09f * scale, 6, ShadeCol(bark, 0.80f), 4.0f, 0.2f);
+			buildings.add_prism_cone(base + Vector3(0, 0.07f * scale, 0), 0.040f * scale, 0.016f * scale, 0.42f * scale, 6, bark, 4.0f, 0.2f);
+			// Strictly preserve shader `is_conifer` contract (r < g*0.34 && g < 0.402, or snowy blue-green b > g*0.62)
+			auto pine_col = [&](float shade) {
+				if (snowy) {
+					float g = std::clamp(0.31f * tint * shade, 0.16f, 0.38f);
+					return Color(g * 0.42f, g, g * 0.86f);
+				}
+				float g = std::clamp(0.28f * tint * shade, 0.14f, 0.39f);
+				return Color(g * 0.28f, g, g * 0.40f);
+			};
 			Color snow_cap(0.76f, 0.82f, 0.90f);
-			static constexpr float kTierY[5]  = {0.14f, 0.25f, 0.36f, 0.46f, 0.56f};
-			static constexpr float kTierRb[5] = {0.22f, 0.185f, 0.150f, 0.112f, 0.072f};
-			static constexpr float kTierRt[5] = {0.06f, 0.045f, 0.032f, 0.018f, 0.004f};
-			static constexpr float kTierH[5]  = {0.21f, 0.19f,  0.18f,  0.17f,  0.17f};
-			static constexpr float kShade[5]  = {0.82f, 0.90f,  0.98f,  1.06f,  1.16f};
-			for (int k = 0; k < 5; k++) {
-				int segs = (k < 2) ? 8 : (k < 4 ? 7 : 6);
-				buildings.add_prism_cone(base + Vector3(0, kTierY[k] * scale, 0),
+			static constexpr float kTierY[6]  = {0.11f, 0.20f, 0.29f, 0.39f, 0.48f, 0.57f};
+			static constexpr float kTierRb[6] = {0.235f, 0.200f, 0.168f, 0.132f, 0.096f, 0.060f};
+			static constexpr float kTierRt[6] = {0.062f, 0.048f, 0.036f, 0.024f, 0.014f, 0.004f};
+			static constexpr float kTierH[6]  = {0.17f, 0.165f, 0.16f, 0.15f, 0.145f, 0.16f};
+			static constexpr float kShade[6]  = {0.74f, 0.82f, 0.90f, 0.99f, 1.08f, 1.18f};
+			for (int k = 0; k < 6; k++) {
+				float frac = static_cast<float>(k) / 5.0f;
+				Vector3 tpos = base + Vector3(lean_x * frac, kTierY[k] * scale, lean_z * frac);
+				float ang = rot0 + k * 0.61f;
+				int segs = (k < 2) ? 7 : (k < 4 ? 6 : 5);
+				buildings.add_prism_cone(tpos,
 					kTierRb[k] * scale, kTierRt[k] * scale, kTierH[k] * scale, segs,
-					ShadeCol(leaf, kShade[k]), 3.0f, 0.2f + k * 0.15f, rot0 + k * 0.43f);
+					pine_col(kShade[k]), 3.0f, 0.18f + k * 0.14f, ang);
+				// Offset secondary jagged bough whorl on lower tiers breaks rigid cone symmetry
+				if (k < 4) {
+					Vector3 boff(std::cos(ang + 1.1f) * 0.026f * scale, 0.024f * scale, std::sin(ang + 1.1f) * 0.026f * scale);
+					buildings.add_prism_cone(tpos + boff,
+						kTierRb[k] * 0.86f * scale, kTierRt[k] * 0.90f * scale, kTierH[k] * 0.78f * scale, 5,
+						pine_col(kShade[k] * 0.86f), 3.0f, 0.35f + k * 0.10f, ang + 0.52f);
+				}
 				if (snowy && k >= 1) {
-					buildings.add_prism_cone(base + Vector3(0, (kTierY[k] + kTierH[k] * 0.62f) * scale, 0),
-						kTierRb[k] * 0.56f * scale, kTierRt[k] * 1.15f * scale, kTierH[k] * 0.42f * scale, segs,
-						snow_cap, 3.0f, 0.8f, rot0 + k * 0.43f);
+					buildings.add_prism_cone(tpos + Vector3(0, kTierH[k] * 0.56f * scale, 0),
+						kTierRb[k] * 0.60f * scale, kTierRt[k] * 1.18f * scale, kTierH[k] * 0.44f * scale, segs,
+						snow_cap, 3.0f, 0.8f, ang);
 				}
 			}
 		} else {
-			// Broadleaf Oak / Maple / Birch: root flare + bark trunk + forked boughs + 4 asymmetric organic canopy clusters
+			// Broadleaf Oak / Maple / Birch: root flare + curved 2-seg trunk + 3 spreading boughs + 7 layered asymmetric puffs with inner core AO
 			bool is_birch = ((trnd >> 20) & 3) == 0;
-			Color bark = is_birch ? Color(0.84f, 0.82f, 0.78f) : Color(0.32f, 0.20f, 0.12f);
-			buildings.add_prism_cone(base, 0.068f * scale, 0.036f * scale, 0.09f * scale, 6, ShadeCol(bark, 0.88f), 4.0f, is_birch ? 0.45f : 0.2f);
-			buildings.add_prism_cone(base + Vector3(0, 0.07f * scale, 0), 0.042f * scale, 0.025f * scale, 0.24f * scale, 6, bark, 4.0f, is_birch ? 0.45f : 0.2f);
-			// Visible short forked branch stubs leading into canopy
-			Vector3 fork = base + Vector3(0, 0.22f * scale, 0);
-			buildings.add_beam(fork, fork + Vector3(0.08f * scale, 0.10f * scale, -0.05f * scale), 0.022f * scale, 0.022f * scale, bark, 4.0f, 0.2f);
-			buildings.add_beam(fork, fork + Vector3(-0.07f * scale, 0.11f * scale, 0.06f * scale), 0.020f * scale, 0.020f * scale, bark, 4.0f, 0.2f);
-			Color leaf = Color(0.17f * tint, 0.45f * tint, 0.14f * tint);
-			uint32_t autumn_roll = (trnd >> 22) & 15;
-			if (autumn_roll == 0) { // warm golden-amber oak/birch accent
-				leaf = Color(0.54f * tint, 0.44f * tint, 0.14f * tint);
-			} else if (autumn_roll == 1 && !is_birch) { // subtle russet-olive maple accent
-				leaf = Color(0.46f * tint, 0.34f * tint, 0.13f * tint);
+			Color bark = is_birch ? Color(0.84f, 0.82f, 0.78f) : Color(0.30f, 0.19f, 0.11f);
+			float b_det = is_birch ? 0.45f : 0.2f;
+			float lean_x = ((static_cast<float>(trnd & 7u) / 7.0f) - 0.5f) * 0.045f * scale;
+			float lean_z = ((static_cast<float>((trnd >> 3) & 7u) / 7.0f) - 0.5f) * 0.045f * scale;
+			Vector3 t_mid = base + Vector3(lean_x * 0.45f, 0.14f * scale, lean_z * 0.45f);
+			Vector3 fork  = base + Vector3(lean_x, 0.25f * scale, lean_z);
+			buildings.add_prism_cone(base, 0.072f * scale, 0.036f * scale, 0.09f * scale, 6, ShadeCol(bark, 0.84f), 4.0f, b_det);
+			buildings.add_beam(base + Vector3(0, 0.04f * scale, 0), t_mid, 0.040f * scale, 0.034f * scale, bark, 4.0f, b_det);
+			buildings.add_beam(t_mid, fork, 0.032f * scale, 0.028f * scale, ShadeCol(bark, 1.05f), 4.0f, b_det);
+			if (is_birch) {
+				buildings.add_box(t_mid + Vector3(0.015f * scale, 0.02f * scale, 0.0f), Vector3(0.042f * scale, 0.014f * scale, 0.042f * scale), Color(0.20f, 0.19f, 0.18f), 4.0f, 0.2f);
 			}
-			buildings.add_foliage_cluster(base + Vector3(0, 0.35f * scale, 0), 0.185f * scale, 0.155f * scale, 0.185f * scale, 8, leaf, 3.0f, 0.1f, rot0);
-			buildings.add_foliage_cluster(base + Vector3(0.095f * scale, 0.295f * scale, -0.065f * scale), 0.138f * scale, 0.118f * scale, 0.138f * scale, 6, ShadeCol(leaf, 0.90f), 3.0f, 0.3f, rot0 + 0.55f);
-			buildings.add_foliage_cluster(base + Vector3(-0.080f * scale, 0.365f * scale, 0.070f * scale), 0.132f * scale, 0.115f * scale, 0.132f * scale, 6, ShadeCol(leaf, 1.08f), 3.0f, 0.6f, rot0 + 1.05f);
-			buildings.add_foliage_cluster(base + Vector3(0.02f * scale, 0.455f * scale, 0.01f * scale), 0.105f * scale, 0.088f * scale, 0.105f * scale, 6, ShadeCol(leaf, 1.15f), 3.0f, 0.8f, rot0 + 1.7f);
+			// 3 spreading primary boughs
+			Vector3 bough_tip[3];
+			for (int b = 0; b < 3; b++) {
+				float ba = rot0 + static_cast<float>(b) * (2.0f * kPi / 3.0f) + 0.2f;
+				bough_tip[b] = fork + Vector3(std::cos(ba) * 0.115f * scale, (0.09f + (b == 1 ? 0.03f : 0.0f)) * scale, std::sin(ba) * 0.115f * scale);
+				buildings.add_beam(fork, bough_tip[b], 0.022f * scale, 0.018f * scale, bark, 4.0f, b_det);
+			}
+			// Keep deciduous leaf colors safely inside shader broadleaf branch (r >= g * 0.36)
+			Color leaf = Color(0.20f * tint, 0.44f * tint, 0.13f * tint);
+			uint32_t autumn_roll = (trnd >> 22) & 15;
+			if (autumn_roll == 0) {
+				leaf = Color(0.50f * tint, 0.41f * tint, 0.13f * tint);
+			} else if (autumn_roll == 1 && !is_birch) {
+				leaf = Color(0.44f * tint, 0.32f * tint, 0.12f * tint);
+			}
+			// Dark cool inner crown core for deep volumetric AO + 3 bough lobe clusters + 2 shoulder puffs + sunlit crest crown
+			buildings.add_foliage_cluster(fork + Vector3(0.0f, 0.085f * scale, 0.0f), 0.140f * scale, 0.105f * scale, 0.140f * scale, 6, ShadeCol(leaf, 0.72f), 3.0f, 0.08f, rot0);
+			for (int b = 0; b < 3; b++) {
+				float sh = (b == 1) ? 1.08f : (b == 0 ? 0.90f : 0.98f);
+				buildings.add_foliage_cluster(bough_tip[b] + Vector3(0, 0.03f * scale, 0),
+					0.135f * scale, 0.110f * scale, 0.130f * scale, 6, ShadeCol(leaf, sh), 3.0f, 0.25f + b * 0.18f, rot0 + b * 0.9f);
+			}
+			buildings.add_foliage_cluster(fork + Vector3(std::cos(rot0 + 2.4f) * 0.085f * scale, 0.185f * scale, std::sin(rot0 + 2.4f) * 0.085f * scale),
+				0.118f * scale, 0.095f * scale, 0.112f * scale, 5, ShadeCol(leaf, 1.12f), 3.0f, 0.7f, rot0 + 1.4f);
+			buildings.add_foliage_cluster(fork + Vector3(std::cos(rot0 + 5.2f) * 0.072f * scale, 0.205f * scale, std::sin(rot0 + 5.2f) * 0.072f * scale),
+				0.102f * scale, 0.086f * scale, 0.102f * scale, 5, ShadeCol(leaf, 1.15f), 3.0f, 0.8f, rot0 + 2.2f);
+			buildings.add_foliage_cluster(fork + Vector3(0.01f * scale, 0.245f * scale, -0.01f * scale),
+				0.095f * scale, 0.078f * scale, 0.092f * scale, 5, ShadeCol(leaf, 1.20f), 3.0f, 0.9f, rot0 + 3.0f);
 		}
 
-		// Subtle undergrowth bush or mossy rock on forest floor (keeps triangle budget lean)
-		if (ti == 0 && td.ground_kind != 4 && ((trnd >> 26) & 3) == 0) {
-			float ru = std::clamp(u + ((trnd & 1) ? 0.16f : -0.16f), 0.12f, 0.88f);
-			float rv = std::clamp(v + ((trnd & 2) ? 0.15f : -0.15f), 0.12f, 0.88f);
+		// Natural forest undergrowth: mossy boulders, low bush clumps, fern tufts & occasional fallen mossy log
+		if (ti == 0 && td.ground_kind != 4 && ((trnd >> 26) & 3) != 3) {
+			float ru = std::clamp(u + ((trnd & 1) ? 0.17f : -0.17f), 0.12f, 0.88f);
+			float rv = std::clamp(v + ((trnd & 2) ? 0.16f : -0.16f), 0.12f, 0.88f);
 			Vector3 rbase(x0 + ru, BilinearHeight(td, ru, rv, false), z0 + rv);
-			if ((trnd & 4) != 0) {
-				buildings.add_foliage_cluster(rbase + Vector3(0, 0.048f, 0), 0.075f, 0.052f, 0.070f, 6,
-					Color(0.16f * tint, 0.39f * tint, 0.14f * tint), 3.0f, 0.4f, rot0);
-			} else {
-				buildings.add_sphere_tank(rbase + Vector3(0, 0.032f, 0), 0.062f, 0.040f, 0.052f, 6,
+			uint32_t kind = (trnd >> 24) & 3u;
+			if (kind == 0) { // Layered mossy shrub clump
+				buildings.add_foliage_cluster(rbase + Vector3(0, 0.044f, 0), 0.078f, 0.052f, 0.070f, 6,
+					Color(0.18f * tint, 0.37f * tint, 0.12f * tint), 3.0f, 0.4f, rot0);
+				buildings.add_foliage_cluster(rbase + Vector3(0.042f, 0.032f, -0.025f), 0.052f, 0.038f, 0.048f, 5,
+					Color(0.22f * tint, 0.42f * tint, 0.13f * tint), 3.0f, 0.6f, rot0 + 0.8f);
+			} else if (kind == 1) { // Granite boulder with subtle moss cap
+				buildings.add_sphere_tank(rbase + Vector3(0, 0.030f, 0), 0.068f, 0.042f, 0.054f, 6,
 					Color(0.45f, 0.44f, 0.40f), 7.0f, 0.0f);
+				buildings.add_sphere_tank(rbase + Vector3(0.01f, 0.052f, 0.005f), 0.044f, 0.020f, 0.036f, 5,
+					Color(0.20f * tint, 0.39f * tint, 0.13f * tint), 3.0f, 0.5f);
+			} else if (kind == 2) { // Fallen mossy log resting along ground
+				Vector3 ld(std::cos(rot0), 0.0f, std::sin(rot0));
+				Vector3 lp0 = rbase - ld * 0.10f + Vector3(0, 0.022f, 0);
+				Vector3 lp1 = rbase + ld * 0.10f + Vector3(0, 0.020f, 0);
+				buildings.add_cylinder_h(lp0, lp1, 0.028f, 6, Color(0.28f, 0.19f, 0.11f), 4.0f, 0.2f);
+			} else { // Small fern rosette
+				for (int f = 0; f < 4; f++) {
+					float fa = rot0 + f * 1.57f;
+					Vector3 fd(std::cos(fa), 0.0f, std::sin(fa));
+					buildings.add_beam(rbase + Vector3(0, 0.015f, 0), rbase + fd * 0.085f + Vector3(0, 0.042f, 0),
+						0.028f, 0.008f, Color(0.19f * tint, 0.43f * tint, 0.13f * tint), 3.0f, 0.4f);
+				}
 			}
 		}
 	}
@@ -2461,10 +2610,18 @@ struct WildlifeTileHeights {
 	uint8_t is_flat_water = 0; ///< 1 for flat non-lock open Water tile (safe for ducks/swans/dolphins)
 };
 
+struct WaterfallMistAnchor {
+	Vector3 pos;
+	Vector3 flow_dir;
+	float drop = 0.35f;
+	float phase = 0.0f;
+};
+
 struct ChunkLifeAnchors {
 	std::vector<SmokeEmitter> smokes;
 	std::vector<GlowAnchor> glows;
 	std::vector<WaterRippleAnchor> ripples;
+	std::vector<WaterfallMistAnchor> waterfall_mists;
 	std::vector<Vector3> bird_spots;
 	std::vector<CropAnchor> crops;
 	std::vector<WildlifeAnchor> wl_candidates;
@@ -2492,6 +2649,7 @@ struct WorldLifeState {
 	SeasonWeights season;
 	WildlifeState wildlife;
 	std::vector<WildlifeAnchor> filtered_wildlife_anchors;
+	std::vector<Vector3> waterfowl_wakes;
 	bool wildlife_filter_dirty = true;
 	int wildlife_last_chunks_rebuilt = -1;
 	int wildlife_last_climate = -1;
@@ -2631,32 +2789,32 @@ ClimateBaseAtmosphere GetClimateBaseAtmosphere(Godot3DClimate climate)
 	switch (climate) {
 		case Godot3DClimate::Arctic:
 			return {
-				Color(0.28f, 0.54f, 0.86f), Color(0.82f, 0.90f, 0.97f),
-				Color(0.84f, 0.90f, 0.97f), 0.0022f,
-				Color(0.98f, 0.96f, 0.92f), 1.42f,
-				Color(0.68f, 0.84f, 1.0f),  0.34f,
+				Color(0.18f, 0.46f, 0.86f), Color(0.76f, 0.88f, 0.99f),
+				Color(0.78f, 0.88f, 0.98f), 0.0019f,
+				Color(0.98f, 0.96f, 0.94f), 1.44f,
+				Color(0.64f, 0.80f, 1.00f), 0.36f,
 			};
 		case Godot3DClimate::Tropic:
 			return {
-				Color(0.14f, 0.46f, 0.92f), Color(0.88f, 0.84f, 0.68f),
-				Color(0.88f, 0.84f, 0.70f), 0.0018f,
-				Color(1.0f, 0.92f, 0.78f),  1.62f,
-				Color(0.62f, 0.82f, 0.98f), 0.30f,
+				Color(0.08f, 0.39f, 0.92f), Color(0.89f, 0.84f, 0.67f),
+				Color(0.88f, 0.82f, 0.66f), 0.0015f,
+				Color(1.00f, 0.92f, 0.76f), 1.66f,
+				Color(0.60f, 0.80f, 0.99f), 0.32f,
 			};
 		case Godot3DClimate::Toyland:
 			return {
-				Color(0.36f, 0.70f, 0.99f), Color(0.88f, 0.93f, 1.00f),
-				Color(0.86f, 0.92f, 0.99f), 0.0012f,
-				Color(1.0f, 0.96f, 0.88f),  1.54f,
-				Color(0.76f, 0.88f, 1.0f),  0.34f,
+				Color(0.22f, 0.60f, 0.99f), Color(0.83f, 0.93f, 1.00f),
+				Color(0.82f, 0.91f, 0.99f), 0.0011f,
+				Color(1.00f, 0.96f, 0.88f), 1.58f,
+				Color(0.72f, 0.86f, 1.00f), 0.36f,
 			};
 		case Godot3DClimate::Temperate:
 		default:
 			return {
-				Color(0.20f, 0.48f, 0.88f), Color(0.72f, 0.85f, 0.96f),
-				Color(0.72f, 0.84f, 0.94f), 0.0016f,
-				Color(1.0f, 0.94f, 0.84f),  1.56f,
-				Color(0.64f, 0.80f, 1.0f),  0.30f,
+				Color(0.11f, 0.36f, 0.85f), Color(0.69f, 0.84f, 0.98f),
+				Color(0.70f, 0.83f, 0.96f), 0.0014f,
+				Color(1.00f, 0.94f, 0.81f), 1.64f,
+				Color(0.62f, 0.78f, 1.00f), 0.32f,
 			};
 	}
 }
@@ -2693,21 +2851,28 @@ void AddRoadsideProps(MeshData &buildings, ChunkLifeAnchors &anchors, int tx, in
 	Vector3 base(static_cast<float>(tx) + u, y, static_cast<float>(ty) + v);
 	Vector3 inward = straight_x ? Vector3(0.0f, 0.0f, -side_sign) : Vector3(-side_sign, 0.0f, 0.0f);
 
-	if (td.roadside == 3) { // Town streetlights (clean emissive lantern head; skip oversized additive halo disc in daylight)
-		Color pole_col(0.20f, 0.22f, 0.26f);
-		Color lamp_col(1.0f, 0.89f, 0.58f);
-		buildings.add_box(base + Vector3(0, 0.165f, 0), Vector3(0.020f, 0.33f, 0.020f), pole_col, 5.0f, 0.8f);
-		buildings.add_beam(base + Vector3(0, 0.32f, 0), base + inward * 0.070f + Vector3(0, 0.34f, 0), 0.016f, 0.014f, pole_col, 5.0f, 0.8f);
-		Vector3 lp = base + inward * 0.072f + Vector3(0, 0.326f, 0);
-		buildings.add_box(lp, Vector3(0.036f, 0.020f, 0.036f), lamp_col, 6.0f, 0.85f);
+	if (td.roadside == 3) { // Town streetlights (molded cast-iron plinth + curved bracket + warm lantern head)
+		Color pole_col(0.18f, 0.20f, 0.24f);
+		Color cap_col(0.28f, 0.30f, 0.34f);
+		Color lamp_col(1.0f, 0.89f, 0.56f);
+		buildings.add_box(base + Vector3(0, 0.025f, 0), Vector3(0.036f, 0.050f, 0.036f), pole_col, 5.0f, 0.8f);
+		buildings.add_box(base + Vector3(0, 0.175f, 0), Vector3(0.018f, 0.31f, 0.018f), pole_col, 5.0f, 0.8f);
+		buildings.add_beam(base + Vector3(0, 0.31f, 0), base + inward * 0.072f + Vector3(0, 0.34f, 0), 0.015f, 0.012f, pole_col, 5.0f, 0.8f);
+		buildings.add_beam(base + Vector3(0, 0.285f, 0), base + inward * 0.042f + Vector3(0, 0.325f, 0), 0.009f, 0.008f, pole_col, 5.0f, 0.8f);
+		Vector3 lp = base + inward * 0.074f + Vector3(0, 0.324f, 0);
+		buildings.add_box(lp + Vector3(0, 0.014f, 0), Vector3(0.044f, 0.012f, 0.044f), cap_col, 5.0f, 0.8f);
+		buildings.add_box(lp, Vector3(0.034f, 0.020f, 0.034f), lamp_col, 6.0f, 0.85f);
 		(void)anchors;
-	} else if (td.roadside == 5) { // Boulevard planter trees
-		Color curb_c(0.56f, 0.54f, 0.50f);
-		Color leaf = (climate == Godot3DClimate::Tropic) ? Color(0.18f, 0.50f, 0.18f) : Color(0.20f, 0.46f, 0.16f);
-		buildings.add_box(base + Vector3(0, 0.018f, 0), Vector3(0.068f, 0.036f, 0.068f), curb_c, 7.0f, 0.0f);
-		buildings.add_prism_cone(base + Vector3(0, 0.036f, 0), 0.014f, 0.010f, 0.14f, 6, Color(0.32f, 0.20f, 0.12f), 4.0f, 0.2f);
-		buildings.add_foliage_cluster(base + Vector3(0, 0.22f, 0), 0.078f, 0.072f, 0.078f, 6, leaf, 3.0f, 0.2f, static_cast<float>(tx + ty) * 0.5f);
-	} else if (td.roadside == 7) { // Roadworks cones & striped barrier
+	} else if (td.roadside == 5) { // Boulevard stone planter beds with layered deciduous/palm crown
+		Color curb_c(0.62f, 0.60f, 0.56f);
+		Color soil_c(0.24f, 0.17f, 0.11f);
+		Color leaf = (climate == Godot3DClimate::Tropic) ? Color(0.15f, 0.48f, 0.14f) : Color(0.21f, 0.45f, 0.14f);
+		buildings.add_box(base + Vector3(0, 0.018f, 0), Vector3(0.082f, 0.036f, 0.082f), curb_c, 7.0f, 0.0f);
+		buildings.add_box(base + Vector3(0, 0.034f, 0), Vector3(0.064f, 0.010f, 0.064f), soil_c, 0.0f, 0.6f);
+		buildings.add_prism_cone(base + Vector3(0, 0.036f, 0), 0.014f, 0.009f, 0.15f, 6, Color(0.30f, 0.19f, 0.11f), 4.0f, 0.2f);
+		buildings.add_foliage_cluster(base + Vector3(0, 0.205f, 0), 0.072f, 0.060f, 0.072f, 6, ShadeCol(leaf, 0.88f), 3.0f, 0.2f, static_cast<float>(tx + ty) * 0.5f);
+		buildings.add_foliage_cluster(base + Vector3(0.018f, 0.255f, -0.012f), 0.056f, 0.048f, 0.056f, 5, ShadeCol(leaf, 1.12f), 3.0f, 0.7f, static_cast<float>(tx + ty) * 0.8f);
+	} else if (td.roadside == 7) { // Roadworks cones, striped barrier & amber warning beacon
 		Color orange_c(0.96f, 0.36f, 0.10f);
 		Color white_c(0.94f, 0.94f, 0.92f);
 		Vector3 along = straight_x ? Vector3(1, 0, 0) : Vector3(0, 0, 1);
@@ -2715,6 +2880,7 @@ void AddRoadsideProps(MeshData &buildings, ChunkLifeAnchors &anchors, int tx, in
 		buildings.add_prism_cone(base + along * 0.16f, 0.026f, 0.006f, 0.068f, 6, orange_c, 0.0f);
 		buildings.add_beam(base - along * 0.12f + Vector3(0, 0.055f, 0), base + along * 0.12f + Vector3(0, 0.055f, 0), 0.022f, 0.024f, white_c, 0.0f);
 		buildings.add_beam(base - along * 0.06f + Vector3(0, 0.056f, 0), base + along * 0.06f + Vector3(0, 0.056f, 0), 0.024f, 0.024f, orange_c, 0.0f);
+		buildings.add_box(base - along * 0.11f + Vector3(0, 0.082f, 0), Vector3(0.024f, 0.024f, 0.024f), Color(1.0f, 0.68f, 0.12f), 6.0f, 0.9f);
 	}
 }
 
@@ -2946,16 +3112,19 @@ void BuildWorldLifeResources(Node3D *life_root)
 				float fx = -span * 0.5f + span * (static_cast<float>(i) / static_cast<float>(cnt - 1));
 				float jx = (((h & 15u) / 15.0f) - 0.5f) * 0.042f;
 				float jz = ((((h >> 4) & 15u) / 15.0f) - 0.5f) * 0.024f;
-				float hm = 0.74f + (((h >> 8) & 15u) / 15.0f) * 0.32f;
-				float ws = 0.90f + (((h >> 12) & 15u) / 15.0f) * 0.28f;
-				float yw = static_cast<float>((h >> 16) & 63u) * 0.1f;
-				add_tuft_clump(fx + jx, kRowZ[r] + jz, hm, ws, yw);
+			float hm = 0.78f + (((h >> 8) & 15u) / 15.0f) * 0.30f;
+			float ws = 0.96f + (((h >> 12) & 15u) / 15.0f) * 0.30f;
+			float yw = static_cast<float>((h >> 16) & 63u) * 0.1f;
+			add_tuft_clump(fx + jx, kRowZ[r] + jz, hm, ws, yw);
 			}
 		}
 		crop_mesh = m.build_mesh();
 	}
 
 	Ref<StandardMaterial3D> smoke_mat = MakeSoftSmokeMaterial(smoke_tex);
+
+	Ref<StandardMaterial3D> mist_mat = MakeSoftSmokeMaterial(smoke_tex);
+	mist_mat->set_render_priority(2);
 
 	Ref<StandardMaterial3D> glow_mat;
 	glow_mat.instantiate();
@@ -3047,10 +3216,11 @@ void BuildWorldLifeResources(Node3D *life_root)
 	};
 
 	make_life_mm("LifeSmoke", quad_mesh, smoke_mat, 768, false);
+	make_life_mm("LifeWaterfallMist", quad_mesh, mist_mat, 256, false);
 	make_life_mm("LifeGlows", quad_mesh, glow_mat, 384, false);
 	make_life_mm("LifeBeams", beam_mesh, beam_mat, 128, false);
 	make_life_mm("LifeWakes", wake_mesh, wake_mat, 160, false);
-	make_life_mm("LifeRipples", ripple_mesh, wake_mat, 96, false);
+	make_life_mm("LifeRipples", ripple_mesh, wake_mat, 192, false);
 	make_life_mm("LifeBirdBodies", bird_body_mesh, bird_mat, 48, true);
 	make_life_mm("LifeBirdWings", bird_wing_mesh, bird_mat, 96, true);
 	make_life_mm("LifeClouds", quad_mesh, cloud_mat, 40, false);
@@ -3117,6 +3287,23 @@ void RecordChunkLifeAnchors(ChunkLifeAnchors &anchors, int tx, int ty, const God
 			anchors.glows.push_back({tc + Vector3(0, 1.69f, 0), 0.22f, Color(1.0f, 0.16f, 0.10f, 0.62f), ph, 1});
 		} else if (td.extra_id == 1) { // Lighthouse sweeping beams + warm Fresnel glow
 			anchors.glows.push_back({tc + Vector3(0, 1.16f, 0), 0.24f, Color(1.0f, 0.90f, 0.42f, 0.42f), ph, 4});
+		}
+	}
+
+	// Waterfall spray mist anchor at downstream base of sloped flowing water tiles
+	if (td.tile_class == Godot3DTileClass::Water && td.water_kind != 2) {
+		uint8_t min_wh = std::min({td.corner_n, td.corner_w, td.corner_e, td.corner_s});
+		uint8_t max_wh = std::max({td.corner_n, td.corner_w, td.corner_e, td.corner_s});
+		if (max_wh > min_wh) {
+			Vector3 wn;
+			Vector2 wf;
+			ComputeWaterTileNormalAndFlow(td, wn, wf);
+			Vector3 fdir(wf.x, 0.0f, wf.y);
+			if (fdir.length_squared() > 1e-4f) fdir.normalize();
+			float drop = static_cast<float>(max_wh - min_wh) * OpenTTDWorld3D::HEIGHT_SCALE;
+			float base_y = static_cast<float>(min_wh) * OpenTTDWorld3D::HEIGHT_SCALE + kWaterSurfaceOffset + 0.08f;
+			Vector3 mp = Vector3(tc.x, base_y, tc.z) + fdir * 0.34f;
+			anchors.waterfall_mists.push_back({mp, fdir, drop, ph});
 		}
 	}
 
@@ -3245,6 +3432,7 @@ void UpdateWorldLife(Node3D *owner, uint64_t inst_id, const Vector3 &cam_target,
 	if (underground_enabled) return;
 
 	MultiMeshInstance3D *mm_smoke = Object::cast_to<MultiMeshInstance3D>(life_root->get_node_or_null("LifeSmoke"));
+	MultiMeshInstance3D *mm_mist = Object::cast_to<MultiMeshInstance3D>(life_root->get_node_or_null("LifeWaterfallMist"));
 	MultiMeshInstance3D *mm_glows = Object::cast_to<MultiMeshInstance3D>(life_root->get_node_or_null("LifeGlows"));
 	MultiMeshInstance3D *mm_beams = Object::cast_to<MultiMeshInstance3D>(life_root->get_node_or_null("LifeBeams"));
 	MultiMeshInstance3D *mm_wakes = Object::cast_to<MultiMeshInstance3D>(life_root->get_node_or_null("LifeWakes"));
@@ -3284,13 +3472,14 @@ void UpdateWorldLife(Node3D *owner, uint64_t inst_id, const Vector3 &cam_target,
 	// Consistent gentle breeze drifting +X / +Z across smoke & clouds
 	const Vector3 wind(0.56f, 0.0f, 0.24f);
 
-	std::vector<std::pair<Transform3D, Color>> out_smoke, out_glows, out_beams, out_wakes, out_ripples, out_bird_b, out_bird_w, out_clouds;
+	std::vector<std::pair<Transform3D, Color>> out_smoke, out_mist, out_glows, out_beams, out_wakes, out_ripples, out_bird_b, out_bird_w, out_clouds;
 	std::vector<std::pair<Transform3D, Color>> out_snow, out_amb_season, out_crops;
 	out_smoke.reserve(512);
+	out_mist.reserve(192);
 	out_glows.reserve(192);
 	out_beams.reserve(64);
 	out_wakes.reserve(96);
-	out_ripples.reserve(48);
+	out_ripples.reserve(128);
 	out_bird_b.reserve(40);
 	out_bird_w.reserve(80);
 	out_clouds.reserve(32);
@@ -3378,7 +3567,7 @@ void UpdateWorldLife(Node3D *owner, uint64_t inst_id, const Vector3 &cam_target,
 		}
 
 		for (const WaterRippleAnchor &wr : ca.ripples) {
-			if (out_ripples.size() >= 92) break;
+			if (out_ripples.size() >= 110) break;
 			if (dxz_sq(wr.pos, cam_target) > max_r_sq) continue;
 			for (int k = 0; k < 2; k++) {
 				float raw = static_cast<float>(t * 0.42 + wr.phase + k * 0.5f);
@@ -3387,6 +3576,25 @@ void UpdateWorldLife(Node3D *owner, uint64_t inst_id, const Vector3 &cam_target,
 				float a = 0.42f * std::sin(age * kPi) * (1.0f - age * 0.4f);
 				out_ripples.emplace_back(Transform3D(Basis().scaled(Vector3(rad, 1.0f, rad)), wr.pos),
 					Color(0.90f, 0.97f, 1.0f, a));
+			}
+		}
+
+		for (const WaterfallMistAnchor &wm : ca.waterfall_mists) {
+			if (out_mist.size() + 3 > 220) break;
+			if (dxz_sq(wm.pos, cam_target) > max_r_sq) continue;
+			float sc_drop = std::clamp(wm.drop / 0.35f, 0.75f, 1.55f);
+			for (int k = 0; k < 3; k++) {
+				float raw = static_cast<float>(t * 0.48 + wm.phase + k * 0.333f);
+				float age = raw - std::floor(raw);
+				float spread = std::sin(age * 6.28318f + wm.phase * 13.0f + k * 2.1f) * 0.16f;
+				Vector3 lat(-wm.flow_dir.z, 0.0f, wm.flow_dir.x);
+				Vector3 p = wm.pos + wm.flow_dir * (age * 0.42f) + lat * spread + Vector3(0.0f, age * 0.44f * sc_drop, 0.0f);
+				float diam = (0.34f + age * 0.72f) * sc_drop;
+				float fade = std::min(1.0f, age / 0.18f) * std::pow(std::max(0.0f, 1.0f - age), 1.35f);
+				float a = std::min(0.40f, 0.34f * fade);
+				if (a < 0.014f) continue;
+				out_mist.emplace_back(Transform3D(Basis().scaled(Vector3(diam, diam * 0.76f, diam)), p),
+					Color(0.90f, 0.96f, 1.00f, a));
 			}
 		}
 
@@ -3614,7 +3822,22 @@ void UpdateWorldLife(Node3D *owner, uint64_t inst_id, const Vector3 &cam_target,
 		}
 	}
 
+	// Subtle expanding concentric water ripples around swimming swans & ducks
+	for (size_t wi = 0; wi < st.waterfowl_wakes.size() && out_ripples.size() + 1 < 192; wi++) {
+		const Vector3 &wp = st.waterfowl_wakes[wi];
+		if (dxz_sq(wp, cam_target) > max_r_sq) continue;
+		float wph = static_cast<float>((wi * 37u) & 255u) / 256.0f;
+		float raw = static_cast<float>(t * 0.55 + wph);
+		float age = raw - std::floor(raw);
+		float rad = 0.075f + age * 0.24f;
+		float a = 0.34f * std::sin(age * kPi) * (1.0f - age * 0.35f);
+		if (a < 0.015f) continue;
+		out_ripples.emplace_back(Transform3D(Basis().scaled(Vector3(rad, 1.0f, rad)), Vector3(wp.x, wp.y + 0.012f, wp.z)),
+			Color(0.92f, 0.98f, 1.00f, a));
+	}
+
 	UpdateMultiMeshListColored(mm_smoke, out_smoke);
+	UpdateMultiMeshListColored(mm_mist, out_mist);
 	UpdateMultiMeshListColored(mm_glows, out_glows);
 	UpdateMultiMeshListColored(mm_beams, out_beams);
 	UpdateMultiMeshListColored(mm_wakes, out_wakes);
@@ -3866,6 +4089,16 @@ void UpdateWorldWildlife(Node3D *owner, uint64_t inst_id, const Vector3 &cam_tar
 	}
 	MultiMeshInstance3D *mm_sp = Object::cast_to<MultiMeshInstance3D>(wl_root->get_node_or_null("WildlifeSplashes"));
 	UpdateMultiMeshListColored(mm_sp, st.wildlife.out_splashes);
+
+	st.waterfowl_wakes.clear();
+	for (const auto &it : st.wildlife.out_body[WILDLIFE_SWAN]) {
+		if (st.waterfowl_wakes.size() >= 64) break;
+		st.waterfowl_wakes.push_back(it.first.origin);
+	}
+	for (const auto &it : st.wildlife.out_body[WILDLIFE_DUCK]) {
+		if (st.waterfowl_wakes.size() >= 64) break;
+		st.waterfowl_wakes.push_back(it.first.origin);
+	}
 }
 
 void SetWorldLifeVisible(Node3D *owner, bool visible)
@@ -4091,14 +4324,14 @@ void OpenTTDWorld3D::SetupMaterials()
 void OpenTTDWorld3D::SetupEnvironmentAndLights()
 {
 	this->sky_mat.instantiate();
-	this->sky_mat->set_sky_top_color(Color(0.20f, 0.48f, 0.88f));
-	this->sky_mat->set_sky_horizon_color(Color(0.72f, 0.85f, 0.96f));
-	this->sky_mat->set_sky_curve(0.11f);
-	this->sky_mat->set_ground_bottom_color(Color(0.20f, 0.28f, 0.20f));
-	this->sky_mat->set_ground_horizon_color(Color(0.64f, 0.78f, 0.88f));
-	this->sky_mat->set_ground_curve(0.06f);
-	this->sky_mat->set_sun_angle_max(18.0f);
-	this->sky_mat->set_sun_curve(0.10f);
+	this->sky_mat->set_sky_top_color(Color(0.11f, 0.36f, 0.85f));
+	this->sky_mat->set_sky_horizon_color(Color(0.69f, 0.84f, 0.98f));
+	this->sky_mat->set_sky_curve(0.14f);
+	this->sky_mat->set_ground_bottom_color(Color(0.16f, 0.24f, 0.18f));
+	this->sky_mat->set_ground_horizon_color(Color(0.58f, 0.70f, 0.76f));
+	this->sky_mat->set_ground_curve(0.07f);
+	this->sky_mat->set_sun_angle_max(22.0f);
+	this->sky_mat->set_sun_curve(0.08f);
 
 	Ref<Sky> sky;
 	sky.instantiate();
@@ -4108,36 +4341,36 @@ void OpenTTDWorld3D::SetupEnvironmentAndLights()
 	this->env_res->set_background(Environment::BG_SKY);
 	this->env_res->set_sky(sky);
 	this->env_res->set_ambient_source(Environment::AMBIENT_SOURCE_SKY);
-	this->env_res->set_ambient_light_energy(0.36f);
-	this->env_res->set_ambient_light_sky_contribution(0.50f);
+	this->env_res->set_ambient_light_energy(0.38f);
+	this->env_res->set_ambient_light_sky_contribution(0.56f);
 	this->env_res->set_tonemapper(Environment::TONE_MAPPER_ACES);
 	this->env_res->set_tonemap_exposure(0.98f);
 	this->env_res->set_ssao_enabled(true);
-	this->env_res->set_ssao_radius(0.70f);
-	this->env_res->set_ssao_intensity(1.45f);
-	this->env_res->set_ssao_power(1.35f);
-	this->env_res->set_ssao_detail(0.75f);
+	this->env_res->set_ssao_radius(0.72f);
+	this->env_res->set_ssao_intensity(1.55f);
+	this->env_res->set_ssao_power(1.38f);
+	this->env_res->set_ssao_detail(0.78f);
 	// Restrained HDR glow so warm windows, beacons, headlights, flares & water glints softly bloom without washing out snow
 	this->env_res->set_glow_enabled(true);
-	this->env_res->set_glow_intensity(0.38f);
-	this->env_res->set_glow_strength(0.78f);
-	this->env_res->set_glow_bloom(0.04f);
-	this->env_res->set_glow_hdr_bleed_threshold(1.08f);
+	this->env_res->set_glow_intensity(0.34f);
+	this->env_res->set_glow_strength(0.74f);
+	this->env_res->set_glow_bloom(0.03f);
+	this->env_res->set_glow_hdr_bleed_threshold(1.12f);
 	this->env_res->set_glow_blend_mode(Environment::GLOW_BLEND_MODE_SOFTLIGHT);
 	this->env_res->set_glow_normalized(true);
-	// Subtle atmospheric aerial haze for depth separation
+	// Crisp sunlit atmospheric aerial haze for depth separation
 	this->env_res->set_fog_enabled(true);
 	this->env_res->set_fog_mode(Environment::FOG_MODE_EXPONENTIAL);
-	this->env_res->set_fog_density(0.0016f);
-	this->env_res->set_fog_aerial_perspective(0.42f);
-	this->env_res->set_fog_sun_scatter(0.18f);
-	this->env_res->set_fog_sky_affect(0.35f);
-	this->env_res->set_fog_light_color(Color(0.72f, 0.84f, 0.94f));
+	this->env_res->set_fog_density(0.0014f);
+	this->env_res->set_fog_aerial_perspective(0.48f);
+	this->env_res->set_fog_sun_scatter(0.24f);
+	this->env_res->set_fog_sky_affect(0.32f);
+	this->env_res->set_fog_light_color(Color(0.70f, 0.83f, 0.96f));
 	// Crisp balanced color grading
 	this->env_res->set_adjustment_enabled(true);
 	this->env_res->set_adjustment_brightness(1.00f);
-	this->env_res->set_adjustment_contrast(1.04f);
-	this->env_res->set_adjustment_saturation(1.08f);
+	this->env_res->set_adjustment_contrast(1.05f);
+	this->env_res->set_adjustment_saturation(1.10f);
 
 	this->world_env = memnew(WorldEnvironment);
 	this->world_env->set_name("WorldEnvironment");
@@ -4239,47 +4472,60 @@ void OpenTTDWorld3D::UpdateSeasonVisuals(double delta)
 	const ClimateBaseAtmosphere base = GetClimateBaseAtmosphere(climate);
 
 	Color sky_top = base.sky_top
-		.lerp(Color(0.32f, 0.52f, 0.80f), sw.winter * 0.42f)
-		.lerp(Color(0.22f, 0.54f, 0.93f), sw.spring * 0.20f)
-		.lerp(Color(0.28f, 0.48f, 0.78f), sw.autumn * 0.26f);
+		.lerp(Color(0.24f, 0.48f, 0.88f), sw.winter * 0.56f)
+		.lerp(Color(0.14f, 0.46f, 0.94f), sw.spring * 0.40f)
+		.lerp(Color(0.22f, 0.42f, 0.78f), sw.autumn * 0.46f);
 	Color sky_hor = base.sky_horizon
-		.lerp(Color(0.84f, 0.89f, 0.96f), sw.winter * 0.46f)
-		.lerp(Color(0.76f, 0.88f, 0.97f), sw.spring * 0.18f)
-		.lerp(Color(0.85f, 0.79f, 0.69f), sw.autumn * 0.34f);
+		.lerp(Color(0.82f, 0.89f, 0.98f), sw.winter * 0.62f)
+		.lerp(Color(0.76f, 0.89f, 0.99f), sw.spring * 0.38f)
+		.lerp(Color(0.98f, 0.80f, 0.62f), sw.autumn * 0.78f);
 	Color fog_col = base.fog_color
-		.lerp(Color(0.84f, 0.89f, 0.95f), sw.winter * 0.46f)
-		.lerp(Color(0.75f, 0.87f, 0.96f), sw.spring * 0.15f)
-		.lerp(Color(0.84f, 0.79f, 0.70f), sw.autumn * 0.34f);
-	float fog_dens = std::max(0.0008f, base.fog_density + 0.00055f * sw.winter - 0.00015f * sw.spring + 0.00025f * sw.autumn);
+		.lerp(Color(0.82f, 0.89f, 0.98f), sw.winter * 0.62f)
+		.lerp(Color(0.75f, 0.88f, 0.98f), sw.spring * 0.34f)
+		.lerp(Color(0.96f, 0.78f, 0.60f), sw.autumn * 0.72f);
+	// Match lower hemisphere (visible behind map edges from downward iso cameras!) cleanly per season — zero olive/khaki mud!
+	Color gnd_hor = sky_hor
+		.lerp(Color(0.96f, 0.80f, 0.62f), sw.autumn * 0.82f)
+		.lerp(Color(0.80f, 0.88f, 0.97f), sw.winter * 0.55f);
+	Color gnd_bot = Color(0.58f, 0.72f, 0.86f)
+		.lerp(Color(0.86f, 0.68f, 0.52f), sw.autumn * 0.85f)
+		.lerp(Color(0.72f, 0.82f, 0.93f), sw.winter * 0.65f)
+		.lerp(Color(0.62f, 0.78f, 0.91f), sw.spring * 0.45f);
+	float fog_dens = std::max(0.0008f, base.fog_density + 0.00050f * sw.winter - 0.00025f * sw.spring + 0.00038f * sw.autumn);
 
 	this->sky_mat->set_sky_top_color(sky_top);
 	this->sky_mat->set_sky_horizon_color(sky_hor);
+	this->sky_mat->set_ground_horizon_color(gnd_hor);
+	this->sky_mat->set_ground_bottom_color(gnd_bot);
 	this->env_res->set_fog_light_color(fog_col);
 	this->env_res->set_fog_density(fog_dens);
+	this->env_res->set_fog_sun_scatter(0.24f + 0.20f * sw.autumn);
 
-	// Soften glow & exposure subtly in deep snow so sunlit snow stays crisp and never blows out
-	this->env_res->set_tonemap_exposure(0.98f - 0.05f * sw.winter);
-	this->env_res->set_glow_intensity(0.38f - 0.10f * sw.winter);
-	this->env_res->set_glow_hdr_bleed_threshold(1.08f + 0.18f * sw.winter);
+	// Crisp matte snow in Winter; bright golden warmth in Autumn; airy clarity in Spring/Summer
+	this->env_res->set_tonemap_exposure(0.98f - 0.06f * sw.winter + 0.02f * sw.spring + 0.05f * sw.autumn);
+	this->env_res->set_glow_intensity(0.34f - 0.08f * sw.winter + 0.04f * sw.autumn);
+	this->env_res->set_glow_hdr_bleed_threshold(1.12f + 0.16f * sw.winter);
 
 	if (this->sun_light != nullptr) {
-		float sun_pitch = -36.0f + sw.winter * 6.0f - sw.spring * 1.5f + sw.autumn * 4.5f;
-		float sun_yaw = 42.0f - sw.winter * 12.0f + sw.autumn * 10.0f;
+		// Distinct season lighting: Summer high vivid, Spring morning, Autumn warm golden-hour (-32/58, luminous amber), Winter crisp Nordic
+		float sun_pitch = -42.0f + sw.winter * 13.0f + sw.spring * 8.0f + sw.autumn * 10.0f;
+		float sun_yaw   =  44.0f - sw.winter * 16.0f - sw.spring * 8.0f + sw.autumn * 14.0f;
 		this->sun_light->set_rotation_degrees(Vector3(sun_pitch, sun_yaw, 0.0f));
 		Color sun_col = base.sun_color
-			.lerp(Color(0.95f, 0.96f, 1.00f), sw.winter * 0.42f)
-			.lerp(Color(1.00f, 0.95f, 0.87f), sw.spring * 0.18f)
-			.lerp(Color(1.00f, 0.86f, 0.68f), sw.autumn * 0.42f);
-		float sun_en = base.sun_energy * (1.0f - 0.10f * sw.winter - 0.03f * sw.autumn);
+			.lerp(Color(0.92f, 0.96f, 1.00f), sw.winter * 0.64f)
+			.lerp(Color(1.00f, 0.96f, 0.88f), sw.spring * 0.42f)
+			.lerp(Color(1.00f, 0.80f, 0.50f), sw.autumn * 0.82f);
+		float sun_en = base.sun_energy * (1.0f - 0.16f * sw.winter + 0.10f * sw.autumn + 0.02f * sw.spring);
 		this->sun_light->set_color(sun_col);
 		this->sun_light->set_param(Light3D::PARAM_ENERGY, sun_en);
 	}
 	if (this->fill_light != nullptr) {
 		Color fill_col = base.fill_color
-			.lerp(Color(0.70f, 0.84f, 1.00f), sw.winter * 0.45f)
-			.lerp(Color(0.72f, 0.82f, 0.96f), sw.autumn * 0.20f);
+			.lerp(Color(0.64f, 0.78f, 1.00f), sw.winter * 0.62f)
+			.lerp(Color(0.68f, 0.84f, 1.00f), sw.spring * 0.25f)
+			.lerp(Color(0.90f, 0.74f, 0.58f), sw.autumn * 0.58f);
 		this->fill_light->set_color(fill_col);
-		this->fill_light->set_param(Light3D::PARAM_ENERGY, base.fill_energy + 0.06f * sw.winter);
+		this->fill_light->set_param(Light3D::PARAM_ENERGY, base.fill_energy + 0.08f * sw.winter + 0.10f * sw.autumn);
 	}
 }
 
@@ -4492,6 +4738,7 @@ void OpenTTDWorld3D::ClearAllChunks()
 	life.vehicles.clear();
 	ResetWildlifeState(life.wildlife);
 	life.filtered_wildlife_anchors.clear();
+	life.waterfowl_wakes.clear();
 	life.wildlife_filter_dirty = true;
 	life.wildlife_last_chunks_rebuilt = -1;
 }
@@ -4908,6 +5155,39 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 		}
 	};
 
+	auto get_water_base_color = [](const Godot3DTileData &wt) -> Color {
+		if (wt.tile_class == Godot3DTileClass::Coast) return Color(0.18f, 0.56f, 0.72f);
+		if (wt.water_class == 1) return Color(0.14f, 0.50f, 0.72f); // Canal
+		if (wt.water_class == 2) return Color(0.16f, 0.56f, 0.74f); // River
+		return Color(0.11f, 0.44f, 0.68f); // Deep sea
+	};
+
+	auto sample_water_color_corner = [&](int gx, int gy, float target_y, const Color &fallback) -> Color {
+		float r = 0.0f, g = 0.0f, b = 0.0f;
+		int count = 0;
+		const int offsets[4][3] = {
+			{gx - 1, gy - 1, 2},
+			{gx,     gy - 1, 3},
+			{gx - 1, gy,     1},
+			{gx,     gy,     0},
+		};
+		for (int i = 0; i < 4; i++) {
+			const Godot3DTileData &nt = get_padded(offsets[i][0], offsets[i][1]);
+			if (!IsWaterSurfaceTile(nt)) continue;
+			float nwa = 0.0f, nwb = 0.0f, nwc = 0.0f, nwd = 0.0f;
+			GetWaterCornerHeights(nt, nwa, nwb, nwc, nwd);
+			float corner_y = (offsets[i][2] == 0) ? nwa : (offsets[i][2] == 1 ? nwb : (offsets[i][2] == 2 ? nwc : nwd));
+			if (std::abs(corner_y - target_y) < 0.08f) {
+				Color nc = get_water_base_color(nt);
+				r += nc.r; g += nc.g; b += nc.b;
+				count++;
+			}
+		}
+		if (count == 0) return fallback;
+		float inv = 1.0f / static_cast<float>(count);
+		return Color(r * inv, g * inv, b * inv, 1.0f);
+	};
+
 	auto emit_water_surface = [&](int lx, int ly, const Godot3DTileData &td, float x0, float x1, float z0, float z1, const Color &wc) {
 		float wa = 0.0f, wb = 0.0f, wc_y = 0.0f, wd = 0.0f;
 		GetWaterCornerHeights(td, wa, wb, wc_y, wd);
@@ -4928,6 +5208,11 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 		sample_water_corner(lx + 1, ly + 1, wc_y, wnC, wfC);
 		sample_water_corner(lx,     ly + 1, wd,   wnD, wfD);
 
+		Color wcA = sample_water_color_corner(lx,     ly,     wa,   wc);
+		Color wcB = sample_water_color_corner(lx + 1, ly,     wb,   wc);
+		Color wcC = sample_water_color_corner(lx + 1, ly + 1, wc_y, wc);
+		Color wcD = sample_water_color_corner(lx,     ly + 1, wd,   wc);
+
 		bool has_flow = (tile_f.length_squared() > 1e-4f || wfA.length_squared() > 1e-4f ||
 		                 wfB.length_squared() > 1e-4f || wfC.length_squared() > 1e-4f || wfD.length_squared() > 1e-4f);
 		if (has_flow) {
@@ -4935,17 +5220,36 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 			float wm = is_flat_corners ? wa : (TerrainSurfaceHeight(td, 0.5f, 0.5f, false) + kWaterSurfaceOffset);
 			Vector3 pM(x0 + 0.5f, wm, z0 + 0.5f);
 			Vector2 uvM(0.5f, 0.5f);
-			water.add_tri_smooth_uv2(pA, pB, pM, wnA, wnB, tile_n, Vector3(0, 1, 0), wc, uvA, uvB, uvM, wfA, wfB, tile_f);
-			water.add_tri_smooth_uv2(pB, pC, pM, wnB, wnC, tile_n, Vector3(0, 1, 0), wc, uvB, uvC, uvM, wfB, wfC, tile_f);
-			water.add_tri_smooth_uv2(pC, pD, pM, wnC, wnD, tile_n, Vector3(0, 1, 0), wc, uvC, uvD, uvM, wfC, wfD, tile_f);
-			water.add_tri_smooth_uv2(pD, pA, pM, wnD, wnA, tile_n, Vector3(0, 1, 0), wc, uvD, uvA, uvM, wfD, wfA, tile_f);
+			Color wcM((wcA.r + wcB.r + wcC.r + wcD.r) * 0.25f, (wcA.g + wcB.g + wcC.g + wcD.g) * 0.25f, (wcA.b + wcB.b + wcC.b + wcD.b) * 0.25f, 1.0f);
+			water.add_tri_smooth_uv2_vcol(pA, pB, pM, wnA, wnB, tile_n, Vector3(0, 1, 0), wcA, wcB, wcM, uvA, uvB, uvM, wfA, wfB, tile_f);
+			water.add_tri_smooth_uv2_vcol(pB, pC, pM, wnB, wnC, tile_n, Vector3(0, 1, 0), wcB, wcC, wcM, uvB, uvC, uvM, wfB, wfC, tile_f);
+			water.add_tri_smooth_uv2_vcol(pC, pD, pM, wnC, wnD, tile_n, Vector3(0, 1, 0), wcC, wcD, wcM, uvC, uvD, uvM, wfC, wfD, tile_f);
+			water.add_tri_smooth_uv2_vcol(pD, pA, pM, wnD, wnA, tile_n, Vector3(0, 1, 0), wcD, wcA, wcM, uvD, uvA, uvM, wfD, wfA, tile_f);
 		} else if (std::abs(wa - wc_y) < std::abs(wb - wd)) {
-			water.add_tri_smooth_uv2(pA, pB, pC, wnA, wnB, wnC, Vector3(0, 1, 0), wc, uvA, uvB, uvC, wfA, wfB, wfC);
-			water.add_tri_smooth_uv2(pA, pC, pD, wnA, wnC, wnD, Vector3(0, 1, 0), wc, uvA, uvC, uvD, wfA, wfC, wfD);
+			water.add_tri_smooth_uv2_vcol(pA, pB, pC, wnA, wnB, wnC, Vector3(0, 1, 0), wcA, wcB, wcC, uvA, uvB, uvC, wfA, wfB, wfC);
+			water.add_tri_smooth_uv2_vcol(pA, pC, pD, wnA, wnC, wnD, Vector3(0, 1, 0), wcA, wcC, wcD, uvA, uvC, uvD, wfA, wfC, wfD);
 		} else {
-			water.add_tri_smooth_uv2(pA, pB, pD, wnA, wnB, wnD, Vector3(0, 1, 0), wc, uvA, uvB, uvD, wfA, wfB, wfD);
-			water.add_tri_smooth_uv2(pB, pC, pD, wnB, wnC, wnD, Vector3(0, 1, 0), wc, uvB, uvC, uvD, wfB, wfC, wfD);
+			water.add_tri_smooth_uv2_vcol(pA, pB, pD, wnA, wnB, wnD, Vector3(0, 1, 0), wcA, wcB, wcD, uvA, uvB, uvD, wfA, wfB, wfD);
+			water.add_tri_smooth_uv2_vcol(pB, pC, pD, wnB, wnC, wnD, Vector3(0, 1, 0), wcB, wcC, wcD, uvB, uvC, uvD, wfB, wfC, wfD);
 		}
+	};
+
+	auto sample_biome_corner = [&](int gx, int gy, const Color &fallback) -> Color {
+		float r = 0.0f, g = 0.0f, b = 0.0f;
+		int count = 0;
+		const int offs[4][2] = {{gx - 1, gy - 1}, {gx, gy - 1}, {gx - 1, gy}, {gx, gy}};
+		for (int i = 0; i < 4; i++) {
+			int ox = offs[i][0];
+			int oy = offs[i][1];
+			const Godot3DTileData &nt = get_padded(ox, oy);
+			if (!IsNaturalBlendTile(nt)) continue;
+			Color nc = ComputeGroundColor(nt, this->meta.climate, base_tx + ox, base_ty + oy);
+			r += nc.r; g += nc.g; b += nc.b;
+			count++;
+		}
+		if (count == 0) return fallback;
+		float inv = 1.0f / static_cast<float>(count);
+		return Color(r * inv, g * inv, b * inv, 1.0f);
 	};
 
 	for (int ly = 0; ly < CHUNK_SIZE; ly++) {
@@ -5062,12 +5366,25 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 				GetCoastCornerHeights(td, ca, cb, cc, cd);
 				Vector3 cA(x0, ca, z0), cB(x1, cb, z0), cC(x1, cc, z1), cD(x0, cd, z1);
 				const Vector3 c_corners[4] = {cA, cB, cC, cD};
+				float cmin = std::min({ca, cb, cc, cd});
+				auto coast_col = [&](int gx, int gy, float cy) -> Color {
+					// Blend upland (land-side) coast corners seamlessly into adjacent meadow/rock — kills sharp sand sawtooth triangles!
+					if (cy > cmin + 0.04f && td.ground_kind != 2) {
+						Color land_c = sample_biome_corner(gx, gy, sand);
+						return sand.lerp(land_c, 0.78f);
+					}
+					return sand;
+				};
+				Color ccA = coast_col(lx,     ly,     ca);
+				Color ccB = coast_col(lx + 1, ly,     cb);
+				Color ccC = coast_col(lx + 1, ly + 1, cc);
+				Color ccD = coast_col(lx,     ly + 1, cd);
 				if (std::abs(ca - cc) < std::abs(cb - cd)) {
-					terrain.add_tri_smooth(cA, cB, cC, nA, nB, nC, Vector3(0, 1, 0), sand, uvA, uvB, uvC, t_mat, t_det);
-					terrain.add_tri_smooth(cA, cC, cD, nA, nC, nD, Vector3(0, 1, 0), sand, uvA, uvC, uvD, t_mat, t_det);
+					terrain.add_tri_smooth_vcol(cA, cB, cC, nA, nB, nC, Vector3(0, 1, 0), ccA, ccB, ccC, uvA, uvB, uvC, t_mat, t_det);
+					terrain.add_tri_smooth_vcol(cA, cC, cD, nA, nC, nD, Vector3(0, 1, 0), ccA, ccC, ccD, uvA, uvC, uvD, t_mat, t_det);
 				} else {
-					terrain.add_tri_smooth(cA, cB, cD, nA, nB, nD, Vector3(0, 1, 0), sand, uvA, uvB, uvD, t_mat, t_det);
-					terrain.add_tri_smooth(cB, cC, cD, nB, nC, nD, Vector3(0, 1, 0), sand, uvB, uvC, uvD, t_mat, t_det);
+					terrain.add_tri_smooth_vcol(cA, cB, cD, nA, nB, nD, Vector3(0, 1, 0), ccA, ccB, ccD, uvA, uvB, uvD, t_mat, t_det);
+					terrain.add_tri_smooth_vcol(cB, cC, cD, nB, nC, nD, Vector3(0, 1, 0), ccB, ccC, ccD, uvB, uvC, uvD, t_mat, t_det);
 				}
 				for (const BankEdgeSpec &be : kBankEdges) {
 					const Godot3DTileData &nbr = get_padded(lx + be.dx, ly + be.dy);
@@ -5084,7 +5401,11 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 			} else {
 				Color surf_col = g_col;
 				float t_mat = 0.0f, t_det = 0.0f;
-				if (td.ground_kind == 1) { t_mat = 0.0f; t_det = 0.6f; }
+				if (td.ground_kind == 1) {
+					// Soften rough-earth overlay under forest canopies so Woods don't stamp harsh brown squares
+					t_mat = 0.0f;
+					t_det = (td.tile_class == Godot3DTileClass::Trees) ? 0.0f : 0.55f;
+				}
 				else if (td.ground_kind == 2) { t_mat = 2.0f; t_det = 0.0f; }
 				else if (td.ground_kind == 3) { t_mat = 1.0f; t_det = static_cast<float>(td.ground_density % 5) * 0.25f; }
 				else if (td.ground_kind == 4) { t_mat = 3.0f; t_det = 0.0f; }
@@ -5158,11 +5479,18 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 					}
 				}
 
+				bool blend_corners = use_smooth && IsNaturalBlendTile(td) && (t_mat == 0.0f || t_mat == 2.0f || t_mat == 3.0f || t_mat == 4.0f);
+				Color cA = blend_corners ? sample_biome_corner(lx,     ly,     surf_col) : surf_col;
+				Color cB = blend_corners ? sample_biome_corner(lx + 1, ly,     surf_col) : surf_col;
+				Color cC = blend_corners ? sample_biome_corner(lx + 1, ly + 1, surf_col) : surf_col;
+				Color cD = blend_corners ? sample_biome_corner(lx,     ly + 1, surf_col) : surf_col;
+
 				auto emit_terr = [&](const Vector3 &p0, const Vector3 &p1, const Vector3 &p2,
 					const Vector3 &vn0, const Vector3 &vn1, const Vector3 &vn2,
+					const Color &vc0, const Color &vc1, const Color &vc2,
 					const Vector2 &u0, const Vector2 &u1, const Vector2 &u2) {
 					if (use_smooth) {
-						terrain.add_tri_smooth(p0, p1, p2, vn0, vn1, vn2, Vector3(0, 1, 0), surf_col, u0, u1, u2, t_mat, t_det);
+						terrain.add_tri_smooth_vcol(p0, p1, p2, vn0, vn1, vn2, Vector3(0, 1, 0), vc0, vc1, vc2, u0, u1, u2, t_mat, t_det);
 					} else {
 						terrain.add_tri_facing(p0, p1, p2, Vector3(0, 1, 0), surf_col, u0, u1, u2, t_mat, t_det);
 					}
@@ -5209,20 +5537,33 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 					buildings.add_tri_facing(elc, mlc, pt_l, t_side, wing_stone, Vector2(0, 0), Vector2(0.6f, 0), Vector2(0.6f, 0.36f), 7.0f, 0.0f);
 					buildings.add_tri_facing(erc, pt_r, mrc, -t_side, wing_stone, Vector2(0, 0), Vector2(0.6f, 0.36f), Vector2(0.6f, 0), 7.0f, 0.0f);
 				} else if (std::abs(fn - fs) < std::abs(fw - fe)) {
-					emit_terr(tA, tB, tC, nA, nB, nC, uvA, uvB, uvC);
-					emit_terr(tA, tC, tD, nA, nC, nD, uvA, uvC, uvD);
+					emit_terr(tA, tB, tC, nA, nB, nC, cA, cB, cC, uvA, uvB, uvC);
+					emit_terr(tA, tC, tD, nA, nC, nD, cA, cC, cD, uvA, uvC, uvD);
 				} else {
-					emit_terr(tA, tB, tD, nA, nB, nD, uvA, uvB, uvD);
-					emit_terr(tB, tC, tD, nB, nC, nD, uvB, uvC, uvD);
+					emit_terr(tA, tB, tD, nA, nB, nD, cA, cB, cD, uvA, uvB, uvD);
+					emit_terr(tB, tC, tD, nB, nC, nD, cB, cC, cD, uvB, uvC, uvD);
 				}
 
-				// Retaining ashlar stone foundation walls (terrain mat_id=7, detail=0.0)
+				// Retaining ashlar stone foundation walls + coping capstone lip + damp moss base AO (terrain mat_id=7/5)
 				if (td.foundation_type != 0) {
 					Color stone(0.52f, 0.50f, 0.47f);
-					if (fn > hn || fw > hw) terrain.add_quad_facing(tB, tA, gA, gB, Vector3(0, 0, -1), stone, uvA, uvB, uvC, uvD, 7.0f, 0.0f);
-					if (fw > hw || fs > hs) terrain.add_quad_facing(tC, tB, gB, gC, Vector3(1, 0, 0), stone, uvA, uvB, uvC, uvD, 7.0f, 0.0f);
-					if (fs > hs || fe > he) terrain.add_quad_facing(tD, tC, gC, gD, Vector3(0, 0, 1), stone, uvA, uvB, uvC, uvD, 7.0f, 0.0f);
-					if (fe > he || fn > hn) terrain.add_quad_facing(tA, tD, gD, gA, Vector3(-1, 0, 0), stone, uvA, uvB, uvC, uvD, 7.0f, 0.0f);
+					Color coping(0.66f, 0.64f, 0.59f);
+					Color base_ao(0.36f, 0.37f, 0.33f);
+					auto emit_ret_wall = [&](const Vector3 &top0, const Vector3 &top1, const Vector3 &bot0, const Vector3 &bot1, const Vector3 &out_n) {
+						terrain.add_quad_facing(top0, top1, bot1, bot0, out_n, stone, uvA, uvB, uvC, uvD, 7.0f, 0.0f);
+						Vector3 c_out = out_n * 0.022f;
+						terrain.add_quad_facing(top0 + c_out + Vector3(0, 0.018f, 0), top1 + c_out + Vector3(0, 0.018f, 0),
+							top1 + c_out + Vector3(0, -0.026f, 0), top0 + c_out + Vector3(0, -0.026f, 0), out_n, coping, uvA, uvB, uvC, uvD, 5.0f, 0.1f);
+						terrain.add_quad_facing(top0 + c_out + Vector3(0, 0.018f, 0), top1 + c_out + Vector3(0, 0.018f, 0),
+							top1 + Vector3(0, 0.018f, 0), top0 + Vector3(0, 0.018f, 0), Vector3(0, 1, 0), coping, uvA, uvB, uvC, uvD, 5.0f, 0.1f);
+						Vector3 m0 = Vector3(bot0.x, std::min(top0.y, bot0.y + 0.065f), bot0.z) + out_n * 0.004f;
+						Vector3 m1 = Vector3(bot1.x, std::min(top1.y, bot1.y + 0.065f), bot1.z) + out_n * 0.004f;
+						terrain.add_quad_facing(m0, m1, bot1 + out_n * 0.004f, bot0 + out_n * 0.004f, out_n, base_ao, uvA, uvB, uvC, uvD, 7.0f, 0.0f);
+					};
+					if (fn > hn || fw > hw) emit_ret_wall(tB, tA, gB, gA, Vector3( 0, 0, -1));
+					if (fw > hw || fs > hs) emit_ret_wall(tC, tB, gC, gB, Vector3( 1, 0,  0));
+					if (fs > hs || fe > he) emit_ret_wall(tD, tC, gD, gC, Vector3( 0, 0,  1));
+					if (fe > he || fn > hn) emit_ret_wall(tA, tD, gA, gD, Vector3(-1, 0,  0));
 				}
 			}
 
@@ -5400,16 +5741,23 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 				float ground_min = std::min({fn, fw, fe, fs}) + kWaterBedOffset - 0.04f;
 				float pillar_h = pier_top - ground_min;
 				if (pillar_h > 0.08f) {
+					Color pier_c(0.56f, 0.55f, 0.52f);
+					Color pier_cap(0.66f, 0.64f, 0.60f);
+					Color pier_plinth(0.46f, 0.45f, 0.42f);
 					bool transport_under = (td.rail_bits != 0 || td.has_road || td.has_tram);
 					if (transport_under) {
-						// Twin outer bridge piers straddling track/road underneath so nothing blocks below
+						// Twin outer bridge piers straddling track/road underneath with cap & plinth bands
 						for (int s = -1; s <= 1; s += 2) {
-							Vector3 sp_pos = Vector3(x0 + 0.5f, ground_min + pillar_h * 0.5f, z0 + 0.5f) + b_side * (0.34f * static_cast<float>(s));
-							buildings.add_box(sp_pos, Vector3(0.11f, pillar_h, 0.11f), Color(0.56f, 0.55f, 0.52f), 7.0f, 0.0f);
+							Vector3 sp_xz = Vector3(x0 + 0.5f, 0.0f, z0 + 0.5f) + b_side * (0.34f * static_cast<float>(s));
+							buildings.add_box(sp_xz + Vector3(0, ground_min + pillar_h * 0.5f, 0), Vector3(0.11f, pillar_h, 0.11f), pier_c, 7.0f, 0.0f);
+							buildings.add_box(sp_xz + Vector3(0, pier_top - 0.03f, 0), Vector3(0.145f, 0.055f, 0.145f), pier_cap, 5.0f, 0.1f);
+							buildings.add_box(sp_xz + Vector3(0, ground_min + 0.06f, 0), Vector3(0.145f, 0.12f, 0.145f), pier_plinth, 7.0f, 0.0f);
 						}
 					} else if (((tx + ty) & 1) == 0 || td.bridge_above_type <= 2) {
-						buildings.add_box(Vector3(x0 + 0.5f, ground_min + pillar_h * 0.5f, z0 + 0.5f),
-							Vector3(0.18f, pillar_h, 0.18f), Color(0.56f, 0.55f, 0.52f), 7.0f, 0.0f);
+						Vector3 pc(x0 + 0.5f, 0.0f, z0 + 0.5f);
+						buildings.add_box(pc + Vector3(0, ground_min + pillar_h * 0.5f, 0), Vector3(0.18f, pillar_h, 0.18f), pier_c, 7.0f, 0.0f);
+						buildings.add_box(pc + Vector3(0, pier_top - 0.032f, 0), Vector3(0.24f, 0.06f, 0.24f), pier_cap, 5.0f, 0.1f);
+						buildings.add_box(pc + Vector3(0, ground_min + 0.07f, 0), Vector3(0.24f, 0.14f, 0.24f), pier_plinth, 7.0f, 0.0f);
 					}
 				}
 			}

@@ -12,6 +12,7 @@ varying vec3 v_livery;
 varying vec3 v_world_normal;
 varying vec2 v_uv;
 varying float v_mat_id;
+varying float v_local_y;
 
 vec3 srgb_to_linear(vec3 c) {
 	return pow(max(c, vec3(0.0)), vec3(2.2));
@@ -38,10 +39,10 @@ vec2 noise_grad(vec2 p, float eps) {
 
 vec3 sky_env_reflection(vec3 refl_dir) {
 	float h = clamp(refl_dir.y, -1.0, 1.0);
-	vec3 ground_b = vec3(0.11, 0.10, 0.09);
-	vec3 horizon = vec3(0.60, 0.72, 0.84);
-	vec3 zenith = vec3(0.15, 0.34, 0.66);
-	vec3 sky = mix(horizon, zenith, smoothstep(0.0, 0.62, max(h, 0.0)));
+	vec3 ground_b = vec3(0.10, 0.092, 0.082);
+	vec3 horizon = vec3(0.62, 0.74, 0.86);
+	vec3 zenith = vec3(0.14, 0.32, 0.64);
+	vec3 sky = mix(horizon, zenith, smoothstep(0.0, 0.60, max(h, 0.0)));
 	return mix(ground_b, sky, smoothstep(-0.18, 0.12, h));
 }
 
@@ -50,6 +51,7 @@ void vertex() {
 	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_uv = UV;
 	v_mat_id = UV2.x;
+	v_local_y = VERTEX.y;
 }
 
 void fragment() {
@@ -65,11 +67,15 @@ void fragment() {
 	vec3 refl_w = reflect(-w_view, w_n);
 	float fresnel_v = pow(1.0 - clamp(dot(w_n, w_view), 0.0, 1.0), 3.4);
 
-	// Subtle hemisphere warmth/under-shadow grounding contrast
-	float top_f = smoothstep(-0.45, 0.65, w_n.y);
-	vec3 hemi_tint = mix(vec3(0.90, 0.86, 0.80), vec3(1.04, 1.04, 1.05), top_f);
+	// Richer undercarriage AO + warm ground-bounce vs crisp sky top highlight
+	float top_f = smoothstep(-0.52, 0.68, w_n.y);
+	vec3 hemi_tint = mix(vec3(0.76, 0.72, 0.67), vec3(1.05, 1.05, 1.06), top_f);
+	float wheel_ao = mix(0.84, 1.0, smoothstep(0.0, 0.085, v_local_y));
 	if (mat_id != 5) {
-		albedo *= hemi_tint;
+		albedo *= hemi_tint * wheel_ao;
+		// Subtle warm road-dust/grime hint on lower vertical panels near wheels/chassis
+		float grime = (1.0 - smoothstep(0.02, 0.095, v_local_y)) * (1.0 - abs(w_n.y)) * 0.22;
+		albedo = mix(albedo, vec3(0.20, 0.17, 0.13), grime);
 	}
 
 	vec2 bump = vec2(0.0);
@@ -81,7 +87,7 @@ void fragment() {
 	vec3 emit = vec3(0.0);
 
 	if (mat_id == 0) {
-		// Clearcoat Painted Coachwork + anti-aliased panel seams & subtle corner rivets
+		// Rich clearcoat painted coachwork + crisp anti-aliased panel seams & corner rivets
 		vec2 p_uv = v_uv * 10.0;
 		vec2 puv = fract(p_uv);
 		vec2 fw = max(fwidth(p_uv), vec2(0.001));
@@ -91,81 +97,79 @@ void fragment() {
 		float nyq = 1.0 - smoothstep(0.32, 0.85, max(fw.x, fw.y));
 		float line = mix(1.0, lx * ly, nyq);
 
-		// Subtle Nyquist-safe rivets along vertical/horizontal panel edges
 		float nyq_riv = 1.0 - smoothstep(0.06, 0.16, max(fw.x, fw.y));
 		float edge_band = (1.0 - smoothstep(0.04, 0.065, min(seam.x, seam.y))) * smoothstep(0.022, 0.036, min(seam.x, seam.y));
 		float rivet_pat = sin(puv.x * 50.265) * sin(puv.y * 50.265);
 		float rivet = step(0.55, rivet_pat) * edge_band * nyq_riv;
 
-		// Fine automotive metallic paint flake micro-grain
 		float fw_fl = max(fwidth(v_uv.x * 95.0), fwidth(v_uv.y * 95.0));
 		float nyq_fl = 1.0 - smoothstep(0.30, 0.82, fw_fl);
 		float flake = (value_noise(v_uv * 95.0) - 0.5) * nyq_fl;
 
-		albedo *= mix(0.74, 1.0, line) * (1.0 + flake * 0.04 + rivet * 0.06);
-		vec2 seam_grad = vec2((puv.x < 0.5 ? -1.0 : 1.0) * (1.0 - lx), (puv.y < 0.5 ? -1.0 : 1.0) * (1.0 - ly)) * 0.14 * nyq;
-		bump = seam_grad + vec2(rivet * 0.06);
-		rough = mix(0.20, 0.42, (1.0 - line) * 0.8);
-		metal = 0.28;
-		spec = 0.82;
-		clearcoat = 0.88;
-		cc_rough = 0.08;
+		albedo *= mix(0.70, 1.0, line) * (1.0 + flake * 0.045 + rivet * 0.06);
+		vec2 seam_grad = vec2((puv.x < 0.5 ? -1.0 : 1.0) * (1.0 - lx), (puv.y < 0.5 ? -1.0 : 1.0) * (1.0 - ly)) * 0.18 * nyq;
+		bump = seam_grad + vec2(rivet * 0.07);
+		rough = mix(0.18, 0.44, (1.0 - line) * 0.82);
+		metal = 0.30;
+		spec = 0.86;
+		clearcoat = 0.94;
+		cc_rough = 0.065;
 	} else if (mat_id == 1) {
-		// Brushed Steel / Chrome / Wheels / Railings / Engine Nacelles
+		// Directional brushed steel / chrome / wheels / engine nacelles
 		vec2 b_uv = vec2(v_uv.x * 110.0, v_uv.y * 18.0);
 		float fw_b = max(fwidth(b_uv.x), fwidth(b_uv.y));
 		float nyq = 1.0 - smoothstep(0.35, 0.90, fw_b);
 		float brushed = (value_noise(b_uv) - 0.5) * nyq;
-		albedo *= 1.0 + brushed * 0.11;
-		bump = vec2(0.0, brushed * 0.07);
-		metal = 0.88;
-		rough = clamp(0.22 + brushed * 0.08, 0.14, 0.34);
-		spec = 0.94;
-		clearcoat = 0.28;
-		cc_rough = 0.14;
+		albedo *= 1.0 + brushed * 0.12;
+		bump = vec2(0.0, brushed * 0.08);
+		metal = 0.90;
+		rough = clamp(0.20 + brushed * 0.08, 0.12, 0.32);
+		spec = 0.96;
+		clearcoat = 0.34;
+		cc_rough = 0.12;
 	} else if (mat_id == 2) {
-		// Deep Tinted Reflective Vehicle Windows & Cockpits with real sky-gradient reflection
+		// Deep tinted sky-reflected vehicle windows & cockpits
 		vec3 env_r = sky_env_reflection(refl_w);
-		albedo = mix(albedo * 0.45 + vec3(0.015, 0.030, 0.055), env_r * 0.72, 0.40 + fresnel_v * 0.48);
-		rough = 0.04;
-		metal = 0.42;
+		albedo = mix(albedo * 0.38 + vec3(0.012, 0.026, 0.050), env_r * 0.76, 0.44 + fresnel_v * 0.48);
+		rough = 0.038;
+		metal = 0.44;
 		spec = 0.98;
-		clearcoat = 0.96;
-		cc_rough = 0.03;
+		clearcoat = 0.98;
+		cc_rough = 0.025;
 	} else if (mat_id == 3) {
-		// Matte Rubber Tires / Dark Iron Underframe / Mineral & Coal Heaps
+		// Matte rubber tires / dark iron underframe / mineral & coal heaps
 		vec2 g_uv = v_uv * 48.0;
 		float fw_g = max(fwidth(g_uv.x), fwidth(g_uv.y));
 		float nyq = 1.0 - smoothstep(0.35, 0.90, fw_g);
 		float grit = (value_noise(g_uv) - 0.5) * nyq;
 		float fine_g = (value_noise(v_uv * 96.0) - 0.5) * nyq;
-		albedo *= 1.0 + grit * 0.18 + fine_g * 0.10;
-		bump = noise_grad(g_uv, 0.14) * 0.12 * nyq;
-		rough = clamp(0.91 + grit * 0.06, 0.84, 0.98);
-		metal = 0.05;
-		spec = 0.20;
+		albedo *= 1.0 + grit * 0.20 + fine_g * 0.12;
+		bump = noise_grad(g_uv, 0.14) * 0.14 * nyq;
+		rough = clamp(0.92 + grit * 0.05, 0.85, 0.98);
+		metal = 0.04;
+		spec = 0.18;
 	} else if (mat_id == 4) {
-		// Corrugated Shipping Containers / Wood Timber / Canvas
+		// Corrugated shipping containers / wood timber / canvas
 		float phase = v_uv.x * 75.0;
 		float fw_r = fwidth(phase) / 6.283185;
 		float nyq = 1.0 - smoothstep(0.28, 0.78, fw_r);
 		float rib = (sin(phase) + 0.18 * sin(phase * 3.0)) * nyq;
 		float wear = (value_noise(v_uv * 28.0) - 0.5) * nyq;
-		albedo *= (0.89 + 0.13 * rib + wear * 0.08);
-		bump = vec2(cos(phase) * 0.18 * nyq, 0.0);
+		albedo *= (0.88 + 0.14 * rib + wear * 0.09);
+		bump = vec2(cos(phase) * 0.20 * nyq, 0.0);
 		rough = clamp(0.56 - 0.06 * rib, 0.44, 0.68);
 		metal = 0.26;
 		spec = 0.58;
 	} else if (mat_id == 5) {
-		// Bloom-friendly Crisp Headlights / Taillights / Navigation Beacons (subtle warmer headlights in winter)
+		// Refined steady headlights / taillights / beacons (subtle warmer/brighter headlights in winter)
 		bool is_headlight = (COLOR.r > 0.78 && COLOR.g > 0.72);
-		float boost = is_headlight ? (2.85 + 0.40 * season_winter) : 2.45;
+		float boost = is_headlight ? (2.75 + 0.38 * season_winter) : 2.35;
 		vec3 warm_shift = is_headlight ? mix(vec3(1.0), vec3(1.05, 0.96, 0.84), season_winter) : vec3(1.0);
 		emit = albedo * warm_shift * boost;
 		rough = 0.08;
 		metal = 0.10;
 		spec = 0.92;
-		clearcoat = 0.90;
+		clearcoat = 0.92;
 		cc_rough = 0.04;
 	}
 

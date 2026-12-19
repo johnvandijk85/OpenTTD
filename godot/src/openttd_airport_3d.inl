@@ -68,8 +68,11 @@ void AddDetailedAirportTile(
 	uint32_t rnd = HashTileCoord(tx, ty, td.variant);
 	uint8_t agfx = td.variant;
 
-	Color concrete_apron(0.35f, 0.36f, 0.39f);
-	Color concrete_light(0.46f, 0.47f, 0.50f);
+	float slab_var = 0.94f + static_cast<float>((rnd >> 4) % 13) * 0.01f;
+	Color concrete_apron = ShadeCol(Color(0.39f, 0.40f, 0.43f), slab_var);
+	Color concrete_light(0.47f, 0.48f, 0.51f);
+	Color gravel_verge(0.42f, 0.41f, 0.37f);
+	Color oil_stain(0.22f, 0.22f, 0.24f);
 	Color dark_asphalt(0.13f, 0.14f, 0.17f);
 	Color paint_black(0.08f, 0.08f, 0.10f);
 	Color paint_white(0.94f, 0.94f, 0.96f);
@@ -153,11 +156,21 @@ void AddDetailedAirportTile(
 		if (f_se) emit_edge(tile_center + Vector3(-0.47f, 0,  0.47f), tile_center + Vector3( 0.47f, 0,  0.47f), Vector3(0, 0,  1));
 	};
 
-	// Crisp compact apron lamp post for terminal plazas & stands
-	auto add_apron_lamp = [&](const Vector3 &base, float h = 0.28f) {
-		buildings.add_box(base + Vector3(0, h * 0.5f, 0), Vector3(0.014f, h, 0.014f), dark_steel, 5.0f, 0.8f);
-		buildings.add_box(base + Vector3(0, h + 0.010f, 0), Vector3(0.056f, 0.016f, 0.036f), steel_col, 5.0f, 0.8f);
-		buildings.add_box(base + Vector3(0, h, 0), Vector3(0.044f, 0.008f, 0.026f), lamp_warm, 6.0f, 0.9f);
+	// Crisp apron lamp post or tall twin-head apron floodlight mast for stands & perimeters
+	auto add_apron_lamp = [&](const Vector3 &base, float h = 0.28f, bool flood_mast = false) {
+		if (flood_mast) {
+			buildings.add_box(base + Vector3(0, 0.018f, 0), Vector3(0.048f, 0.036f, 0.048f), arch_conc, 5.0f, 0.1f);
+			buildings.add_prism_cone(base + Vector3(0, 0.036f, 0), 0.014f, 0.008f, h, 5, steel_col, 5.0f, 0.1f);
+			buildings.add_box(base + Vector3(0, h + 0.038f, 0), Vector3(0.11f, 0.016f, 0.022f), dark_steel, 5.0f, 0.1f);
+			for (float s : { -1.0f, 1.0f }) {
+				buildings.add_box(base + Vector3(s * 0.036f, h + 0.034f, 0.014f), Vector3(0.032f, 0.020f, 0.024f), dark_steel, 5.0f, 0.1f);
+				buildings.add_box(base + Vector3(s * 0.036f, h + 0.026f, 0.018f), Vector3(0.026f, 0.008f, 0.018f), lamp_warm, 6.0f, 0.85f);
+			}
+		} else {
+			buildings.add_box(base + Vector3(0, h * 0.5f, 0), Vector3(0.014f, h, 0.014f), dark_steel, 5.0f, 0.1f);
+			buildings.add_box(base + Vector3(0, h + 0.010f, 0), Vector3(0.056f, 0.016f, 0.036f), steel_col, 5.0f, 0.1f);
+			buildings.add_box(base + Vector3(0, h, 0), Vector3(0.044f, 0.008f, 0.026f), lamp_warm, 6.0f, 0.85f);
+		}
 	};
 
 	// Detailed parked passenger car oriented along X (along_x) or Z
@@ -432,13 +445,23 @@ void AddDetailedAirportTile(
 				// Cantilevered glass-and-steel entrance canopy projecting outward from terminal wall
 				Vector3 c_base = tile_center + d * (plaza_half + 0.042f) + Vector3(0, 0.165f, 0);
 				Vector3 c_sz = along_x ? Vector3(0.32f, 0.018f, 0.105f) : Vector3(0.105f, 0.018f, 0.32f);
-				buildings.add_box(c_base, c_sz, own_col, 5.0f, 0.8f);
-				buildings.add_box(c_base + Vector3(0, -0.012f, 0), along_x ? Vector3(0.28f, 0.008f, 0.084f) : Vector3(0.084f, 0.008f, 0.28f), lamp_warm, 6.0f, 0.9f);
+				buildings.add_box(c_base, c_sz, own_col, 5.0f, 0.1f);
+				buildings.add_box(c_base + Vector3(0, -0.012f, 0), along_x ? Vector3(0.28f, 0.008f, 0.084f) : Vector3(0.084f, 0.008f, 0.28f), lamp_warm, 6.0f, 0.85f);
 				for (float s : { -1.0f, 1.0f }) {
 					add_full_beam(buildings,
 						tile_center + d * plaza_half + perp * (s * 0.12f) + Vector3(0, 0.245f, 0),
 						c_base + d * 0.036f + perp * (s * 0.12f) + Vector3(0, 0.008f, 0),
-						0.008f, 0.008f, steel_col, 5.0f, 0.8f);
+						0.008f, 0.008f, steel_col, 5.0f, 0.1f);
+				}
+				// Curbside drop-off safety bollards + glazed taxi-rank / bus shelter bench
+				for (int b = -1; b <= 1; b += 2) {
+					buildings.add_box(tile_center + d * 0.41f + perp * (static_cast<float>(b) * 0.20f) + Vector3(0, 0.056f, 0),
+						Vector3(0.014f, 0.040f, 0.014f), paint_yellow, 5.0f, 0.1f);
+				}
+				if (((rnd >> 1) + i) % 2 == 0) {
+					Vector3 sh = tile_center + d * 0.425f + perp * -0.24f + Vector3(0, 0.036f, 0);
+					buildings.add_box(sh + Vector3(0, 0.046f, 0), along_x ? Vector3(0.11f, 0.008f, 0.046f) : Vector3(0.046f, 0.008f, 0.11f), steel_col, 5.0f, 0.1f);
+					buildings.add_box(sh + Vector3(0, 0.022f, 0), along_x ? Vector3(0.09f, 0.038f, 0.008f) : Vector3(0.008f, 0.038f, 0.09f), term_glass, 6.0f, 0.2f);
 				}
 			}
 
@@ -460,7 +483,7 @@ void AddDetailedAirportTile(
 	};
 
 	auto add_terminal_building = [&](int kind) {
-		terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(1.005f, 0.036f, 1.005f), concrete_apron, 5.0f, 0.0f);
+		terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(1.005f, 0.036f, 1.005f), concrete_apron, 6.0f, 0.0f);
 		// Check adjacent terminals/piers so connected wings fuse cleanly while outer edges show crisp plazas/curbs
 		bool con_w = IsAirportTerminalOrPier(get_neighbor(-1, 0).variant) && is_airport_tile(get_neighbor(-1, 0));
 		bool con_e = IsAirportTerminalOrPier(get_neighbor( 1, 0).variant) && is_airport_tile(get_neighbor( 1, 0));
@@ -481,9 +504,9 @@ void AddDetailedAirportTile(
 				buildings.add_box(bc + Vector3(f * bw, 0.21f,  bd * 0.50f), Vector3(0.020f, 0.34f, 0.022f), steel_col, 5.0f, 0.8f);
 			}
 			// Parapet fascia cornice + glazed vault skylight + rooftop HVAC + solar array
-			buildings.add_box(bc + Vector3(0, 0.405f, 0), Vector3(bw + 0.05f, 0.050f, bd + 0.05f), own_col, 5.0f, 0.8f);
-			buildings.add_pitched_roof(bc + Vector3(0, 0.430f, 0), bw * 0.84f, bd * 0.78f, 0.13f, true, Color(0.39f, 0.48f, 0.59f), 2.0f, 0.8f);
-			buildings.add_box(bc + Vector3(0, 0.495f, 0), Vector3(bw * 0.64f, 0.048f, bd * 0.26f), Color(0.28f, 0.49f, 0.66f), 6.0f, 0.2f);
+			buildings.add_box(bc + Vector3(0, 0.405f, 0), Vector3(bw + 0.05f, 0.050f, bd + 0.05f), own_col, 5.0f, 0.1f);
+			buildings.add_pitched_roof(bc + Vector3(0, 0.430f, 0), bw * 0.84f, bd * 0.78f, 0.13f, true, Color(0.32f, 0.40f, 0.50f), 2.0f, 0.8f);
+			buildings.add_box(bc + Vector3(0, 0.495f, 0), Vector3(bw * 0.64f, 0.048f, bd * 0.26f), Color(0.20f, 0.36f, 0.50f), 6.0f, 0.2f);
 			add_rooftop_hvac(bc + Vector3(bw * 0.24f, 0.430f, bd * 0.28f), 0.18f, 0.14f);
 			add_solar_array(bc + Vector3(-bw * 0.20f, 0.430f, -bd * 0.26f), 3);
 		} else if (kind == 2) { // APT_BUILDING_2: Grand Main Terminal Atrium + clerestory lantern + mast
@@ -498,10 +521,10 @@ void AddDetailedAirportTile(
 			}
 			// Mid-floor spandrel band + company crown cornice
 			buildings.add_box(bc + Vector3(0, 0.27f, 0), Vector3(bw + 0.03f, 0.030f, bd + 0.03f), steel_col, 5.0f, 0.8f);
-			buildings.add_box(bc + Vector3(0, 0.525f, 0), Vector3(bw + 0.06f, 0.058f, bd + 0.06f), own_col, 5.0f, 0.8f);
+			buildings.add_box(bc + Vector3(0, 0.525f, 0), Vector3(bw + 0.06f, 0.058f, bd + 0.06f), own_col, 5.0f, 0.1f);
 			// Elevated glazed atrium lantern + ribbed pitched skylight roof + antenna mast + beacon
-			buildings.add_box(bc + Vector3(0, 0.605f, 0), Vector3(bw * 0.68f, 0.105f, bd * 0.60f), Color(0.28f, 0.49f, 0.66f), 6.0f, 0.2f);
-			buildings.add_pitched_roof(bc + Vector3(0, 0.658f, 0), bw * 0.74f, bd * 0.66f, 0.14f, true, Color(0.54f, 0.60f, 0.68f), 2.0f, 0.8f);
+			buildings.add_box(bc + Vector3(0, 0.605f, 0), Vector3(bw * 0.68f, 0.105f, bd * 0.60f), Color(0.20f, 0.36f, 0.50f), 6.0f, 0.2f);
+			buildings.add_pitched_roof(bc + Vector3(0, 0.658f, 0), bw * 0.74f, bd * 0.66f, 0.14f, true, Color(0.42f, 0.48f, 0.56f), 2.0f, 0.8f);
 			add_rooftop_hvac(bc + Vector3(-bw * 0.28f, 0.554f, -bd * 0.28f), 0.16f, 0.13f);
 			buildings.add_box(bc + Vector3(bw * 0.28f, 0.67f, bd * 0.24f), Vector3(0.016f, 0.24f, 0.016f), steel_col, 5.0f, 0.8f);
 			buildings.add_box(bc + Vector3(bw * 0.28f, 0.80f, bd * 0.24f), Vector3(0.030f, 0.030f, 0.030f), beacon_red, 6.0f, 0.9f);
@@ -513,8 +536,8 @@ void AddDetailedAirportTile(
 				buildings.add_box(bc + Vector3(f * bw, 0.195f, -bd * 0.50f), Vector3(0.018f, 0.32f, 0.022f), steel_col, 5.0f, 0.8f);
 				buildings.add_box(bc + Vector3(f * bw, 0.195f,  bd * 0.50f), Vector3(0.018f, 0.32f, 0.022f), steel_col, 5.0f, 0.8f);
 			}
-			buildings.add_box(bc + Vector3(0, 0.378f, 0), Vector3(bw + 0.05f, 0.048f, bd + 0.05f), own_col, 5.0f, 0.8f);
-			buildings.add_box(bc + Vector3(0, 0.422f, 0), Vector3(bw * 0.72f, 0.045f, bd * 0.42f), Color(0.28f, 0.49f, 0.66f), 6.0f, 0.2f);
+			buildings.add_box(bc + Vector3(0, 0.378f, 0), Vector3(bw + 0.05f, 0.048f, bd + 0.05f), own_col, 5.0f, 0.1f);
+			buildings.add_box(bc + Vector3(0, 0.422f, 0), Vector3(bw * 0.72f, 0.045f, bd * 0.42f), Color(0.20f, 0.36f, 0.50f), 6.0f, 0.2f);
 			add_rooftop_hvac(bc + Vector3(bw * 0.22f, 0.402f, -bd * 0.26f), 0.16f, 0.14f);
 			add_solar_array(bc + Vector3(-bw * 0.22f, 0.402f, bd * 0.26f), 2);
 		}
@@ -522,10 +545,10 @@ void AddDetailedAirportTile(
 	};
 
 	auto add_atc_tower = [&](bool fence_sw) {
-		terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(1.005f, 0.036f, 1.005f), concrete_apron, 5.0f, 0.0f);
+		terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(1.005f, 0.036f, 1.005f), concrete_apron, 6.0f, 0.0f);
 		// Ground operations bunker + glass lobby door + parked service van
 		buildings.add_box(tile_center + Vector3(-0.14f, 0.12f, 0.14f), Vector3(0.56f, 0.20f, 0.56f), arch_conc, 5.0f, 0.1f);
-		buildings.add_box(tile_center + Vector3(-0.14f, 0.23f, 0.14f), Vector3(0.59f, 0.030f, 0.59f), own_col, 5.0f, 0.8f);
+		buildings.add_box(tile_center + Vector3(-0.14f, 0.23f, 0.14f), Vector3(0.59f, 0.030f, 0.59f), own_col, 5.0f, 0.1f);
 		buildings.add_box(tile_center + Vector3(-0.14f, 0.10f, 0.422f), Vector3(0.18f, 0.11f, 0.020f), term_glass, 6.0f, 0.2f);
 		add_rooftop_hvac(tile_center + Vector3(-0.26f, 0.245f, 0.22f), 0.14f, 0.12f);
 		add_parked_car(tile_center + Vector3(0.28f, 0.036f, 0.34f), true, Color(0.92f, 0.92f, 0.94f));
@@ -561,7 +584,7 @@ void AddDetailedAirportTile(
 				0.012f, 0.012f, dark_steel, 5.0f, 0.8f);
 		}
 		// Overhanging sun-visor roof + radome + rotating-style surface movement radar bar + VHF masts + beacon
-		buildings.add_prism_cone(cab_base + Vector3(0, 0.20f, 0), 0.29f, 0.26f, 0.055f, 12, own_col, 5.0f, 0.8f);
+		buildings.add_prism_cone(cab_base + Vector3(0, 0.20f, 0), 0.29f, 0.26f, 0.055f, 12, own_col, 5.0f, 0.1f);
 		buildings.add_sphere_tank(cab_base + Vector3(0.07f, 0.305f, -0.05f), 0.065f, 0.060f, 0.065f, 10, paint_white, 5.0f, 0.8f);
 		buildings.add_box(cab_base + Vector3(-0.08f, 0.29f, 0.05f), Vector3(0.036f, 0.075f, 0.036f), dark_steel, 5.0f, 0.8f);
 		buildings.add_box(cab_base + Vector3(-0.08f, 0.34f, 0.05f), Vector3(0.18f, 0.026f, 0.026f), radar_orange, 5.0f, 0.8f);
@@ -572,7 +595,12 @@ void AddDetailedAirportTile(
 
 	auto add_runway_tile = [&](bool is_end, bool small_strip, bool aiming_mark, bool rubber_skids, bool fence_ne, bool fence_sw, bool fence_nw, bool fence_se) {
 		terrain.add_box(tile_center + Vector3(0, 0.016f, 0), Vector3(1.005f, 0.032f, 1.005f),
-			small_strip ? Color(0.26f, 0.44f, 0.20f) : concrete_apron, small_strip ? 0.0f : 5.0f, 0.0f);
+			small_strip ? Color(0.26f, 0.44f, 0.20f) : concrete_apron, small_strip ? 0.0f : 6.0f, 0.0f);
+		// Concrete drainage kerb / gravel shoulder strips on full runway borders
+		if (!small_strip) {
+			terrain.add_box(tile_center + Vector3(0, 0.034f, -0.468f), Vector3(1.00f, 0.005f, 0.060f), gravel_verge, 6.0f, 0.0f);
+			terrain.add_box(tile_center + Vector3(0, 0.034f,  0.468f), Vector3(1.00f, 0.005f, 0.060f), gravel_verge, 6.0f, 0.0f);
+		}
 		float rw_w = small_strip ? 0.64f : 0.88f;
 		float edge_z = small_strip ? 0.28f : 0.39f;
 		float lamp_z = small_strip ? 0.34f : 0.445f;
@@ -582,11 +610,16 @@ void AddDetailedAirportTile(
 		terrain.add_box(tile_center + Vector3(0, 0.046f, -edge_z), Vector3(1.00f, 0.006f, 0.034f), paint_white, 9.0f, 0.0f);
 		terrain.add_box(tile_center + Vector3(0, 0.046f,  edge_z), Vector3(1.00f, 0.006f, 0.034f), paint_white, 9.0f, 0.0f);
 
-		// Automatic yellow taxiway exit lead-off stub when north/south neighbor is apron/taxiway!
+		// Automatic yellow taxiway exit lead-off stub stopping cleanly at the outer white runway edge line
 		bool apron_n = IsAirportApronOrStand(get_neighbor(0, -1));
 		bool apron_s = IsAirportApronOrStand(get_neighbor(0,  1));
-		if (apron_n) terrain.add_box(tile_center + Vector3(0, 0.0480f, -0.34f), Vector3(0.034f, 0.006f, 0.32f), paint_yellow, 9.0f, 0.0f);
-		if (apron_s) terrain.add_box(tile_center + Vector3(0, 0.0480f,  0.34f), Vector3(0.034f, 0.006f, 0.32f), paint_yellow, 9.0f, 0.0f);
+		float stub_inner = edge_z + 0.017f;
+		float stub_len = std::max(0.50f - stub_inner, 0.0f);
+		float stub_mid = (0.50f + stub_inner) * 0.5f;
+		if (stub_len > 0.01f && !is_end) {
+			if (apron_n) terrain.add_box(tile_center + Vector3(0, 0.039f, -stub_mid), Vector3(0.034f, 0.014f, stub_len), paint_yellow, 9.0f, 0.0f);
+			if (apron_s) terrain.add_box(tile_center + Vector3(0, 0.039f,  stub_mid), Vector3(0.034f, 0.014f, stub_len), paint_yellow, 9.0f, 0.0f);
+		}
 
 		if (is_end) {
 			bool west_nbr = IsAirportRunwayTile(get_neighbor(-1, 0));
@@ -696,7 +729,25 @@ void AddDetailedAirportTile(
 	};
 
 	auto add_apron_taxi = [&](bool line_x, bool line_z, bool blue_edge, bool fence_ne, bool fence_sw, bool fence_nw, bool fence_se) {
-		terrain.add_box(tile_center + Vector3(0, 0.020f, 0), Vector3(1.005f, 0.040f, 1.005f), concrete_apron, 5.0f, 0.0f);
+		// Poured concrete tarmac (mat 6 = natural fbm aggregate wear, zero checkerboard mortar grid!)
+		terrain.add_box(tile_center + Vector3(0, 0.020f, 0), Vector3(1.005f, 0.040f, 1.005f), concrete_apron, 6.0f, 0.0f);
+		// Subtle weathered tire-skid patches along active taxiways
+		if ((line_x || line_z) && (rnd % 2) == 0) {
+			terrain.add_box(tile_center + Vector3(0, 0.0410f, 0),
+				line_x ? Vector3(0.84f, 0.004f, 0.16f) : Vector3(0.16f, 0.004f, 0.84f),
+				oil_stain, 6.0f, 0.0f);
+		}
+		// Subtle perimeter gravel/drainage verge strip inside fenced apron edges
+		if (fence_ne) terrain.add_box(tile_center + Vector3(-0.46f, 0.0410f, 0), Vector3(0.07f, 0.004f, 1.00f), gravel_verge, 6.0f, 0.0f);
+		if (fence_sw) terrain.add_box(tile_center + Vector3( 0.46f, 0.0410f, 0), Vector3(0.07f, 0.004f, 1.00f), gravel_verge, 6.0f, 0.0f);
+		if (fence_nw) terrain.add_box(tile_center + Vector3(0, 0.0410f, -0.46f), Vector3(1.00f, 0.004f, 0.07f), gravel_verge, 6.0f, 0.0f);
+		if (fence_se) terrain.add_box(tile_center + Vector3(0, 0.0410f,  0.46f), Vector3(1.00f, 0.004f, 0.07f), gravel_verge, 6.0f, 0.0f);
+		// Tall apron floodlight mast tucked strictly at fenced corners (clear of aircraft taxi lanes!)
+		if ((fence_ne && fence_nw) || (fence_sw && fence_se) || (fence_ne && fence_se) || (fence_nw && fence_sw)) {
+			float mx = fence_ne ? -0.42f : 0.42f;
+			float mz = fence_nw ? -0.42f : 0.42f;
+			add_apron_lamp(tile_center + Vector3(mx, 0.040f, mz), 0.42f, true);
+		}
 		// Crisp black-bordered yellow taxiway centerlines
 		if (line_x) {
 			terrain.add_box(tile_center + Vector3(0, 0.0425f, 0), Vector3(0.98f, 0.005f, 0.074f), paint_black, 9.0f, 0.0f);
@@ -748,27 +799,41 @@ void AddDetailedAirportTile(
 	};
 
 	auto add_stand_tile = [&](bool has_pier_ne) {
-		terrain.add_box(tile_center + Vector3(0, 0.020f, 0), Vector3(1.005f, 0.040f, 1.005f), concrete_apron, 5.0f, 0.0f);
-		// Parking T-line with black contrast outline + nose-wheel stop ticks + red safety restraint box
+		terrain.add_box(tile_center + Vector3(0, 0.020f, 0), Vector3(1.005f, 0.040f, 1.005f), concrete_apron, 6.0f, 0.0f);
+		// Subtle oil/fuel stain pad & tire scuff under nose/main gear zone
+		terrain.add_box(tile_center + Vector3(0, 0.0410f, 0.02f), Vector3(0.32f, 0.004f, 0.36f), oil_stain, 6.0f, 0.0f);
+		// Parking T-line with black contrast outline + nose-wheel stop ticks + red/white safety restraint box
 		terrain.add_box(tile_center + Vector3(0, 0.0425f, 0.14f), Vector3(0.068f, 0.005f, 0.70f), paint_black, 9.0f, 0.0f);
 		terrain.add_box(tile_center + Vector3(0, 0.044f, 0.14f),  Vector3(0.038f, 0.006f, 0.68f), paint_yellow, 9.0f, 0.0f);
 		terrain.add_box(tile_center + Vector3(0, 0.0425f, -0.18f), Vector3(0.30f, 0.005f, 0.068f), paint_black, 9.0f, 0.0f);
 		terrain.add_box(tile_center + Vector3(0, 0.044f, -0.18f),  Vector3(0.27f, 0.006f, 0.038f), paint_yellow, 9.0f, 0.0f);
 		terrain.add_box(tile_center + Vector3(0, 0.044f, -0.04f),  Vector3(0.18f, 0.006f, 0.026f), paint_yellow, 9.0f, 0.0f);
-		terrain.add_box(tile_center + Vector3(-0.42f, 0.044f, 0.0f), Vector3(0.026f, 0.006f, 0.78f), paint_red, 9.0f, 0.0f);
-		terrain.add_box(tile_center + Vector3( 0.42f, 0.044f, 0.0f), Vector3(0.026f, 0.006f, 0.78f), paint_red, 9.0f, 0.0f);
+		// Red & white safety equipment restraint box + dashed wingtip clearance ticks
+		for (float s : { -1.0f, 1.0f }) {
+			terrain.add_box(tile_center + Vector3(s * 0.42f, 0.044f, 0.0f), Vector3(0.024f, 0.006f, 0.78f), paint_red, 9.0f, 0.0f);
+			terrain.add_box(tile_center + Vector3(s * 0.42f, 0.0448f, -0.26f), Vector3(0.024f, 0.006f, 0.09f), paint_white, 9.0f, 0.0f);
+			terrain.add_box(tile_center + Vector3(s * 0.42f, 0.0448f,  0.26f), Vector3(0.024f, 0.006f, 0.09f), paint_white, 9.0f, 0.0f);
+		}
+		// Painted GSE staging box in SE corner (clean separation from stand number pad)
+		terrain.add_box(tile_center + Vector3(0.325f, 0.0432f, 0.34f), Vector3(0.19f, 0.005f, 0.16f), paint_white, 9.0f, 0.0f);
+		terrain.add_box(tile_center + Vector3(0.325f, 0.0440f, 0.34f), Vector3(0.16f, 0.005f, 0.13f), concrete_apron, 6.0f, 0.0f);
+		// Yellow pedestrian crosswalk stripes leading from terminal/pier edge toward stand
+		for (int c = 0; c < 4; c++) {
+			float cz = -0.14f + static_cast<float>(c) * 0.085f;
+			terrain.add_box(tile_center + Vector3(-0.22f, 0.0435f, cz), Vector3(0.085f, 0.005f, 0.036f), paint_yellow, 9.0f, 0.0f);
+		}
 		// Yellow stand number pad near apron lead-in
-		terrain.add_box(tile_center + Vector3(0.16f, 0.044f, 0.36f), Vector3(0.14f, 0.006f, 0.085f), paint_yellow, 9.0f, 0.0f);
-		terrain.add_box(tile_center + Vector3(0.16f, 0.0460f, 0.36f), Vector3(0.09f, 0.005f, 0.045f), paint_black, 9.0f, 0.0f);
-		terrain.add_box(tile_center + Vector3(0.14f, 0.0478f, 0.36f), Vector3(0.018f, 0.004f, 0.035f), paint_yellow, 9.0f, 0.0f);
+		terrain.add_box(tile_center + Vector3(0.13f, 0.044f, 0.36f), Vector3(0.13f, 0.006f, 0.085f), paint_yellow, 9.0f, 0.0f);
+		terrain.add_box(tile_center + Vector3(0.13f, 0.0460f, 0.36f), Vector3(0.085f, 0.005f, 0.045f), paint_black, 9.0f, 0.0f);
+		terrain.add_box(tile_center + Vector3(0.11f, 0.0478f, 0.36f), Vector3(0.017f, 0.004f, 0.035f), paint_yellow, 9.0f, 0.0f);
 		if ((rnd % 2) == 0) {
-			terrain.add_box(tile_center + Vector3(0.18f, 0.0478f, 0.36f), Vector3(0.018f, 0.004f, 0.035f), paint_yellow, 9.0f, 0.0f);
+			terrain.add_box(tile_center + Vector3(0.15f, 0.0478f, 0.36f), Vector3(0.017f, 0.004f, 0.035f), paint_yellow, 9.0f, 0.0f);
 		}
 
 		if (has_pier_ne) {
 			// Elevated glazed pier corridor on pilotis + mullions + HVAC + jetway
 			buildings.add_box(tile_center + Vector3(-0.37f, 0.20f, 0), Vector3(0.22f, 0.16f, 0.98f), term_glass, 1.0f, 0.2f);
-			buildings.add_box(tile_center + Vector3(-0.37f, 0.295f, 0), Vector3(0.25f, 0.042f, 1.00f), own_col, 5.0f, 0.8f);
+			buildings.add_box(tile_center + Vector3(-0.37f, 0.295f, 0), Vector3(0.25f, 0.042f, 1.00f), own_col, 5.0f, 0.1f);
 			buildings.add_box(tile_center + Vector3(-0.37f, 0.08f, -0.32f), Vector3(0.09f, 0.12f, 0.09f), arch_conc, 5.0f, 0.1f);
 			buildings.add_box(tile_center + Vector3(-0.37f, 0.08f,  0.32f), Vector3(0.09f, 0.12f, 0.09f), arch_conc, 5.0f, 0.1f);
 			add_rooftop_hvac(tile_center + Vector3(-0.37f, 0.316f, -0.18f), 0.12f, 0.12f);
@@ -785,42 +850,52 @@ void AddDetailedAirportTile(
 			}
 		}
 
-		// Varied low-profile Ground Support Equipment (GSE) tucked cleanly at outer apron corners (never blocking aircraft!)
-		uint32_t gse_kind = rnd % 4;
+		// Varied low-profile Ground Support Equipment (GSE) & airside vans tucked cleanly at outer apron corners
+		uint32_t gse_kind = rnd % 6;
 		if (gse_kind == 0) {
 			// Baggage tug + towed cart loaded with colorful suitcases
-			buildings.add_box(tile_center + Vector3(0.34f, 0.064f, 0.32f), Vector3(0.095f, 0.048f, 0.056f), paint_yellow, 5.0f, 0.8f);
+			buildings.add_box(tile_center + Vector3(0.34f, 0.064f, 0.32f), Vector3(0.095f, 0.048f, 0.056f), paint_yellow, 5.0f, 0.1f);
 			buildings.add_box(tile_center + Vector3(0.36f, 0.086f, 0.32f), Vector3(0.045f, 0.022f, 0.048f), Color(0.18f, 0.32f, 0.44f), 6.0f, 0.2f);
-			buildings.add_box(tile_center + Vector3(0.22f, 0.056f, 0.37f), Vector3(0.090f, 0.024f, 0.056f), dark_steel, 5.0f, 0.8f);
-			buildings.add_box(tile_center + Vector3(0.20f, 0.078f, 0.37f), Vector3(0.032f, 0.024f, 0.042f), paint_red, 5.0f, 0.8f);
-			buildings.add_box(tile_center + Vector3(0.24f, 0.078f, 0.37f), Vector3(0.030f, 0.020f, 0.042f), Color(0.18f, 0.48f, 0.80f), 5.0f, 0.8f);
+			buildings.add_box(tile_center + Vector3(0.22f, 0.056f, 0.37f), Vector3(0.090f, 0.024f, 0.056f), dark_steel, 5.0f, 0.1f);
+			buildings.add_box(tile_center + Vector3(0.20f, 0.078f, 0.37f), Vector3(0.032f, 0.024f, 0.042f), paint_red, 5.0f, 0.1f);
+			buildings.add_box(tile_center + Vector3(0.24f, 0.078f, 0.37f), Vector3(0.030f, 0.020f, 0.042f), Color(0.18f, 0.48f, 0.80f), 5.0f, 0.1f);
 		} else if (gse_kind == 1) {
 			// Jet-A fuel tanker truck
-			buildings.add_box(tile_center + Vector3(0.35f, 0.068f, 0.32f), Vector3(0.068f, 0.052f, 0.062f), paint_white, 5.0f, 0.8f);
-			buildings.add_cylinder_h(tile_center + Vector3(0.23f, 0.072f, 0.32f), tile_center + Vector3(0.31f, 0.072f, 0.32f), 0.030f, 10, paint_white, 5.0f, 0.8f);
-			buildings.add_cylinder_h(tile_center + Vector3(0.26f, 0.072f, 0.32f), tile_center + Vector3(0.28f, 0.072f, 0.32f), 0.032f, 10, radar_orange, 5.0f, 0.8f);
+			buildings.add_box(tile_center + Vector3(0.35f, 0.068f, 0.32f), Vector3(0.068f, 0.052f, 0.062f), paint_white, 5.0f, 0.1f);
+			buildings.add_cylinder_h(tile_center + Vector3(0.23f, 0.072f, 0.32f), tile_center + Vector3(0.31f, 0.072f, 0.32f), 0.030f, 10, paint_white, 5.0f, 0.1f);
+			buildings.add_cylinder_h(tile_center + Vector3(0.26f, 0.072f, 0.32f), tile_center + Vector3(0.28f, 0.072f, 0.32f), 0.032f, 10, radar_orange, 5.0f, 0.1f);
 		} else if (gse_kind == 2) {
 			// Catering hi-lift truck + orange beacon
-			buildings.add_box(tile_center + Vector3(0.31f, 0.082f, 0.34f), Vector3(0.14f, 0.066f, 0.064f), paint_white, 5.0f, 0.8f);
-			buildings.add_box(tile_center + Vector3(0.36f, 0.064f, 0.34f), Vector3(0.05f, 0.044f, 0.056f), own_col, 5.0f, 0.8f);
-			buildings.add_box(tile_center + Vector3(0.36f, 0.090f, 0.34f), Vector3(0.020f, 0.016f, 0.020f), paint_amber, 6.0f, 0.9f);
-		} else {
+			buildings.add_box(tile_center + Vector3(0.31f, 0.082f, 0.34f), Vector3(0.14f, 0.066f, 0.064f), paint_white, 5.0f, 0.1f);
+			buildings.add_box(tile_center + Vector3(0.36f, 0.064f, 0.34f), Vector3(0.05f, 0.044f, 0.056f), own_col, 5.0f, 0.1f);
+			buildings.add_box(tile_center + Vector3(0.36f, 0.090f, 0.34f), Vector3(0.020f, 0.016f, 0.020f), paint_amber, 6.0f, 0.85f);
+		} else if (gse_kind == 3) {
 			// Squat yellow pushback tractor + towbar + mobile passenger stairs
-			buildings.add_box(tile_center + Vector3(0.33f, 0.060f, 0.34f), Vector3(0.11f, 0.040f, 0.068f), paint_yellow, 5.0f, 0.8f);
-			add_full_beam(buildings, tile_center + Vector3(0.27f, 0.050f, 0.34f), tile_center + Vector3(0.20f, 0.050f, 0.34f), 0.012f, 0.010f, dark_steel, 5.0f, 0.8f);
-			add_full_beam(buildings, tile_center + Vector3(-0.37f, 0.050f, 0.34f), tile_center + Vector3(-0.27f, 0.110f, 0.34f), 0.042f, 0.016f, paint_white, 5.0f, 0.8f);
+			buildings.add_box(tile_center + Vector3(0.33f, 0.060f, 0.34f), Vector3(0.11f, 0.040f, 0.068f), paint_yellow, 5.0f, 0.1f);
+			add_full_beam(buildings, tile_center + Vector3(0.27f, 0.050f, 0.34f), tile_center + Vector3(0.20f, 0.050f, 0.34f), 0.012f, 0.010f, dark_steel, 5.0f, 0.1f);
+			add_full_beam(buildings, tile_center + Vector3(-0.37f, 0.050f, 0.34f), tile_center + Vector3(-0.27f, 0.110f, 0.34f), 0.042f, 0.016f, paint_white, 5.0f, 0.1f);
+		} else if (gse_kind == 4) {
+			// Blue/white airline crew shuttle van
+			buildings.add_box(tile_center + Vector3(0.31f, 0.068f, 0.34f), Vector3(0.135f, 0.052f, 0.060f), Color(0.20f, 0.46f, 0.78f), 5.0f, 0.1f);
+			buildings.add_box(tile_center + Vector3(0.31f, 0.088f, 0.34f), Vector3(0.125f, 0.020f, 0.062f), Color(0.14f, 0.24f, 0.36f), 6.0f, 0.2f);
+			buildings.add_box(tile_center + Vector3(0.34f, 0.104f, 0.34f), Vector3(0.020f, 0.012f, 0.020f), paint_amber, 6.0f, 0.85f);
+		} else {
+			// Follow-me ops van + green GPU ground-power cart
+			buildings.add_box(tile_center + Vector3(0.33f, 0.064f, 0.34f), Vector3(0.105f, 0.046f, 0.056f), radar_orange, 5.0f, 0.1f);
+			buildings.add_box(tile_center + Vector3(0.33f, 0.092f, 0.34f), Vector3(0.036f, 0.014f, 0.040f), paint_amber, 6.0f, 0.85f);
+			buildings.add_box(tile_center + Vector3(0.22f, 0.060f, 0.34f), Vector3(0.062f, 0.040f, 0.048f), Color(0.18f, 0.56f, 0.28f), 5.0f, 0.1f);
 		}
 		// Orange safety cones marking wingtip restraint points
-		buildings.add_prism_cone(tile_center + Vector3(-0.35f, 0.040f, 0.38f), 0.016f, 0.004f, 0.038f, 4, radar_orange, 5.0f, 0.8f);
-		buildings.add_prism_cone(tile_center + Vector3( 0.35f, 0.040f, -0.34f), 0.016f, 0.004f, 0.038f, 4, radar_orange, 5.0f, 0.8f);
-		// Apron corner floodlight mast (outer corner, clear of taxi lane)
+		buildings.add_prism_cone(tile_center + Vector3(-0.35f, 0.040f, 0.38f), 0.016f, 0.004f, 0.038f, 4, radar_orange, 5.0f, 0.1f);
+		buildings.add_prism_cone(tile_center + Vector3( 0.35f, 0.040f, -0.34f), 0.016f, 0.004f, 0.038f, 4, radar_orange, 5.0f, 0.1f);
+		// Tall twin-head apron floodlight mast at outer corner
 		if ((rnd % 3) == 0 && !has_pier_ne) {
-			add_apron_lamp(tile_center + Vector3(-0.42f, 0.040f, -0.42f), 0.32f);
+			add_apron_lamp(tile_center + Vector3(-0.42f, 0.040f, -0.42f), 0.38f, true);
 		}
 	};
 
 	auto add_hangar = [&](bool small) {
-		terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(1.005f, 0.036f, 1.005f), concrete_apron, 5.0f, 0.0f);
+		terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(1.005f, 0.036f, 1.005f), concrete_apron, 6.0f, 0.0f);
 		// Yellow taxi lead-in stripe entering hangar doorway
 		terrain.add_box(tile_center + Vector3(0, 0.038f, 0.38f), Vector3(0.036f, 0.006f, 0.24f), paint_yellow, 9.0f, 0.0f);
 		float w = small ? 0.68f : 0.86f;
@@ -847,10 +922,10 @@ void AddDetailedAirportTile(
 			buildings.add_prism_cone(tile_center + Vector3(s * w * 0.43f, 0.036f, 0.43f), 0.018f, 0.016f, 0.088f, 6, paint_yellow, 5.0f, 0.8f);
 		}
 		// Company fascia band + corrugated pitched roof + ridge louver vent monitor
-		buildings.add_box(ch + Vector3(0, h * 0.94f, 0), Vector3(w + 0.04f, 0.056f, d + 0.04f), own_col, 5.0f, 0.8f);
+		buildings.add_box(ch + Vector3(0, h * 0.94f, 0), Vector3(w + 0.04f, 0.056f, d + 0.04f), own_col, 5.0f, 0.1f);
 		float ridge_h = small ? 0.13f : 0.19f;
-		buildings.add_pitched_roof(ch + Vector3(0, h, 0), w + 0.05f, d + 0.05f, ridge_h, true, Color(0.36f, 0.43f, 0.52f), 2.0f, 0.8f, &own_col, 5.0f, 0.8f);
-		buildings.add_box(ch + Vector3(0, h + ridge_h + 0.004f, 0), Vector3(w * 0.62f, 0.018f, 0.042f), Color(0.46f, 0.51f, 0.58f), 5.0f, 0.8f);
+		buildings.add_pitched_roof(ch + Vector3(0, h, 0), w + 0.05f, d + 0.05f, ridge_h, true, Color(0.32f, 0.39f, 0.48f), 2.0f, 0.8f, &own_col, 5.0f, 0.1f);
+		buildings.add_box(ch + Vector3(0, h + ridge_h + 0.004f, 0), Vector3(w * 0.62f, 0.018f, 0.042f), Color(0.46f, 0.51f, 0.58f), 5.0f, 0.1f);
 		if (!small) {
 			// Side maintenance workshop annex + overhead roll-up door + parked service van
 			buildings.add_box(ch + Vector3(-0.45f, 0.13f, -0.05f), Vector3(0.08f, 0.22f, 0.48f), arch_conc, 5.0f, 0.1f);
@@ -906,7 +981,7 @@ void AddDetailedAirportTile(
 		case 72: { // APT_APRON_HALF_WEST
 			float z_off = (agfx == 71) ? 0.25f : -0.25f;
 			float z_edge = (agfx == 71) ? 0.02f : -0.02f;
-			terrain.add_box(tile_center + Vector3(0, 0.020f, z_off), Vector3(1.005f, 0.040f, 0.50f), concrete_apron, 5.0f, 0.0f);
+			terrain.add_box(tile_center + Vector3(0, 0.020f, z_off), Vector3(1.005f, 0.040f, 0.50f), concrete_apron, 6.0f, 0.0f);
 			terrain.add_box(tile_center + Vector3(0, 0.043f, z_edge), Vector3(0.98f, 0.006f, 0.056f), paint_black, 9.0f, 0.0f);
 			terrain.add_box(tile_center + Vector3(0, 0.0445f, z_edge), Vector3(0.98f, 0.006f, 0.032f), paint_yellow, 9.0f, 0.0f);
 			add_edge_light(tile_center + Vector3(-0.30f, 0.040f, z_edge * 2.2f), lamp_blue, 0.020f, 0.024f);
@@ -967,55 +1042,63 @@ void AddDetailedAirportTile(
 		case 19: add_terminal_building(2); break; // APT_BUILDING_2
 		case 22: add_terminal_building(3); break; // APT_BUILDING_3
 
-		case 21: // APT_ROUND_TERMINAL: iconic 360-degree circular rotunda + radial fins + dome + landscaping
-			terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(1.005f, 0.036f, 1.005f), concrete_apron, 5.0f, 0.0f);
+		case 21: // APT_ROUND_TERMINAL: iconic 360-degree circular rotunda + radial fins + matte ribbed dome + landscaping
+			terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(1.005f, 0.036f, 1.005f), concrete_apron, 6.0f, 0.0f);
 			buildings.add_prism_cone(tile_center + Vector3(0, 0.036f, 0), 0.44f, 0.44f, 0.058f, 16, arch_conc, 5.0f, 0.1f);
-			buildings.add_prism_cone(tile_center + Vector3(0, 0.094f, 0), 0.39f, 0.42f, 0.28f, 16, Color(0.68f, 0.78f, 0.88f), 1.0f, 0.2f);
+			buildings.add_prism_cone(tile_center + Vector3(0, 0.094f, 0), 0.39f, 0.42f, 0.28f, 16, Color(0.62f, 0.72f, 0.82f), 1.0f, 0.2f);
 			// Radial structural buttress fins
 			for (int f = 0; f < 8; f++) {
 				float a = (2.0f * kPi * static_cast<float>(f)) / 8.0f;
-				buildings.add_box(tile_center + Vector3(std::cos(a) * 0.41f, 0.23f, std::sin(a) * 0.41f), Vector3(0.026f, 0.28f, 0.026f), steel_col, 5.0f, 0.8f);
+				buildings.add_box(tile_center + Vector3(std::cos(a) * 0.41f, 0.23f, std::sin(a) * 0.41f), Vector3(0.026f, 0.28f, 0.026f), steel_col, 5.0f, 0.1f);
 			}
-			buildings.add_prism_cone(tile_center + Vector3(0, 0.374f, 0), 0.45f, 0.43f, 0.052f, 16, own_col, 5.0f, 0.8f);
-			buildings.add_prism_cone(tile_center + Vector3(0, 0.426f, 0), 0.31f, 0.12f, 0.115f, 16, Color(0.30f, 0.51f, 0.68f), 6.0f, 0.2f);
-			buildings.add_prism_cone(tile_center + Vector3(0, 0.541f, 0), 0.024f, 0.008f, 0.12f, 6, steel_col, 5.0f, 0.8f);
-			buildings.add_box(tile_center + Vector3(0, 0.67f, 0), Vector3(0.042f, 0.042f, 0.042f), lamp_warm, 6.0f, 0.9f);
+			// Matte architectural crown ring + ribbed blue-slate dome (prevents harsh sun hotspot!)
+			buildings.add_prism_cone(tile_center + Vector3(0, 0.374f, 0), 0.45f, 0.43f, 0.052f, 16, own_col, 5.0f, 0.1f);
+			buildings.add_prism_cone(tile_center + Vector3(0, 0.426f, 0), 0.31f, 0.12f, 0.115f, 16, Color(0.18f, 0.32f, 0.46f), 5.0f, 0.1f);
+			for (int f = 0; f < 8; f++) {
+				float a = (2.0f * kPi * static_cast<float>(f)) / 8.0f;
+				add_full_beam(buildings,
+					tile_center + Vector3(std::cos(a) * 0.312f, 0.428f, std::sin(a) * 0.312f),
+					tile_center + Vector3(std::cos(a) * 0.118f, 0.542f, std::sin(a) * 0.118f),
+					0.014f, 0.014f, dark_steel, 5.0f, 0.1f);
+			}
+			buildings.add_prism_cone(tile_center + Vector3(0, 0.541f, 0), 0.024f, 0.008f, 0.12f, 6, steel_col, 5.0f, 0.1f);
+			buildings.add_box(tile_center + Vector3(0, 0.67f, 0), Vector3(0.040f, 0.040f, 0.040f), lamp_warm, 6.0f, 0.85f);
 			add_planter_tree(tile_center + Vector3(0.39f, 0.036f, 0.39f), 0.82f, false);
 			add_planter_tree(tile_center + Vector3(-0.39f, 0.036f, 0.39f), 0.78f, true);
 			break;
 
 		case 28: // APT_PIER: elevated glazed passenger corridor on T-piers + mullions + HVAC
-			terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(1.005f, 0.036f, 1.005f), concrete_apron, 5.0f, 0.0f);
+			terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(1.005f, 0.036f, 1.005f), concrete_apron, 6.0f, 0.0f);
 			buildings.add_box(tile_center + Vector3(0, 0.10f, -0.32f), Vector3(0.11f, 0.14f, 0.11f), arch_conc, 5.0f, 0.1f);
 			buildings.add_box(tile_center + Vector3(0, 0.10f,  0.32f), Vector3(0.11f, 0.14f, 0.11f), arch_conc, 5.0f, 0.1f);
-			buildings.add_box(tile_center + Vector3(0, 0.24f, 0), Vector3(0.32f, 0.16f, 1.00f), Color(0.68f, 0.79f, 0.89f), 1.0f, 0.2f);
+			buildings.add_box(tile_center + Vector3(0, 0.24f, 0), Vector3(0.32f, 0.16f, 1.00f), Color(0.62f, 0.73f, 0.83f), 1.0f, 0.2f);
 			for (int m = -1; m <= 1; m++) {
-				buildings.add_box(tile_center + Vector3(-0.162f, 0.24f, static_cast<float>(m) * 0.30f), Vector3(0.018f, 0.16f, 0.022f), steel_col, 5.0f, 0.8f);
-				buildings.add_box(tile_center + Vector3( 0.162f, 0.24f, static_cast<float>(m) * 0.30f), Vector3(0.018f, 0.16f, 0.022f), steel_col, 5.0f, 0.8f);
+				buildings.add_box(tile_center + Vector3(-0.162f, 0.24f, static_cast<float>(m) * 0.30f), Vector3(0.018f, 0.16f, 0.022f), steel_col, 5.0f, 0.1f);
+				buildings.add_box(tile_center + Vector3( 0.162f, 0.24f, static_cast<float>(m) * 0.30f), Vector3(0.018f, 0.16f, 0.022f), steel_col, 5.0f, 0.1f);
 			}
-			buildings.add_box(tile_center + Vector3(0, 0.34f, 0), Vector3(0.36f, 0.042f, 1.00f), own_col, 5.0f, 0.8f);
-			buildings.add_box(tile_center + Vector3(0, 0.368f, 0), Vector3(0.14f, 0.020f, 0.86f), Color(0.30f, 0.51f, 0.68f), 6.0f, 0.2f);
+			buildings.add_box(tile_center + Vector3(0, 0.34f, 0), Vector3(0.36f, 0.042f, 1.00f), own_col, 5.0f, 0.1f);
+			buildings.add_box(tile_center + Vector3(0, 0.368f, 0), Vector3(0.14f, 0.020f, 0.86f), Color(0.20f, 0.36f, 0.50f), 6.0f, 0.2f);
 			add_rooftop_hvac(tile_center + Vector3(0, 0.361f, -0.34f), 0.16f, 0.12f);
 			break;
 		case 27: // APT_PIER_NW_NE: elevated L-corner concourse junction + center support + skylight
-			terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(1.005f, 0.036f, 1.005f), concrete_apron, 5.0f, 0.0f);
+			terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(1.005f, 0.036f, 1.005f), concrete_apron, 6.0f, 0.0f);
 			buildings.add_box(tile_center + Vector3(0, 0.10f, 0), Vector3(0.15f, 0.14f, 0.15f), arch_conc, 5.0f, 0.1f);
-			buildings.add_box(tile_center + Vector3(0, 0.24f, -0.17f), Vector3(0.32f, 0.16f, 0.66f), Color(0.68f, 0.79f, 0.89f), 1.0f, 0.2f);
-			buildings.add_box(tile_center + Vector3(-0.17f, 0.24f, 0), Vector3(0.66f, 0.16f, 0.32f), Color(0.68f, 0.79f, 0.89f), 1.0f, 0.2f);
-			buildings.add_box(tile_center + Vector3(0, 0.34f, -0.17f), Vector3(0.36f, 0.042f, 0.68f), own_col, 5.0f, 0.8f);
-			buildings.add_box(tile_center + Vector3(-0.17f, 0.34f, 0), Vector3(0.68f, 0.042f, 0.36f), own_col, 5.0f, 0.8f);
-			buildings.add_box(tile_center + Vector3(-0.08f, 0.372f, -0.08f), Vector3(0.20f, 0.028f, 0.20f), Color(0.30f, 0.51f, 0.68f), 6.0f, 0.2f);
+			buildings.add_box(tile_center + Vector3(0, 0.24f, -0.17f), Vector3(0.32f, 0.16f, 0.66f), Color(0.62f, 0.73f, 0.83f), 1.0f, 0.2f);
+			buildings.add_box(tile_center + Vector3(-0.17f, 0.24f, 0), Vector3(0.66f, 0.16f, 0.32f), Color(0.62f, 0.73f, 0.83f), 1.0f, 0.2f);
+			buildings.add_box(tile_center + Vector3(0, 0.34f, -0.17f), Vector3(0.36f, 0.042f, 0.68f), own_col, 5.0f, 0.1f);
+			buildings.add_box(tile_center + Vector3(-0.17f, 0.34f, 0), Vector3(0.68f, 0.042f, 0.36f), own_col, 5.0f, 0.1f);
+			buildings.add_box(tile_center + Vector3(-0.08f, 0.372f, -0.08f), Vector3(0.20f, 0.028f, 0.20f), Color(0.20f, 0.36f, 0.50f), 6.0f, 0.2f);
 			break;
 
 		case 63: // APT_LOW_BUILDING_FENCE_N
 		case 64: // APT_LOW_BUILDING_FENCE_NW
 		case 69: // APT_LOW_BUILDING: Airport ARFF fire station / ground ops + fuel mini-farm + fire tender
-			terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(1.005f, 0.036f, 1.005f), concrete_apron, 5.0f, 0.0f);
+			terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(1.005f, 0.036f, 1.005f), concrete_apron, 6.0f, 0.0f);
 			buildings.add_box(tile_center + Vector3(-0.08f, 0.145f, -0.10f), Vector3(0.68f, 0.22f, 0.52f), arch_conc, 5.0f, 0.1f);
-			buildings.add_box(tile_center + Vector3(-0.08f, 0.268f, -0.10f), Vector3(0.72f, 0.042f, 0.56f), own_col, 5.0f, 0.8f);
+			buildings.add_box(tile_center + Vector3(-0.08f, 0.268f, -0.10f), Vector3(0.72f, 0.042f, 0.56f), own_col, 5.0f, 0.1f);
 			// Glazed watch room corner
 			buildings.add_box(tile_center + Vector3(0.18f, 0.31f, 0.06f), Vector3(0.18f, 0.09f, 0.18f), Color(0.22f, 0.52f, 0.70f), 6.0f, 0.2f);
-			buildings.add_box(tile_center + Vector3(0.18f, 0.365f, 0.06f), Vector3(0.21f, 0.020f, 0.21f), own_col, 5.0f, 0.8f);
+			buildings.add_box(tile_center + Vector3(0.18f, 0.365f, 0.06f), Vector3(0.21f, 0.020f, 0.21f), own_col, 5.0f, 0.1f);
 			// 3 red bay overhead doors with yellow frame accents
 			for (int b = -1; b <= 1; b++) {
 				buildings.add_box(tile_center + Vector3(-0.08f + static_cast<float>(b) * 0.20f, 0.105f, 0.165f), Vector3(0.155f, 0.135f, 0.024f), paint_red, 5.0f, 0.8f);
@@ -1042,27 +1125,27 @@ void AddDetailedAirportTile(
 		case 43: add_hangar(true);  break; // APT_SMALL_DEPOT_SE
 
 		case 33: // APT_SMALL_BUILDING_3: flight-club & aviation fuel farm with bund walls!
-			terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(0.96f, 0.036f, 0.96f), concrete_apron, 5.0f, 0.0f);
+			terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(0.96f, 0.036f, 0.96f), concrete_apron, 6.0f, 0.0f);
 			buildings.add_box(tile_center + Vector3(-0.20f, 0.145f, -0.04f), Vector3(0.42f, 0.22f, 0.50f), Color(0.76f, 0.48f, 0.36f), 0.0f, 0.15f);
 			buildings.add_pitched_roof(tile_center + Vector3(-0.20f, 0.255f, -0.04f), 0.48f, 0.56f, 0.15f, true, own_col, 2.0f, 0.5f);
-			buildings.add_box(tile_center + Vector3(-0.20f, 0.125f, 0.24f), Vector3(0.32f, 0.016f, 0.10f), own_col, 5.0f, 0.8f);
+			buildings.add_box(tile_center + Vector3(-0.20f, 0.125f, 0.24f), Vector3(0.32f, 0.016f, 0.10f), own_col, 5.0f, 0.1f);
 			add_fuel_farm(tile_center + Vector3(0.24f, 0.036f, 0.02f), 1.05f);
 			break;
 		case 34: // APT_SMALL_BUILDING_2: country airfield tower cabin
-			terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(0.94f, 0.036f, 0.94f), concrete_apron, 5.0f, 0.0f);
+			terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(0.94f, 0.036f, 0.94f), concrete_apron, 6.0f, 0.0f);
 			buildings.add_box(tile_center + Vector3(0, 0.21f, 0), Vector3(0.54f, 0.34f, 0.54f), Color(0.84f, 0.80f, 0.72f), 0.0f, 0.4f);
-			buildings.add_box(tile_center + Vector3(0, 0.40f, 0), Vector3(0.60f, 0.030f, 0.60f), steel_col, 5.0f, 0.8f);
+			buildings.add_box(tile_center + Vector3(0, 0.40f, 0), Vector3(0.60f, 0.030f, 0.60f), steel_col, 5.0f, 0.1f);
 			buildings.add_prism_cone(tile_center + Vector3(0, 0.415f, 0), 0.22f, 0.26f, 0.16f, 8, Color(0.20f, 0.52f, 0.68f), 6.0f, 0.2f);
 			buildings.add_pitched_roof(tile_center + Vector3(0, 0.575f, 0), 0.50f, 0.50f, 0.12f, true, own_col, 2.0f, 0.5f);
 			buildings.add_box(tile_center + Vector3(0, 0.72f, 0), Vector3(0.032f, 0.036f, 0.032f), beacon_red, 6.0f, 0.9f);
 			add_planter_tree(tile_center + Vector3(-0.34f, 0.036f, 0.34f), 0.85f, false);
 			break;
 		case 35: // APT_SMALL_BUILDING_1: country airfield brick passenger cottage + porch + bench + trees
-			terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(0.94f, 0.036f, 0.94f), concrete_apron, 5.0f, 0.0f);
+			terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(0.94f, 0.036f, 0.94f), concrete_apron, 6.0f, 0.0f);
 			buildings.add_box(tile_center + Vector3(0, 0.165f, -0.02f), Vector3(0.70f, 0.26f, 0.52f), Color(0.78f, 0.52f, 0.40f), 0.0f, 0.15f);
 			buildings.add_pitched_roof(tile_center + Vector3(0, 0.295f, -0.02f), 0.76f, 0.58f, 0.18f, true, own_col, 2.0f, 0.45f);
 			buildings.add_box(tile_center + Vector3(0.22f, 0.43f, -0.10f), Vector3(0.075f, 0.14f, 0.075f), Color(0.62f, 0.36f, 0.28f), 0.0f, 0.15f);
-			buildings.add_box(tile_center + Vector3(0, 0.13f, 0.29f), Vector3(0.28f, 0.016f, 0.12f), own_col, 5.0f, 0.8f);
+			buildings.add_box(tile_center + Vector3(0, 0.13f, 0.29f), Vector3(0.28f, 0.016f, 0.12f), own_col, 5.0f, 0.1f);
 			add_planter_tree(tile_center + Vector3(-0.35f, 0.036f, 0.35f), 0.82f, false);
 			add_planter_tree(tile_center + Vector3( 0.35f, 0.036f, 0.35f), 0.76f, true);
 			break;
@@ -1072,12 +1155,12 @@ void AddDetailedAirportTile(
 			add_fence(false, true, false, false);
 			break;
 		case 51: // APT_RADAR_FENCE_SW
-			terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(1.005f, 0.036f, 1.005f), concrete_apron, 5.0f, 0.0f);
+			terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(1.005f, 0.036f, 1.005f), concrete_apron, 6.0f, 0.0f);
 			add_radar_assembly(tile_center, 0.46f);
 			add_fence(false, true, false, false);
 			break;
 		case 52: // APT_RADAR_FENCE_NE
-			terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(1.005f, 0.036f, 1.005f), concrete_apron, 5.0f, 0.0f);
+			terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(1.005f, 0.036f, 1.005f), concrete_apron, 6.0f, 0.0f);
 			add_radar_assembly(tile_center, 0.46f);
 			add_fence(true, false, false, false);
 			break;
@@ -1124,12 +1207,12 @@ void AddDetailedAirportTile(
 			break;
 
 		case 44: // APT_HELIPORT: downtown multistory heliport tower + under-deck truss + safety net + beacon
-			terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(1.005f, 0.036f, 1.005f), concrete_apron, 5.0f, 0.0f);
-			buildings.add_box(tile_center + Vector3(0, 0.34f, 0), Vector3(0.74f, 0.58f, 0.74f), Color(0.62f, 0.73f, 0.84f), 1.0f, 0.2f);
+			terrain.add_box(tile_center + Vector3(0, 0.018f, 0), Vector3(1.005f, 0.036f, 1.005f), concrete_apron, 6.0f, 0.0f);
+			buildings.add_box(tile_center + Vector3(0, 0.34f, 0), Vector3(0.74f, 0.58f, 0.74f), Color(0.58f, 0.69f, 0.80f), 1.0f, 0.2f);
 			buildings.add_box(tile_center + Vector3(0, 0.062f, 0), Vector3(0.84f, 0.084f, 0.84f), arch_conc, 5.0f, 0.1f);
 			for (int m = -1; m <= 1; m++) {
-				buildings.add_box(tile_center + Vector3(m * 0.22f, 0.34f, 0.375f), Vector3(0.024f, 0.58f, 0.024f), steel_col, 5.0f, 0.8f);
-				buildings.add_box(tile_center + Vector3(m * 0.22f, 0.34f, -0.375f), Vector3(0.024f, 0.58f, 0.024f), steel_col, 5.0f, 0.8f);
+				buildings.add_box(tile_center + Vector3(m * 0.22f, 0.34f, 0.375f), Vector3(0.024f, 0.58f, 0.024f), steel_col, 5.0f, 0.1f);
+				buildings.add_box(tile_center + Vector3(m * 0.22f, 0.34f, -0.375f), Vector3(0.024f, 0.58f, 0.024f), steel_col, 5.0f, 0.1f);
 			}
 			// Diagonal steel truss brackets supporting cantilevered rooftop helideck
 			for (int sx = -1; sx <= 1; sx += 2) {
@@ -1137,15 +1220,22 @@ void AddDetailedAirportTile(
 					add_full_beam(buildings,
 						tile_center + Vector3(sx * 0.36f, 0.54f, sz * 0.36f),
 						tile_center + Vector3(sx * 0.45f, 0.65f, sz * 0.45f),
-						0.024f, 0.024f, steel_col, 5.0f, 0.8f);
+						0.024f, 0.024f, steel_col, 5.0f, 0.1f);
+					// Angled safety net corner outrigger stanchions + amber warning beacons
+					add_full_beam(buildings,
+						tile_center + Vector3(sx * 0.45f, 0.665f, sz * 0.45f),
+						tile_center + Vector3(sx * 0.48f, 0.705f, sz * 0.48f),
+						0.012f, 0.012f, dark_steel, 5.0f, 0.1f);
+					buildings.add_box(tile_center + Vector3(sx * 0.48f, 0.715f, sz * 0.48f),
+						Vector3(0.024f, 0.020f, 0.024f), paint_amber, 6.0f, 0.85f);
 				}
 			}
-			buildings.add_box(tile_center + Vector3(0, 0.635f, 0), Vector3(0.86f, 0.048f, 0.86f), own_col, 5.0f, 0.8f);
+			buildings.add_box(tile_center + Vector3(0, 0.635f, 0), Vector3(0.86f, 0.048f, 0.86f), own_col, 5.0f, 0.1f);
 			add_helipad_pad(tile_center + Vector3(0, 0.660f, 0), 0.45f, true);
 			// Angled safety net railing frame around rooftop deck perimeter
 			for (int s = -1; s <= 1; s += 2) {
-				add_full_beam(buildings, tile_center + Vector3(-0.48f, 0.70f, s * 0.48f), tile_center + Vector3(0.48f, 0.70f, s * 0.48f), 0.012f, 0.012f, steel_col, 5.0f, 0.8f);
-				add_full_beam(buildings, tile_center + Vector3(s * 0.48f, 0.70f, -0.48f), tile_center + Vector3(s * 0.48f, 0.70f, 0.48f), 0.012f, 0.012f, steel_col, 5.0f, 0.8f);
+				add_full_beam(buildings, tile_center + Vector3(-0.48f, 0.70f, s * 0.48f), tile_center + Vector3(0.48f, 0.70f, s * 0.48f), 0.012f, 0.012f, steel_col, 5.0f, 0.1f);
+				add_full_beam(buildings, tile_center + Vector3(s * 0.48f, 0.70f, -0.48f), tile_center + Vector3(s * 0.48f, 0.70f, 0.48f), 0.012f, 0.012f, steel_col, 5.0f, 0.1f);
 			}
 			// Elevator bulkhead penthouse + mini windsock + red obstruction beacon
 			buildings.add_box(tile_center + Vector3(-0.34f, 0.745f, -0.34f), Vector3(0.14f, 0.12f, 0.14f), arch_conc, 5.0f, 0.1f);

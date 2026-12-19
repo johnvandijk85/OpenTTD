@@ -389,7 +389,7 @@ inline void AddEntrancePorch(MeshData &b, const Vector3 &base_pos, int rot,
 inline void AddClockMedallion(MeshData &b, const Vector3 &pos, int rot, float size, const Color &frame_col)
 {
 	AddRotBox(b, pos, rot, 0.0f, 0.0f, 0.0f, size, size, 0.014f, frame_col, 5.0f, 0.85f);
-	AddRotBox(b, pos, rot, 0.0f, 0.0f, 0.005f, size * 0.78f, size * 0.78f, 0.010f, Color(0.98f, 0.95f, 0.84f), 6.0f, 0.80f);
+	AddRotBox(b, pos, rot, 0.0f, 0.0f, 0.005f, size * 0.78f, size * 0.78f, 0.010f, Color(0.84f, 0.78f, 0.62f), 6.0f, 0.74f);
 	AddRotBox(b, pos, rot, 0.0f, size * 0.14f, 0.011f, 0.008f, size * 0.28f, 0.006f, Color(0.10f, 0.10f, 0.12f), 5.0f, 0.85f);
 	AddRotBox(b, pos, rot, size * 0.11f, 0.0f, 0.011f, size * 0.22f, 0.008f, 0.006f, Color(0.10f, 0.10f, 0.12f), 5.0f, 0.85f);
 }
@@ -425,6 +425,88 @@ inline void AddParapetCoping(MeshData &b, const Vector3 &center_top, int rot,
 	AddRotBox(b, center_top, rot, 0.0f, wall_h * 0.5f, -d * 0.5f + wall_t * 0.5f, w, wall_h, wall_t, col, mat, det);
 	AddRotBox(b, center_top, rot, -w * 0.5f + wall_t * 0.5f, wall_h * 0.5f, 0.0f, wall_t, wall_h, d - wall_t * 2.0f, col, mat, det);
 	AddRotBox(b, center_top, rot,  w * 0.5f - wall_t * 0.5f, wall_h * 0.5f, 0.0f, wall_t, wall_h, d - wall_t * 2.0f, col, mat, det);
+}
+
+inline void AddRidgeCap(MeshData &b, const Vector3 &center_base, float w, float d, float ridge_h,
+	bool ridge_along_x, int rot, const Color &col)
+{
+	float len = ridge_along_x ? (w + 0.01f) : (d + 0.01f);
+	float sx = ridge_along_x ? len : 0.028f;
+	float sz = ridge_along_x ? 0.028f : len;
+	AddRotBox(b, center_base, rot, 0.0f, ridge_h + 0.008f, 0.0f, sx, 0.020f, sz, ShadeCol(col, 0.88f), 2.0f, 0.52f);
+}
+
+inline void AddDownspout(MeshData &b, const Vector3 &base_pos, int rot, float lx, float lz, float h, const Color &col)
+{
+	AddRotBox(b, base_pos, rot, lx, h * 0.5f, lz, 0.014f, h, 0.014f, col, 5.0f, 0.85f);
+	AddRotBox(b, base_pos, rot, lx, h - 0.012f, lz, 0.026f, 0.018f, 0.026f, ShadeCol(col, 0.82f), 5.0f, 0.85f);
+}
+
+inline void AddWindowFlowerBox(MeshData &b, const Vector3 &wall_pos, int rot, float w,
+	const Color &box_col, const Color &leaf_col, const Color &bloom_col)
+{
+	AddRotBox(b, wall_pos, rot, 0.0f, 0.0f, 0.016f, w, 0.022f, 0.030f, box_col, 4.0f, 0.72f);
+	AddRotBox(b, wall_pos, rot, 0.0f, 0.016f, 0.018f, w * 0.90f, 0.020f, 0.026f, leaf_col, 3.0f, 0.0f);
+	AddRotBox(b, wall_pos, rot, -w * 0.28f, 0.028f, 0.020f, 0.018f, 0.016f, 0.018f, bloom_col, 3.0f, 0.0f);
+	AddRotBox(b, wall_pos, rot,  w * 0.28f, 0.028f, 0.020f, 0.018f, 0.016f, 0.018f, Color(0.95f, 0.82f, 0.26f), 3.0f, 0.0f);
+}
+
+inline void AddCourtyardPaving(MeshData &b, const Vector3 &origin, int rot, float w, float d,
+	const Color &pave_col, const Color &curb_col)
+{
+	AddRotBox(b, origin, rot, 0.0f, 0.011f, 0.0f, w, 0.022f, d, pave_col, 7.0f, 0.0f);
+	AddRotBox(b, origin, rot, 0.0f, 0.016f, d * 0.5f - 0.012f, w, 0.026f, 0.024f, curb_col, 5.0f, 0.12f);
+}
+
+inline void AddStreetFurniture(MeshData &b, const Vector3 &base_pos, int rot, int kind,
+	const Color &accent, const Color &iron)
+{
+	if (kind == 0) {
+		// Classic postal pillar box
+		b.add_box(base_pos + Vector3(0.0f, 0.036f, 0.0f), Vector3(0.028f, 0.072f, 0.028f), accent, 5.0f, 0.25f);
+		b.add_box(base_pos + Vector3(0.0f, 0.076f, 0.0f), Vector3(0.034f, 0.012f, 0.034f), ShadeCol(accent, 0.82f), 5.0f, 0.80f);
+	} else if (kind == 1) {
+		// Twin-hoop steel bicycle rack
+		for (float hx : {-0.024f, 0.024f}) {
+			AddRotBox(b, base_pos, rot, hx, 0.022f, 0.0f, 0.009f, 0.044f, 0.036f, iron, 5.0f, 0.85f);
+		}
+		AddRotBox(b, base_pos, rot, 0.0f, 0.008f, 0.0f, 0.076f, 0.012f, 0.042f, Color(0.56f, 0.56f, 0.54f), 5.0f, 0.12f);
+	} else {
+		// Compact street newsstand / kiosk box
+		AddRotBox(b, base_pos, rot, 0.0f, 0.042f, 0.0f, 0.068f, 0.084f, 0.044f, accent, 5.0f, 0.25f);
+		AddRotBox(b, base_pos, rot, 0.0f, 0.048f, 0.023f, 0.048f, 0.044f, 0.008f, Color(0.84f, 0.78f, 0.62f), 6.0f, 0.70f);
+		AddRotBox(b, base_pos, rot, 0.0f, 0.088f, 0.0f, 0.078f, 0.012f, 0.056f, iron, 5.0f, 0.85f);
+	}
+}
+
+inline void AddMechanicalBand(MeshData &b, const Vector3 &center, int rot, float w, float d, float h, const Color &col)
+{
+	AddRotBox(b, center, rot, 0.0f, 0.0f, 0.0f, w + 0.018f, h, d + 0.018f, col, 2.0f, 0.82f);
+	AddRotBox(b, center, rot, 0.0f,  h * 0.5f + 0.006f, 0.0f, w + 0.028f, 0.012f, d + 0.028f, ShadeCol(col, 1.18f), 5.0f, 0.85f);
+	AddRotBox(b, center, rot, 0.0f, -h * 0.5f - 0.006f, 0.0f, w + 0.028f, 0.012f, d + 0.028f, ShadeCol(col, 0.88f), 5.0f, 0.85f);
+}
+
+inline void AddTowerCoolingUnit(MeshData &b, const Vector3 &base_pos, int rot, float sx, float sy, float sz,
+	const Color &shell, const Color &steel)
+{
+	AddRotBox(b, base_pos, rot, 0.0f, sy * 0.5f, 0.0f, sx, sy, sz, shell, 5.0f, 0.12f);
+	AddRotBox(b, base_pos, rot, 0.0f, sy * 0.52f, sz * 0.5f + 0.004f, sx * 0.82f, sy * 0.54f, 0.008f, ShadeCol(steel, 0.68f), 2.0f, 0.82f);
+	b.add_prism_cone(base_pos + Vector3(0.0f, sy, 0.0f), std::min(sx, sz) * 0.34f, std::min(sx, sz) * 0.28f, 0.032f, 8, steel, 5.0f, 0.85f);
+}
+
+inline void AddRoofPergola(MeshData &b, const Vector3 &base_pos, int rot, float w, float d, float h,
+	const Color &wood, const Color &leaf_col)
+{
+	for (float sx : {-w * 0.44f, w * 0.44f}) {
+		for (float sz : {-d * 0.44f, d * 0.44f}) {
+			AddRotBox(b, base_pos, rot, sx, h * 0.5f, sz, 0.016f, h, 0.016f, wood, 4.0f, 0.72f);
+		}
+	}
+	for (int i = 0; i < 3; i++) {
+		float lz = -d * 0.34f + d * 0.34f * static_cast<float>(i);
+		AddRotBox(b, base_pos, rot, 0.0f, h + 0.008f, lz, w, 0.014f, 0.022f, ShadeCol(wood, 1.08f), 4.0f, 0.72f);
+	}
+	AddRotBox(b, base_pos, rot, w * 0.20f, h + 0.018f, 0.0f, w * 0.36f, 0.020f, d * 0.72f, leaf_col, 3.0f, 0.0f);
 }
 
 } // namespace HouseDetail3D
@@ -851,35 +933,91 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 	(void)x0;
 	(void)z0;
 
-	// Construction stages: concrete pad + timber/steel scaffolding + safety rails + site crane on stage 2
+	// Construction stages: 4 varied site themes w/ hoarding fences, debris netting, materials, trailer & full tower crane
 	if (td.construction_stage < 3) {
+		const uint32_t c_rnd = HashTileCoord(tx, ty, td.house_style + 41U);
+		const int c_rot = static_cast<int>(c_rnd & 3U);
+		const int c_var = static_cast<int>((c_rnd >> 2) & 3U);
+		auto cpos = [&](float lx, float ly, float lz) -> Vector3 {
+			return tile_center + HouseDetail3D::RotVecY(lx, ly, lz, c_rot);
+		};
+		auto cbox = [&](float lx, float ly, float lz, float sx, float sy, float sz,
+			const Color &col, float mat = 5.0f, float det = 0.12f)
+		{
+			HouseDetail3D::AddRotBox(b, tile_center, c_rot, lx, ly, lz, sx, sy, sz, col, mat, det);
+		};
+
 		float h = 0.24f + 0.18f * static_cast<float>(td.construction_stage);
-		b.add_box(tile_center + Vector3(0, 0.03f, 0), Vector3(0.70f, 0.06f, 0.70f), Color(0.55f, 0.55f, 0.54f), 5.0f, 0.1f);
-		// Hazard fence corners
-		Color haz_o(0.92f, 0.50f, 0.14f);
-		b.add_box(tile_center + Vector3(-0.34f, 0.09f,  0.34f), Vector3(0.03f, 0.06f, 0.03f), haz_o, 5.0f, 0.2f);
-		b.add_box(tile_center + Vector3( 0.34f, 0.09f,  0.34f), Vector3(0.03f, 0.06f, 0.03f), haz_o, 5.0f, 0.2f);
-		b.add_box(tile_center + Vector3( 0.00f, 0.09f,  0.34f), Vector3(0.68f, 0.02f, 0.015f), haz_o, 5.0f, 0.2f);
-		// Pallet stack
-		b.add_box(tile_center + Vector3(-0.26f, 0.09f, -0.26f), Vector3(0.11f, 0.06f, 0.11f), Color(0.70f, 0.54f, 0.30f), 4.0f, 0.72f);
+		Color pad_col = (c_var == 3) ? Color(0.54f, 0.50f, 0.44f) : Color(0.55f, 0.55f, 0.54f);
+		cbox(0, 0.025f, 0, 0.84f, 0.05f, 0.84f, pad_col, (c_var == 3) ? 7.0f : 5.0f, 0.1f);
+
+		// Perimeter construction hoarding panels with hazard stripe & gate gap
+		Color hoard_col = (c_var == 1) ? Color(0.24f, 0.44f, 0.34f) : ((c_var == 0) ? Color(0.22f, 0.40f, 0.62f) : Color(0.68f, 0.66f, 0.60f));
+		Color haz_o(0.92f, 0.52f, 0.12f);
+		cbox(-0.22f, 0.08f,  0.40f, 0.36f, 0.075f, 0.018f, hoard_col, 5.0f, 0.2f);
+		cbox( 0.22f, 0.08f,  0.40f, 0.36f, 0.075f, 0.018f, hoard_col, 5.0f, 0.2f);
+		cbox( 0.00f, 0.118f, -0.40f, 0.82f, 0.020f, 0.018f, haz_o, 5.0f, 0.25f);
+		cbox(-0.40f, 0.08f,  0.00f, 0.018f, 0.075f, 0.82f, hoard_col, 5.0f, 0.2f);
+		cbox( 0.40f, 0.08f,  0.00f, 0.018f, 0.075f, 0.82f, hoard_col, 5.0f, 0.2f);
+		cbox(-0.22f, 0.120f,  0.40f, 0.36f, 0.016f, 0.022f, haz_o, 5.0f, 0.25f);
+		cbox( 0.22f, 0.120f,  0.40f, 0.36f, 0.016f, 0.022f, haz_o, 5.0f, 0.25f);
+
+		// Varied material staging props (lumber stack, brick pallet, rebar bundle, site trailer / porta-cabin)
+		if (c_var == 0) {
+			cbox(-0.24f, 0.10f, -0.28f, 0.24f, 0.10f, 0.12f, Color(0.86f, 0.86f, 0.84f), 5.0f, 0.12f); // Site office trailer
+			cbox(-0.24f, 0.155f, -0.28f, 0.25f, 0.014f, 0.13f, Color(0.24f, 0.46f, 0.72f), 5.0f, 0.8f);
+			cbox( 0.24f, 0.075f,  0.29f, 0.14f, 0.05f, 0.09f, Color(0.70f, 0.52f, 0.28f), 4.0f, 0.72f);
+		} else if (c_var == 1) {
+			cbox(-0.26f, 0.08f, -0.26f, 0.12f, 0.06f, 0.12f, Color(0.66f, 0.32f, 0.24f), 7.0f, 0.0f); // Brick pallet
+			cbox(-0.26f, 0.13f, -0.26f, 0.10f, 0.04f, 0.10f, Color(0.62f, 0.28f, 0.20f), 7.0f, 0.0f);
+			cbox( 0.26f, 0.08f,  0.27f, 0.16f, 0.06f, 0.09f, haz_o, 5.0f, 0.8f); // Concrete pump skid
+		} else if (c_var == 2) {
+			cbox( 0.30f, 0.105f, -0.30f, 0.08f, 0.11f, 0.08f, Color(0.20f, 0.52f, 0.78f), 5.0f, 0.2f); // Blue cabin
+			cbox(-0.22f, 0.072f,  0.30f, 0.20f, 0.036f, 0.06f, Color(0.42f, 0.44f, 0.48f), 5.0f, 0.85f); // Rebar rack
+		} else {
+			cbox(-0.24f, 0.075f,  0.28f, 0.18f, 0.05f, 0.10f, Color(0.68f, 0.50f, 0.28f), 4.0f, 0.72f); // Timber planks
+			b.add_prism_cone(cpos(0.25f, 0.05f, -0.26f), 0.10f, 0.02f, 0.08f, 6, Color(0.64f, 0.60f, 0.52f), 7.0f, 0.0f); // Gravel heap
+		}
+
 		if (td.construction_stage >= 1) {
-			Color core_col(0.66f, 0.58f, 0.46f);
-			b.add_box(tile_center + Vector3(0, h * 0.5f, 0), Vector3(0.46f, h, 0.46f), core_col, 0.0f, 0.4f);
+			Color core_col = (c_var == 2) ? Color(0.56f, 0.58f, 0.60f) : ((c_var == 3) ? Color(0.68f, 0.46f, 0.34f) : Color(0.68f, 0.62f, 0.52f));
+			float core_mat = (c_var == 2) ? 5.0f : ((c_var == 3) ? 7.0f : 0.0f);
+			cbox(0, 0.05f + h * 0.5f, 0, 0.46f, h, 0.46f, core_col, core_mat, (core_mat == 0.0f) ? 0.42f : 0.12f);
+			// Floor slab lips (intermediate slab on stage 2!)
+			cbox(0, 0.05f + h + 0.01f, 0, 0.50f, 0.025f, 0.50f, Color(0.58f, 0.58f, 0.56f), 5.0f, 0.1f);
+			if (td.construction_stage == 2) {
+				cbox(0, 0.05f + h * 0.52f, 0, 0.50f, 0.024f, 0.50f, Color(0.58f, 0.58f, 0.56f), 5.0f, 0.1f);
+			}
+			// Steel scaffolding poles + top rails + cross brace
 			Color scaf(0.76f, 0.62f, 0.28f);
 			for (int cx = -1; cx <= 1; cx += 2) {
 				for (int cz = -1; cz <= 1; cz += 2) {
-					b.add_box(tile_center + Vector3(cx * 0.28f, (h + 0.16f) * 0.5f, cz * 0.28f), Vector3(0.03f, h + 0.16f, 0.03f), scaf, 5.0f, 0.8f);
+					cbox(cx * 0.28f, 0.05f + (h + 0.14f) * 0.5f, cz * 0.28f, 0.026f, h + 0.14f, 0.026f, scaf, 5.0f, 0.85f);
 				}
 			}
-			HouseDetail3D::AddClosedBeam(b, tile_center + Vector3(-0.28f, h + 0.14f, -0.28f), tile_center + Vector3(0.28f, h + 0.14f, -0.28f), 0.025f, 0.025f, scaf, 5.0f, 0.8f);
-			HouseDetail3D::AddClosedBeam(b, tile_center + Vector3(-0.28f, h + 0.14f,  0.28f), tile_center + Vector3(0.28f, h + 0.14f,  0.28f), 0.025f, 0.025f, scaf, 5.0f, 0.8f);
-			HouseDetail3D::AddClosedBeam(b, tile_center + Vector3(-0.28f, h * 0.55f,  0.28f), tile_center + Vector3(0.28f, h + 0.14f,  0.28f), 0.015f, 0.015f, scaf, 5.0f, 0.8f);
-			// Floor slab lip & rebar sticks
-			b.add_box(tile_center + Vector3(0, h + 0.01f, 0), Vector3(0.50f, 0.025f, 0.50f), Color(0.58f, 0.58f, 0.56f), 5.0f, 0.1f);
+			HouseDetail3D::AddClosedBeam(b, cpos(-0.28f, h + 0.18f, -0.28f), cpos(0.28f, h + 0.18f, -0.28f), 0.022f, 0.022f, scaf, 5.0f, 0.85f);
+			HouseDetail3D::AddClosedBeam(b, cpos(-0.28f, h + 0.18f,  0.28f), cpos(0.28f, h + 0.18f,  0.28f), 0.022f, 0.022f, scaf, 5.0f, 0.85f);
+			HouseDetail3D::AddClosedBeam(b, cpos(-0.28f, h * 0.55f,  0.28f), cpos(0.28f, h + 0.18f,  0.28f), 0.014f, 0.014f, scaf, 5.0f, 0.85f);
+			// Safety debris-netting wrap panels on scaffolding (blue/green/cream varied by c_var)
+			if (c_var == 0 || c_var == 1 || c_var == 3) {
+				Color net_col = (c_var == 0) ? Color(0.18f, 0.44f, 0.72f) : ((c_var == 1) ? Color(0.18f, 0.52f, 0.34f) : Color(0.80f, 0.74f, 0.58f));
+				cbox(-0.282f, 0.08f + h * 0.44f, 0.0f, 0.010f, h * 0.68f, 0.52f, net_col, 2.0f, 0.20f);
+				cbox( 0.0f,   0.08f + h * 0.44f, -0.282f, 0.52f, h * 0.68f, 0.010f, net_col, 2.0f, 0.20f);
+			}
 			if (td.construction_stage == 2) {
-				// Compact site crane mast & jib
-				b.add_box(tile_center + Vector3(0.30f, h * 0.65f, -0.22f), Vector3(0.036f, h * 1.3f, 0.036f), Color(0.92f, 0.72f, 0.16f), 5.0f, 0.8f);
-				HouseDetail3D::AddClosedBeam(b, tile_center + Vector3(0.30f, h * 1.28f, -0.22f), tile_center + Vector3(-0.22f, h * 1.28f, 0.18f), 0.026f, 0.026f, Color(0.92f, 0.72f, 0.16f), 5.0f, 0.8f);
+				// Full compact tower crane w/ operator cab, counter-jib, concrete counterweight & hook cable
+				Color cr_col = (c_var == 1) ? Color(0.86f, 0.36f, 0.14f) : Color(0.90f, 0.70f, 0.16f);
+				float mast_top = h + 0.34f;
+				float jib_len = 0.44f + 0.06f * static_cast<float>(c_var & 1);
+				cbox(0.30f, 0.05f + mast_top * 0.5f, -0.22f, 0.036f, mast_top, 0.036f, cr_col, 5.0f, 0.85f);
+				cbox(0.30f, mast_top + 0.02f, -0.22f, 0.062f, 0.052f, 0.062f, Color(0.92f, 0.92f, 0.90f), 5.0f, 0.2f);
+				HouseDetail3D::AddClosedBeam(b, cpos(0.30f, mast_top + 0.04f, -0.22f), cpos(0.30f - jib_len, mast_top + 0.04f, -0.22f + 0.26f), 0.024f, 0.024f, cr_col, 5.0f, 0.85f);
+				HouseDetail3D::AddClosedBeam(b, cpos(0.30f, mast_top + 0.04f, -0.22f), cpos(0.42f, mast_top + 0.04f, -0.32f), 0.022f, 0.022f, cr_col, 5.0f, 0.85f);
+				cbox(0.41f, mast_top + 0.025f, -0.31f, 0.048f, 0.050f, 0.048f, Color(0.46f, 0.47f, 0.49f), 5.0f, 0.12f);
+				// Stay cable + drop hoist cable
+				HouseDetail3D::AddClosedBeam(b, cpos(0.30f, mast_top + 0.10f, -0.22f), cpos(0.30f - jib_len * 0.65f, mast_top + 0.04f, -0.22f + 0.17f), 0.008f, 0.008f, Color(0.24f, 0.26f, 0.30f), 5.0f, 0.85f);
+				cbox(0.30f, mast_top + 0.07f, -0.22f, 0.020f, 0.07f, 0.020f, cr_col, 5.0f, 0.85f);
+				cbox(0.30f - jib_len * 0.72f, mast_top - 0.05f, -0.22f + 0.19f, 0.008f, 0.16f, 0.008f, Color(0.20f, 0.22f, 0.26f), 5.0f, 0.85f);
 			}
 		}
 		return;
@@ -926,6 +1064,7 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 		float ww = (rot & 1) ? d : w;
 		float wd = (rot & 1) ? w : d;
 		b.add_pitched_roof(rpos(lx, ly, lz), ww, wd, rh, r_x, col, mat, det, gc, gmat, gdet);
+		HouseDetail3D::AddRidgeCap(b, rpos(lx, ly, lz), w, d, rh, ridge_along_x, rot, col);
 	};
 	auto rbeam = [&](const Vector3 &p0, const Vector3 &p1, float w, float t, const Color &col, float mat = 5.0f, float det = 0.8f) {
 		HouseDetail3D::AddClosedBeam(b, rpos(p0.x, p0.y, p0.z), rpos(p1.x, p1.y, p1.z), w, t, col, mat, det);
@@ -971,8 +1110,10 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 
 	Color wall_pal = (era == 0) ? kHeritageWalls[(m_rnd >> 2) % 5] : kModernWalls[(m_rnd >> 2) % 5];
 	bool is_brick_pal = (era == 0) && (((m_rnd >> 2) % 5) == 0 || ((m_rnd >> 2) % 5) == 4);
-	Color roof_pal = ((m_rnd >> 8) & 1) ? terra : slate;
-	float roof_det = (roof_pal == terra) ? 0.15f : 0.52f;
+	// Subtle per-tile roof hue variation so streets never read as uniform cloned swatches
+	float roof_var = 0.90f + 0.16f * (static_cast<float>((m_rnd >> 11) & 15U) / 15.0f);
+	Color roof_pal = ShadeCol(((m_rnd >> 8) & 1) ? terra : slate, roof_var);
+	float roof_det = (((m_rnd >> 8) & 1) != 0) ? 0.15f : 0.52f;
 	float wall_det = is_brick_pal ? 0.15f : 0.46f;
 	Color door_pal = kDoors[(m_rnd >> 7) & 3U];
 	Color awning_cream(0.95f, 0.92f, 0.86f);
@@ -1098,12 +1239,12 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 			bool modern_mux = (era >= 2);
 			Color facade = modern_mux ? Color(0.24f, 0.28f, 0.36f) : ((design == 3) ? brick_red : Color(0.78f, 0.70f, 0.56f));
 			Color accent = modern_mux ? Color(0.16f, 0.56f, 0.86f) : Color(0.76f, 0.16f, 0.18f);
-			Color neon(0.84f, 0.70f, 0.30f);
-			Color marquee_glow(0.80f, 0.72f, 0.48f);
+			Color neon(0.74f, 0.60f, 0.26f);
+			Color marquee_glow(0.66f, 0.58f, 0.36f);
 			Color velvet_red(0.72f, 0.14f, 0.16f);
 
 			rbox(0, 0.04f, 0, 0.84f, 0.08f, 0.84f, plinth, 7.0f, 0.0f);
-			// Red carpet entry runner + sidewalk lamp
+			HouseDetail3D::AddCourtyardPaving(b, rpos(0, 0.0f, 0), rot, 0.94f, 0.94f, Color(0.60f, 0.58f, 0.55f), concrete);
 			rbox(0, 0.084f, 0.35f, 0.20f, 0.012f, 0.14f, velvet_red, 2.0f, 0.20f);
 			HouseDetail3D::AddLampPost(b, rpos(0.36f, 0.08f, 0.38f), 0.16f, iron, lamp_warm);
 
@@ -1156,8 +1297,12 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 					rbox(0, 0.38f, -0.06f, 0.76f, 0.60f, 0.60f, facade, 5.0f, 0.2f);
 					rbox(0, 0.32f, 0.26f, 0.68f, 0.46f, 0.08f, glass_blue, 6.0f, 0.2f);
 					rbox(0, 0.54f, 0.31f, 0.64f, 0.20f, 0.04f, accent, 5.0f, 0.8f);
-					rbox(0, 0.54f, 0.335f, 0.58f, 0.14f, 0.015f, marquee_glow, 6.0f, 0.9f);
-					rbox(0, 0.22f, 0.34f, 0.56f, 0.07f, 0.14f, Color(0.92f, 0.24f, 0.30f), 6.0f, 0.8f);
+					// Framed multi-poster multiplex marquee (replaces flat blown-out yellow rectangle)
+					rbox(0, 0.54f, 0.332f, 0.58f, 0.14f, 0.014f, Color(0.16f, 0.18f, 0.22f), 5.0f, 0.85f);
+					rbox(-0.18f, 0.54f, 0.341f, 0.16f, 0.105f, 0.010f, Color(0.70f, 0.28f, 0.20f), 6.0f, 0.72f);
+					rbox( 0.00f, 0.54f, 0.341f, 0.16f, 0.105f, 0.010f, Color(0.72f, 0.56f, 0.22f), 6.0f, 0.72f);
+					rbox( 0.18f, 0.54f, 0.341f, 0.16f, 0.105f, 0.010f, Color(0.22f, 0.48f, 0.74f), 6.0f, 0.72f);
+					rbox(0, 0.22f, 0.34f, 0.56f, 0.07f, 0.14f, Color(0.72f, 0.20f, 0.24f), 6.0f, 0.72f);
 				}
 			}
 			// Era-appropriate rooftop equipment
@@ -1175,6 +1320,7 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 		case Godot3DHouseKind::Theatre: {
 			Color velvet(0.70f, 0.14f, 0.16f);
 			rbox(0, 0.04f, 0, 0.84f, 0.08f, 0.84f, plinth, 7.0f, 0.0f);
+			HouseDetail3D::AddCourtyardPaving(b, rpos(0, 0.0f, 0), rot, 0.94f, 0.94f, Color(0.62f, 0.60f, 0.56f), concrete);
 			// Grand entry steps + carpet + flanking lamp posts & planters clear of all 4 facades
 			rbox(0, 0.088f, 0.37f, 0.30f, 0.016f, 0.10f, velvet, 2.0f, 0.20f);
 			HouseDetail3D::AddPlanterBox(b, rpos(-0.35f, 0.08f, 0.34f), rot, 0.08f, 0.042f, 0.08f, limestone, leaf_col, true);
@@ -1263,6 +1409,7 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 			float roof_y = (design == 3) ? (sub_y == 0 ? 1.24f : 0.52f) : (is_modern ? 1.02f : 0.88f);
 
 			b.add_box(tile_center + Vector3(0, 0.04f, zc), Vector3(bw + 0.06f, 0.08f, outer_len), plinth, 7.0f, 0.0f);
+			HouseDetail3D::AddCourtyardPaving(b, tile_center + Vector3(0, 0.0f, seam_edge + (sub_y ? 0.48f : -0.48f)), 0, 0.92f, 0.96f, Color(0.60f, 0.58f, 0.55f), concrete);
 			b.add_box(tile_center + Vector3(0, 0.16f, zc), Vector3(bw + 0.03f, 0.18f, outer_len), Color(0.42f, 0.44f, 0.48f), 7.0f, 0.0f);
 			b.add_box(tile_center + Vector3(0, 0.25f + (roof_y - 0.25f) * 0.5f, zc), Vector3(bw - 0.04f, roof_y - 0.25f, outer_len), wall, wall_m, wall_d);
 			// Top cornice band along sides
@@ -1334,10 +1481,12 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 		case Godot3DHouseKind::OfficeTall: {
 			float bw = 0.68f, bd = 0.68f;
 			b.add_box(tile_center + Vector3(0, 0.04f, 0), Vector3(bw + 0.06f, 0.08f, bd + 0.06f), plinth, 7.0f, 0.0f);
-			// Plaza planters & street lamp along front sidewalk edge
+			HouseDetail3D::AddCourtyardPaving(b, rpos(0, 0.0f, 0), rot, 0.92f, 0.92f, Color(0.60f, 0.59f, 0.56f), concrete);
+			// Plaza planters, street furniture & lamp along front sidewalk edge
 			HouseDetail3D::AddPlanterBox(b, rpos(-0.24f, 0.0f, 0.41f), rot, 0.14f, 0.048f, 0.06f, limestone, leaf_col, false);
 			HouseDetail3D::AddPlanterBox(b, rpos( 0.24f, 0.0f, 0.41f), rot, 0.14f, 0.048f, 0.06f, limestone, leaf_col, false);
 			HouseDetail3D::AddLampPost(b, rpos(0.38f, 0.0f, 0.40f), 0.18f, iron, lamp_warm);
+			HouseDetail3D::AddStreetFurniture(b, rpos(-0.37f, 0.015f, 0.39f), rot, 1, steel, iron);
 
 			if (era <= 1) {
 				// Era 0 (<1955 Art Deco) & Era 1 (1955-1974 Precast Concrete/Travertine) — always use windowed mat=0!
@@ -1348,7 +1497,8 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 				rbox(0, 0.18f, 0, bw + 0.02f, 0.20f, bd + 0.02f, Color(0.52f, 0.50f, 0.46f), 7.0f, 0.0f);
 				// Lobby canopy & glowing entrance
 				rbox(0, 0.22f, bd * 0.5f + 0.045f, 0.28f, 0.032f, 0.09f, (era == 0) ? gold : steel, 5.0f, 0.85f);
-				rbox(0, 0.14f, bd * 0.5f + 0.015f, 0.18f, 0.12f, 0.018f, Color(0.72f, 0.60f, 0.34f), 6.0f, 0.74f);
+				rbox(0, 0.14f, bd * 0.5f + 0.015f, 0.18f, 0.12f, 0.018f, Color(0.60f, 0.50f, 0.30f), 6.0f, 0.72f);
+				rbox(0, 0.14f, bd * 0.5f + 0.025f, 0.014f, 0.12f, 0.008f, iron, 5.0f, 0.85f);
 
 				if (design == 1) {
 					// Twin limestone/concrete stepped shafts bridged at mid-height
@@ -1411,12 +1561,15 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 			float bh = (era == 3 ? 1.66f : 1.44f) + ((m_rnd >> 9) & 3U) * 0.18f;
 			rbox(0, 0.19f, 0, bw + 0.03f, 0.22f, bd + 0.03f, steel, 5.0f, 0.8f);
 			rbox(0, 0.24f, bd * 0.5f + 0.055f, 0.34f, 0.03f, 0.10f, silver, 5.0f, 0.85f);
-			rbox(0, 0.145f, bd * 0.5f + 0.02f, 0.24f, 0.13f, 0.018f, Color(0.72f, 0.60f, 0.34f), 6.0f, 0.74f);
+			rbox(0, 0.145f, bd * 0.5f + 0.02f, 0.24f, 0.13f, 0.018f, Color(0.60f, 0.50f, 0.30f), 6.0f, 0.72f);
+			rbox(-0.06f, 0.145f, bd * 0.5f + 0.030f, 0.014f, 0.13f, 0.008f, iron, 5.0f, 0.85f);
+			rbox( 0.06f, 0.145f, bd * 0.5f + 0.030f, 0.014f, 0.13f, 0.008f, iron, 5.0f, 0.85f);
 
 			if (design == 0 || design == 7) {
 				// 0: Classic Setback Glass Skyscraper | 7: Cathedral Spire Skyscraper w/ Lit Crown
 				rbox(0, 0.30f + bh * 0.34f, 0, bw * 0.92f, bh * 0.68f, bd * 0.92f, gcol, 1.0f, 0.2f);
-				// Corner silver mullions
+				// Mechanical louver belt mid-tower + corner silver pilasters
+				HouseDetail3D::AddMechanicalBand(b, rpos(0, 0.30f + bh * 0.34f, 0), rot, bw * 0.92f, bd * 0.92f, 0.055f, steel);
 				for (float sx : {-1.0f, 1.0f}) {
 					for (float sz : {-1.0f, 1.0f}) {
 						rbox(sx * bw * 0.455f, 0.30f + bh * 0.34f, sz * bd * 0.455f, 0.032f, bh * 0.68f, 0.032f, silver, 5.0f, 0.85f);
@@ -1424,9 +1577,12 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 				}
 				float y2 = 0.30f + bh * 0.68f;
 				rbox(0, y2 + 0.025f, 0, bw * 0.96f, 0.05f, bd * 0.96f, silver, 5.0f, 0.8f);
+				HouseDetail3D::AddParapetCoping(b, rpos(0, y2 + 0.05f, 0), rot, bw * 0.94f, bd * 0.94f, 0.028f, 0.018f, silver, 5.0f, 0.85f);
 				rbox(0, y2 + 0.05f + bh * 0.15f, 0, bw * 0.70f, bh * 0.30f, bd * 0.70f, ShadeCol(gcol, 1.08f), 1.0f, 0.2f);
 				float y3 = y2 + 0.05f + bh * 0.30f;
-				rbox(0, y3 + 0.07f, 0, bw * 0.38f, 0.14f, bd * 0.38f, (design == 7) ? Color(0.96f, 0.92f, 0.70f) : silver, (design == 7) ? 6.0f : 5.0f, 0.9f);
+				Color crown_col = (design == 7) ? Color(0.80f, 0.72f, 0.44f) : silver;
+				rbox(0, y3 + 0.07f, 0, bw * 0.38f, 0.14f, bd * 0.38f, crown_col, (design == 7) ? 6.0f : 5.0f, (design == 7) ? 0.78f : 0.85f);
+				HouseDetail3D::AddTowerCoolingUnit(b, rpos(-0.14f, y2 + 0.05f, -0.14f), rot, 0.11f, 0.06f, 0.11f, concrete, steel);
 				if (era >= 3) {
 					HouseDetail3D::AddRoofSolarArray(b, rpos(0.0f, y3 + 0.14f, 0.0f), rot, 0.22f, 0.18f, 2, silver);
 				}
@@ -1437,29 +1593,38 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 				// 1: Twin Glass Towers Joined by Mid-Air Skybridge
 				rbox(-0.18f, 0.30f + bh * 0.48f, 0, 0.28f, bh * 0.96f, 0.56f, gcol, 1.0f, 0.2f);
 				rbox( 0.18f, 0.30f + bh * 0.42f, 0, 0.28f, bh * 0.84f, 0.56f, ShadeCol(gcol, 1.05f), 1.0f, 0.2f);
+				HouseDetail3D::AddMechanicalBand(b, rpos(-0.18f, 0.30f + bh * 0.48f, 0), rot, 0.28f, 0.56f, 0.048f, steel);
+				HouseDetail3D::AddMechanicalBand(b, rpos( 0.18f, 0.30f + bh * 0.48f, 0), rot, 0.28f, 0.56f, 0.048f, steel);
 				rbox(0, 0.30f + bh * 0.54f, 0, 0.12f, 0.24f, 0.30f, glass_blue, 6.0f, 0.2f);
 				rbox(0, 0.30f + bh * 0.54f - 0.12f, 0, 0.14f, 0.025f, 0.32f, silver, 5.0f, 0.85f);
-				HouseDetail3D::AddRoofUnitHVAC(b, rpos(-0.18f, 0.30f + bh * 0.96f, -0.06f), rot, 0.16f, 0.06f, 0.16f, concrete, steel);
-				HouseDetail3D::AddAviationBeacon(b, rpos(-0.18f, 0.30f + bh * 0.96f + 0.08f, 0.08f), 0.030f);
+				HouseDetail3D::AddParapetCoping(b, rpos(-0.18f, 0.30f + bh * 0.96f, 0), rot, 0.28f, 0.56f, 0.026f, 0.016f, silver, 5.0f, 0.85f);
+				HouseDetail3D::AddTowerCoolingUnit(b, rpos(-0.18f, 0.30f + bh * 0.96f, -0.06f), rot, 0.16f, 0.07f, 0.16f, concrete, steel);
+				HouseDetail3D::AddAviationBeacon(b, rpos(-0.18f, 0.30f + bh * 0.96f + 0.10f, 0.08f), 0.030f);
 				if (era == 2) {
 					HouseDetail3D::AddRoofSatDish(b, rpos(0.18f, 0.30f + bh * 0.84f, 0.0f), rot, 0.95f, silver, steel);
+				} else if (era >= 3) {
+					HouseDetail3D::AddRoofSolarArray(b, rpos(0.18f, 0.30f + bh * 0.84f, 0.0f), rot, 0.20f, 0.24f, 2, silver);
 				}
 			} else if (design == 2) {
-				// 2: Slanted Asymmetric Sculpted Crown Skyscraper
+				// 2: Slanted Asymmetric Sculpted Crown Skyscraper w/ Lit Crown Strip
 				rbox(-0.08f, 0.30f + bh * 0.44f, 0, 0.44f, bh * 0.88f, 0.58f, gcol, 1.0f, 0.15f);
 				rbox( 0.14f, 0.30f + bh * 0.54f, 0, 0.28f, bh * 1.08f, 0.54f, ShadeCol(gcol, 1.12f), 1.0f, 0.15f);
-				rbox(0.14f, 0.30f + bh * 1.08f + 0.015f, 0, 0.30f, 0.03f, 0.56f, Color(0.84f, 0.92f, 1.0f), 6.0f, 0.82f);
+				HouseDetail3D::AddMechanicalBand(b, rpos(-0.08f, 0.30f + bh * 0.44f, 0), rot, 0.44f, 0.58f, 0.048f, steel);
+				HouseDetail3D::AddMechanicalBand(b, rpos( 0.14f, 0.30f + bh * 0.62f, 0), rot, 0.28f, 0.54f, 0.048f, steel);
+				rbox(0.14f, 0.30f + bh * 1.08f + 0.015f, 0, 0.30f, 0.03f, 0.56f, Color(0.62f, 0.74f, 0.88f), 6.0f, 0.76f);
 				b.add_prism_cone(rpos(0.14f, 0.30f + bh * 1.08f, 0), 0.018f, 0.004f, 0.32f, 6, silver, 5.0f, 0.8f);
 				HouseDetail3D::AddAviationBeacon(b, rpos(0.14f, 0.30f + bh * 1.08f + 0.335f, 0), 0.032f);
 			} else if (design == 3) {
 				// 3: Cruciform Fin-Core Glass Skyscraper (offset one wing height by 0.008f to avoid roof z-fighting)
 				rbox(0, 0.30f + bh * 0.48f, 0, 0.64f, bh * 0.96f, 0.32f, gcol, 1.0f, 0.2f);
 				rbox(0, 0.30f + (bh * 0.96f + 0.008f) * 0.5f, 0, 0.32f, bh * 0.96f + 0.008f, 0.64f, ShadeCol(gcol, 1.05f), 1.0f, 0.2f);
+				HouseDetail3D::AddMechanicalBand(b, rpos(0, 0.30f + bh * 0.46f, 0), rot, 0.64f, 0.32f, 0.048f, steel);
 				rbox(0, 0.30f + bh * 0.96f + 0.075f, 0, 0.26f, 0.14f, 0.26f, silver, 5.0f, 0.8f);
 				HouseDetail3D::AddAviationBeacon(b, rpos(0, 0.30f + bh * 0.96f + 0.16f, 0), 0.032f);
 			} else if (design == 4) {
 				// 4: Cylindrical Glass Drum Skyscraper w/ Helipad 'H' Crown
 				b.add_prism_cone(tile_center + Vector3(0, 0.30f, 0), 0.31f, 0.29f, bh * 0.92f, 12, gcol, 1.0f, 0.2f);
+				b.add_prism_cone(tile_center + Vector3(0, 0.30f + bh * 0.46f, 0), 0.312f, 0.312f, 0.042f, 12, steel, 2.0f, 0.82f);
 				float ry = 0.30f + bh * 0.92f;
 				b.add_prism_cone(tile_center + Vector3(0, ry, 0), 0.28f, 0.28f, 0.05f, 12, silver, 5.0f, 0.8f);
 				// Crisp painted yellow helipad 'H' + corner beacons
@@ -1470,21 +1635,24 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 			} else if (design == 5) {
 				// 5: Landmark Exterior Panoramic Glass Elevator Skyscraper
 				rbox(0, 0.30f + bh * 0.48f, -0.02f, 0.64f, bh * 0.96f, 0.54f, gcol, 1.0f, 0.25f);
+				HouseDetail3D::AddMechanicalBand(b, rpos(0, 0.30f + bh * 0.48f, -0.02f), rot, 0.64f, 0.54f, 0.048f, steel);
 				rbox(0, 0.30f + bh * 0.48f,  0.29f, 0.14f, bh * 0.92f, 0.08f, silver, 5.0f, 0.8f);
 				rbox(-0.078f, 0.30f + bh * 0.48f, 0.29f, 0.016f, bh * 0.94f, 0.06f, steel, 5.0f, 0.85f);
 				rbox( 0.078f, 0.30f + bh * 0.48f, 0.29f, 0.016f, bh * 0.94f, 0.06f, steel, 5.0f, 0.85f);
-				rbox(0, 0.30f + bh * 0.48f,  0.335f, 0.09f, 0.12f, 0.03f, Color(1.0f, 0.86f, 0.40f), 6.0f, 0.9f);
+				rbox(0, 0.30f + bh * 0.48f,  0.335f, 0.09f, 0.12f, 0.03f, Color(0.82f, 0.68f, 0.34f), 6.0f, 0.78f);
 				rbox(0, 0.30f + bh * 0.96f + 0.06f, 0, 0.40f, 0.12f, 0.36f, steel, 5.0f, 0.8f);
 				HouseDetail3D::AddAviationBeacon(b, rpos(0, 0.30f + bh * 0.96f + 0.14f, 0), 0.030f);
 			} else {
-				// 6: Cantilevered Mid-Rise Sky-Garden Notch Tower
+				// 6: Cantilevered Mid-Rise Sky-Garden Notch Tower w/ Pergola Terrace
 				rbox(0, 0.30f + bh * 0.26f, 0, 0.62f, bh * 0.52f, 0.62f, gcol, 1.0f, 0.2f);
 				float ym = 0.30f + bh * 0.52f;
 				rbox(-0.08f, ym + 0.12f, -0.08f, 0.42f, 0.24f, 0.42f, steel, 5.0f, 0.8f);
 				b.add_foliage_cluster(rpos(0.18f, ym + 0.08f, 0.18f), 0.09f, 0.07f, 0.09f, 6, leaf_col, 3.0f);
+				HouseDetail3D::AddRoofPergola(b, rpos(0.18f, ym, -0.14f), rot, 0.16f, 0.18f, 0.11f, timber, leaf_col);
 				rbox(0.28f, ym + 0.035f, 0.0f, 0.012f, 0.05f, 0.56f, silver, 5.0f, 0.85f);
 				rbox(0, ym + 0.24f + bh * 0.22f, 0, 0.58f, bh * 0.44f, 0.58f, ShadeCol(gcol, 1.08f), 1.0f, 0.2f);
 				float yt = ym + 0.24f + bh * 0.44f;
+				HouseDetail3D::AddParapetCoping(b, rpos(0, yt, 0), rot, 0.58f, 0.58f, 0.028f, 0.018f, silver, 5.0f, 0.85f);
 				if (era >= 3) {
 					HouseDetail3D::AddRoofSolarArray(b, rpos(0.0f, yt, 0.0f), rot, 0.36f, 0.24f, 2, silver);
 				}
@@ -1537,6 +1705,9 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 				b.add_box(tile_center + Vector3(sub_x ? -0.34f : 0.34f, sby - 0.18f, 0), Vector3(0.32f, 0.03f, 0.40f), silver, 5.0f, 0.85f);
 				float wx = sub_x ? 0.06f : -0.06f;
 				b.add_box(tile_center + Vector3(wx, 0.26f + bh * 0.5f, 0), Vector3(0.68f, bh, 0.62f), wall, mat, det);
+				if (modern_g) {
+					HouseDetail3D::AddMechanicalBand(b, tile_center + Vector3(wx, 0.26f + bh * 0.50f, 0), 0, 0.68f, 0.62f, 0.048f, steel);
+				}
 				b.add_box(tile_center + Vector3(wx, 0.26f + bh + 0.04f, 0), Vector3(0.50f, 0.08f, 0.44f), steel, 5.0f, 0.8f);
 				if (era <= 1 && sub_x == 0) {
 					HouseDetail3D::AddRoofWaterTower(b, tile_center + Vector3(wx - 0.12f, 0.26f + bh + 0.08f, -0.10f), 0.055f, 0.065f, 0.095f, steel, timber, slate);
@@ -1545,9 +1716,11 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 				}
 				HouseDetail3D::AddAviationBeacon(b, tile_center + Vector3(wx + 0.19f, 0.26f + bh + 0.10f, -0.16f), 0.028f);
 			}
-			// Street frontage planters & lamp grounded on sidewalk
+			// Street frontage courtyard paving, planters, bike rack & lamp grounded on sidewalk
+			HouseDetail3D::AddCourtyardPaving(b, tile_center + Vector3(seam_x + (sub_x ? 0.47f : -0.47f), 0.0f, 0.0f), 0, 0.94f, 0.92f, Color(0.60f, 0.59f, 0.56f), concrete);
 			HouseDetail3D::AddPlanterBox(b, tile_center + Vector3(sub_x ? 0.22f : -0.22f, 0.0f, 0.41f), 0, 0.16f, 0.048f, 0.06f, limestone, leaf_col, false);
 			HouseDetail3D::AddLampPost(b, tile_center + Vector3(sub_x ? 0.36f : -0.36f, 0.0f, 0.41f), 0.18f, iron, lamp_warm);
+			HouseDetail3D::AddStreetFurniture(b, tile_center + Vector3(sub_x ? -0.18f : 0.18f, 0.015f, 0.42f), 0, 1, steel, iron);
 			return;
 		}
 
@@ -1564,11 +1737,13 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 			float mdet = (era >= 2) ? 0.2f : (mcol == brick_red ? 0.15f : 0.48f);
 
 			rbox(0, 0.04f, 0, 0.78f, 0.08f, 0.78f, plinth, 7.0f, 0.0f);
+			HouseDetail3D::AddCourtyardPaving(b, rpos(0, 0.0f, 0), rot, 0.94f, 0.94f, Color(0.60f, 0.59f, 0.56f), concrete);
 			rbox(0, 0.16f, 0, 0.74f, 0.16f, 0.74f, Color(0.40f, 0.42f, 0.46f), 5.0f, 0.8f);
 			rbox(0, 0.17f, 0.40f, 0.36f, 0.03f, 0.12f, steel, 5.0f, 0.8f);
 			rbox(0, 0.125f, 0.375f, 0.26f, 0.09f, 0.018f, Color(0.72f, 0.60f, 0.34f), 6.0f, 0.74f);
 			HouseDetail3D::AddPlanterBox(b, rpos(-0.28f, 0.0f, 0.42f), rot, 0.12f, 0.048f, 0.06f, limestone, leaf_col, false);
 			HouseDetail3D::AddLampPost(b, rpos(0.34f, 0.0f, 0.42f), 0.18f, iron, lamp_warm);
+			HouseDetail3D::AddStreetFurniture(b, rpos(0.22f, 0.015f, 0.42f), rot, 1, steel, iron);
 
 			if (design == 1) {
 				// 1: L-shaped Executive Office w/ Corner Plaza Tree & Bench
@@ -1585,6 +1760,7 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 				rbox(0, 0.24f + bh * 0.86f, 0, 0.50f, bh * 0.32f, 0.50f, ShadeCol(mcol, 1.06f), mmat, mdet);
 				if (era >= 3) {
 					HouseDetail3D::AddPlanterBox(b, rpos(-0.24f, yp, 0.26f), rot, 0.14f, 0.035f, 0.06f, limestone, leaf_col, false);
+					HouseDetail3D::AddRoofPergola(b, rpos(0.20f, yp, 0.20f), rot, 0.16f, 0.16f, 0.10f, timber, leaf_col);
 					HouseDetail3D::AddRoofSolarArray(b, rpos(0, 0.24f + bh * 1.02f, 0), rot, 0.34f, 0.20f, 2, silver);
 				}
 			} else if (design == 3) {
@@ -1653,8 +1829,12 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 
 			// Sidewalk lamp + flower planter on outer curb edge (design 4 adds café umbrellas instead!)
 			if (design != 4) {
+				HouseDetail3D::AddCourtyardPaving(b, rpos(0, 0.0f, 0), rot, 0.94f, 0.94f, Color(0.62f, 0.60f, 0.56f), concrete);
 				HouseDetail3D::AddLampPost(b, rpos(0.35f, 0.08f, 0.38f), 0.135f, iron, lamp_warm);
 				HouseDetail3D::AddPlanterBox(b, rpos(-0.28f, 0.08f, 0.38f), rot, 0.11f, 0.036f, 0.055f, limestone, leaf_col, true);
+				HouseDetail3D::AddStreetFurniture(b, rpos(-0.37f, 0.015f, 0.41f), rot, (m_rnd & 1U) ? 0 : 2, awn, iron);
+			} else {
+				HouseDetail3D::AddCourtyardPaving(b, rpos(0, 0.0f, 0), rot, 0.94f, 0.94f, Color(0.64f, 0.61f, 0.56f), concrete);
 			}
 
 			if (design == 1) {
@@ -1752,6 +1932,7 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 			float det = (wall == brick_red) ? 0.15f : 0.48f;
 			bool glass_bal = (era >= 3);
 			rbox(0, 0.04f, 0, 0.76f, 0.08f, 0.76f, plinth, 7.0f, 0.0f);
+			HouseDetail3D::AddCourtyardPaving(b, rpos(0, 0.0f, 0), rot, 0.92f, 0.92f, Color(0.60f, 0.58f, 0.55f), concrete);
 
 			if (design == 1) {
 				// 1: U-Shaped Courtyard Apartments Opening onto Front Garden
@@ -1836,6 +2017,7 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 		case Godot3DHouseKind::TownHouse: {
 			// 10 Distinct Terraced Rowhouse Designs with Doors, Steps, Chimneys, Pots, Dormers & Iron Railings
 			rbox(0, 0.04f, 0, 0.80f, 0.08f, 0.70f, plinth, 7.0f, 0.0f);
+			HouseDetail3D::AddCourtyardPaving(b, rpos(0, 0.0f, 0), rot, 0.94f, 0.88f, Color(0.62f, 0.60f, 0.56f), limestone);
 			int units = (design == 1 || design == 7) ? 3 : 2;
 			float uw = (units == 3) ? 0.25f : 0.37f;
 			float step_span = (units == 3) ? 0.26f : 0.38f;
@@ -1852,8 +2034,11 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 				rbox(ux - uw * 0.16f, 0.145f, ud * 0.5f + 0.008f, 0.075f, 0.13f, 0.014f, u_door, 4.0f, 0.72f);
 				rbox(ux - uw * 0.16f, 0.092f, ud * 0.5f + 0.032f, 0.10f, 0.024f, 0.056f, limestone, 7.0f, 0.0f);
 				rbox(ux - uw * 0.16f + 0.052f, 0.195f, ud * 0.5f + 0.014f, 0.016f, 0.022f, 0.016f, lamp_warm, 6.0f, 0.9f);
-				// Front low wrought-iron stoop railing
+				// Front low wrought-iron stoop railing & charming upper window flowerbox
 				HouseDetail3D::AddFenceSpan(b, rpos(ux + uw * 0.18f, (ud > 0.60f) ? 0.0f : 0.08f, ud * 0.5f + 0.045f), rot, uw * 0.42f, 0.068f, iron, true, 3);
+				if ((design + u) & 1) {
+					HouseDetail3D::AddWindowFlowerBox(b, rpos(ux + uw * 0.14f, 0.30f, ud * 0.5f), rot, uw * 0.42f, timber, leaf_col, Color(0.88f, 0.28f, 0.36f));
+				}
 				if (design == 2 || (era >= 2 && design == 6)) {
 					rbox(ux, 0.08f + uh + 0.02f, 0, uw + 0.02f, 0.04f, ud + 0.02f, limestone, 7.0f, 0.0f);
 					if (era >= 3 && u == 0) {
@@ -1888,9 +2073,16 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 			float rd = (rc == terra) ? 0.15f : 0.52f;
 
 			rbox(0, 0.04f, 0, 0.68f, 0.08f, 0.64f, plinth, 7.0f, 0.0f);
-			// Charming front picket fence with gate gap & stepping-stone walkway
-			HouseDetail3D::AddFenceSpan(b, rpos(-0.24f, 0.0f, 0.40f), rot, 0.28f, 0.078f, cream, false, 4);
-			HouseDetail3D::AddFenceSpan(b, rpos( 0.24f, 0.0f, 0.40f), rot, 0.28f, 0.078f, cream, false, 4);
+			// Charming front picket fence (or low capped dry-stone wall on stone cottages) & stepping-stone walkway
+			if (wm == 7.0f) {
+				rbox(-0.24f, 0.040f, 0.40f, 0.28f, 0.080f, 0.040f, stone_warm, 7.0f, 0.0f);
+				rbox( 0.24f, 0.040f, 0.40f, 0.28f, 0.080f, 0.040f, stone_warm, 7.0f, 0.0f);
+				rbox(-0.24f, 0.084f, 0.40f, 0.30f, 0.016f, 0.052f, limestone, 7.0f, 0.0f);
+				rbox( 0.24f, 0.084f, 0.40f, 0.30f, 0.016f, 0.052f, limestone, 7.0f, 0.0f);
+			} else {
+				HouseDetail3D::AddFenceSpan(b, rpos(-0.24f, 0.0f, 0.40f), rot, 0.28f, 0.078f, cream, false, 4);
+				HouseDetail3D::AddFenceSpan(b, rpos( 0.24f, 0.0f, 0.40f), rot, 0.28f, 0.078f, cream, false, 4);
+			}
 			rbox(0, 0.016f, 0.36f, 0.14f, 0.024f, 0.12f, stone_warm, 7.0f, 0.0f);
 
 			if (design == 1) {
@@ -2218,9 +2410,12 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 				rbox(0, 0.15f, 0.275f, 0.095f, 0.14f, 0.015f, door_pal, 4.0f, 0.72f);
 				b.add_prism_cone(tile_center + Vector3(0, 0.48f, 0), 0.36f, 0.04f, roof_h, 4, rcol, 2.0f, rdet, kPi * 0.25f);
 			} else if (design == 3) {
-				// 3: Cape Cod House w/ Twin Front Gabled Dormers & Chimney
+				// 3: Cape Cod House w/ Twin Front Gabled Dormers, Flowerboxes, Downspout & Chimney
 				rbox(0, 0.04f, 0, 0.68f, 0.08f, 0.58f, plinth, 7.0f, 0.0f);
 				rbox(0, 0.26f, 0, 0.62f, 0.36f, 0.50f, wcol, 0.0f, wdet);
+				HouseDetail3D::AddDownspout(b, rpos(0.312f, 0.08f, 0.252f), rot, 0.0f, 0.0f, 0.36f, iron);
+				HouseDetail3D::AddWindowFlowerBox(b, rpos(-0.18f, 0.21f, 0.25f), rot, 0.12f, timber, leaf_col, Color(0.90f, 0.30f, 0.36f));
+				HouseDetail3D::AddWindowFlowerBox(b, rpos( 0.18f, 0.21f, 0.25f), rot, 0.12f, timber, leaf_col, Color(0.90f, 0.30f, 0.36f));
 				HouseDetail3D::AddEntrancePorch(b, rpos(0, 0.08f, 0.25f), rot, 0.095f, 0.14f, door_pal, limestone, rcol, true, 2.0f, rdet);
 				rroof(0, 0.44f, 0, 0.68f, 0.58f, roof_h + 0.04f, true, rcol, 2.0f, rdet, &wcol, 0.0f, wdet);
 				HouseDetail3D::AddDormerWindow(b, rpos(-0.15f, 0.48f, 0.15f), rot, 0.12f, 0.10f, 0.12f, cream, rcol, rdet);
@@ -2306,6 +2501,10 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 				float bh = (era >= 2) ? 0.46f : 0.40f;
 				rbox(0, 0.04f, 0, bw + 0.06f, 0.08f, bd + 0.06f, plinth, 7.0f, 0.0f);
 				rbox(0, 0.08f + bh * 0.5f, 0, bw, bh, bd, wcol, 0.0f, wdet);
+				HouseDetail3D::AddDownspout(b, rpos(-bw * 0.5f - 0.002f, 0.08f, bd * 0.5f + 0.002f), rot, 0.0f, 0.0f, bh, iron);
+				if (era <= 1) {
+					HouseDetail3D::AddStreetFurniture(b, rpos(0.11f, 0.0f, 0.42f), rot, 0, Color(0.76f, 0.18f, 0.16f), iron);
+				}
 				rroof(0, 0.08f + bh, 0, bw + 0.08f, bd + 0.08f, (era == 1 || design == 11) ? 0.15f : roof_h, true, rcol, 2.0f, rdet, &wcol, 0.0f, wdet);
 				if (era <= 1 && design != 11) {
 					HouseDetail3D::AddChimneyStack(b, rpos(bw * 0.24f, 0.08f + bh + 0.06f, -bd * 0.18f), rot, 0.075f, 0.20f, 0.075f, brick_red, limestone, 2);
