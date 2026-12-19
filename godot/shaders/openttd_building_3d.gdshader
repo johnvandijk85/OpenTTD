@@ -1,6 +1,13 @@
 shader_type spatial;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
+uniform float season_phase = 0.45;
+uniform float season_winter = 0.0;
+uniform float season_spring = 0.0;
+uniform float season_summer = 1.0;
+uniform float season_autumn = 0.0;
+uniform float crop_growth = 1.0;
+
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
 varying vec2 v_uv;
@@ -202,17 +209,19 @@ void fragment() {
 				dark_glass *= mix(0.95, 0.65, smoothstep(0.68, 0.79, fy));
 
 				vec3 lit_emit = vec3(0.0);
+				float cozy = clamp(season_winter + season_autumn * 0.55, 0.0, 1.0);
+				float lit_thresh = mix(0.74, 0.56, cozy);
 				float shimmer = 0.92 + 0.08 * sin(t * (0.7 + room_rnd2 * 1.4) + room_rnd * 42.0);
-				if (room_rnd > 0.74) {
-					// Warm varied tungsten/amber occupied room with subtle curtain sides
+				if (room_rnd > lit_thresh) {
+					// Warm varied tungsten/amber occupied room with subtle curtain sides (cozier in autumn/winter)
 					vec3 warm_a = vec3(0.42, 0.27, 0.11);
 					vec3 warm_b = vec3(0.48, 0.39, 0.21);
 					vec3 warm_int = mix(warm_a, warm_b, room_rnd2) * mix(0.84, 1.08, 1.0 - fy);
 					float drape = smoothstep(0.28, 0.40, fx) * smoothstep(0.72, 0.60, fx);
 					warm_int *= mix(0.70, 1.06, drape);
 					dark_glass = mix(dark_glass, warm_int, 0.78);
-					lit_emit = warm_int * (0.58 * shimmer);
-				} else if (room_rnd > 0.68 && room_rnd2 > 0.55) {
+					lit_emit = warm_int * ((0.58 + 0.22 * cozy) * shimmer);
+				} else if (room_rnd > (lit_thresh - 0.06) && room_rnd2 > 0.55) {
 					// Subtle cool blue-white room shimmer (TV / daylight fluorescent)
 					float tv = 0.78 + 0.22 * sin(t * 3.1 + room_rnd2 * 50.0) * sin(t * 1.7 + bx);
 					vec3 cool_int = vec3(0.16, 0.24, 0.34);
@@ -279,14 +288,15 @@ void fragment() {
 			glass_tint = mix(glass_tint, col * 0.13 + vec3(0.01, 0.02, 0.04), spandrel * 0.78);
 
 			vec3 off_emit = vec3(0.0);
+			float cozy_o = clamp(season_winter + season_autumn * 0.50, 0.0, 1.0);
 			float lobby = (1.0 - smoothstep(0.0, 0.32, v_uv.y));
 			float shimmer = 0.93 + 0.07 * sin(t * (0.6 + lit2 * 1.2) + lit * 30.0);
-			if (lit > 0.72 && spandrel < 0.5) {
+			if (lit > mix(0.72, 0.58, cozy_o) && spandrel < 0.5) {
 				// Subtle ceiling light troffer strip inside lit office bays
 				float troffer = smoothstep(0.68, 0.88, gy) * aa_box(vec2(gx, 0.5), vec2(0.18, 0.0), vec2(0.82, 1.0), vec2(gfw.x, 0.01));
 				vec3 office_col = mix(vec3(0.36, 0.28, 0.14), vec3(0.32, 0.34, 0.28), step(0.62, lit2));
 				glass_tint = mix(glass_tint, office_col * (0.85 + 0.45 * troffer), 0.70);
-				off_emit = office_col * (0.42 + 0.34 * troffer) * shimmer;
+				off_emit = office_col * ((0.42 + 0.34 * troffer) * (1.0 + 0.24 * cozy_o)) * shimmer;
 			} else if (lobby > 0.15 && spandrel < 0.5) {
 				vec3 lobby_glow = vec3(0.36, 0.28, 0.15) * lobby;
 				glass_tint = mix(glass_tint, lobby_glow, 0.45);
@@ -360,19 +370,61 @@ void fragment() {
 			spec = mix(0.46, 0.30, rust);
 		}
 	} else if (mat_id == 3) {
-		// Tree Foliage & Garden Shrubs with subtle breeze sheen & sun-dappled crowns
+		// Tree Foliage & Garden Shrubs with subtle breeze sheen & climate/species-aware seasonal palettes
 		vec2 f_uv = v_world_pos.xz * 18.0 + vec2(v_world_pos.y * 9.0, 0.0);
 		float nyq_l = 1.0 - smoothstep(0.25, 0.75, max(fwidth(f_uv.x), fwidth(f_uv.y)));
 		float leaf_clump = mix(0.5, value_noise(f_uv), nyq_l);
 		float fine_leaf = mix(0.5, value_noise(v_world_pos.xz * 42.0 - vec2(0.0, v_world_pos.y * 17.0)), nyq_l);
 		float dapple = 0.94 + 0.06 * sin(t * 2.1 + v_world_pos.x * 3.1 + v_world_pos.z * 2.3);
-		vec3 warm_tip = col * vec3(1.22, 1.18, 0.80);
-		vec3 cool_hollow = col * vec3(0.58, 0.72, 0.76);
+
+		// Classify species cleanly from AddDetailedTrees vertex color contract (sRGB COLOR.rgb)
+		bool is_snow_cap = (COLOR.r > 0.62 && COLOR.g > 0.68 && COLOR.b > 0.72);
+		bool is_conifer = (!is_snow_cap) && ((COLOR.r < COLOR.g * 0.34 && COLOR.g < 0.402) || (COLOR.b > COLOR.g * 0.62 && COLOR.g > COLOR.r * 1.4));
+		bool is_palm = (!is_snow_cap) && (COLOR.r < COLOR.g * 0.35 && COLOR.g >= 0.402);
+
+		vec3 base_leaf = col;
+		float winter_bough_snow = 0.0;
+		if (is_snow_cap) {
+			// Keep pre-baked Arctic snow caps cool matte snow across all seasons
+			base_leaf = vec3(0.56, 0.62, 0.72);
+		} else if (is_conifer) {
+			// Evergreen conifers stay rich pine green with crisp snow-dusted upper boughs in winter
+			base_leaf = mix(col, col * vec3(0.86, 0.96, 1.04), season_winter * 0.55);
+			float bough_n = fbm2(v_world_pos.xz * 5.2 + vec2(v_world_pos.y * 4.0));
+			winter_bough_snow = smoothstep(0.16, 0.55, w_n.y) * smoothstep(0.32, 0.72, bough_n) * season_winter * 0.88;
+		} else if (!is_palm) {
+			// Deciduous broadleaf trees & shrubs: smooth grove noise prevents split half-tree seams
+			float grove_a = fbm2(v_world_pos.xz * 0.42 + vec2(2.3, 6.7));
+			float grove_b = value_noise(v_world_pos.xz * 0.78 + vec2(17.3, 9.1));
+			// Spring: fresh bright lime-emerald + soft cherry/apple blossom groves
+			vec3 spring_green = base_leaf * vec3(1.06, 1.24, 0.84);
+			vec3 blossom_col = mix(vec3(0.70, 0.42, 0.48), vec3(0.76, 0.72, 0.64), smoothstep(0.35, 0.75, grove_a));
+			float blossom_m = smoothstep(0.68, 0.84, grove_b) * 0.88;
+			base_leaf = mix(base_leaf, mix(spring_green, blossom_col, blossom_m), season_spring * 0.82);
+			// Autumn: rich golden yellow, burnt orange, copper, crimson & lingering olive
+			vec3 aut_col = mix(vec3(0.24, 0.27, 0.06), vec3(0.58, 0.42, 0.06), smoothstep(0.18, 0.38, grove_a));
+			aut_col = mix(aut_col, vec3(0.54, 0.22, 0.04), smoothstep(0.38, 0.58, grove_a));
+			aut_col = mix(aut_col, vec3(0.40, 0.12, 0.04), smoothstep(0.58, 0.76, grove_a));
+			aut_col = mix(aut_col, vec3(0.44, 0.08, 0.05), smoothstep(0.76, 0.90, grove_a));
+			base_leaf = mix(base_leaf, aut_col, season_autumn * 0.88);
+			// Winter: frosted muted slate-brown dormant crowns + snow-capped tops (no summer green blobs!)
+			vec3 bare_tint = vec3(0.14, 0.115, 0.10) * (0.78 + 0.44 * leaf_clump);
+			base_leaf = mix(base_leaf, bare_tint, season_winter * 0.86);
+			float cap_n = fbm2(v_world_pos.xz * 4.5 + vec2(v_world_pos.y * 3.0));
+			winter_bough_snow = smoothstep(0.22, 0.62, w_n.y) * smoothstep(0.28, 0.68, cap_n) * season_winter * 0.92;
+		}
+
+		vec3 warm_tip = base_leaf * vec3(1.22, 1.18, 0.80);
+		vec3 cool_hollow = base_leaf * vec3(0.58, 0.72, 0.76);
 		col = mix(cool_hollow, warm_tip, clamp(leaf_clump * 0.60 + fine_leaf * 0.40 + w_n.y * 0.24, 0.0, 1.0)) * dapple;
+		if (winter_bough_snow > 0.01) {
+			vec3 b_snow = mix(vec3(0.48, 0.55, 0.66), vec3(0.64, 0.69, 0.77), leaf_clump);
+			col = mix(col, b_snow, winter_bough_snow);
+		}
 		bump = noise_grad(v_world_pos.xz * 26.0 + v_world_pos.y * 12.0, 0.12) * 0.22 * nyq_l;
-		rough = 0.86;
-		spec = 0.24;
-		backl = col * 0.32;
+		rough = mix(0.86, 0.68, winter_bough_snow);
+		spec = mix(0.24, 0.36, winter_bough_snow);
+		backl = col * 0.32 * (1.0 - winter_bough_snow * 0.75);
 	} else if (mat_id == 4) {
 		// Bark & Timber Planks
 		if (v_detail < 0.5) {
@@ -492,6 +544,30 @@ void fragment() {
 		bump = (noise_grad(v_uv * 18.0, 0.12) * 0.18 + vec2((0.5 - bf.x), (0.5 - bf.y)) * (1.0 - mortar) * 0.18) * nyq_a;
 		rough = mix(0.95, 0.86, mortar);
 		spec = 0.28;
+	}
+
+	// Winter snow resting naturally ONLY on upward surfaces (roofs, flat tops, stone ledges — never vertical walls/windows/beacons!)
+	if (season_winter > 0.01 && mat_id != 3 && !(mat_id == 6 && v_detail >= 0.5) && w_n.y > 0.48) {
+		float sn_n = fbm2(v_world_pos.xz * 3.4 + vec2(v_world_pos.y * 1.9));
+		float up_m = smoothstep(0.48, 0.78, w_n.y);
+		float base_cov = 0.0;
+		if (mat_id == 2) {
+			// Shingles/barrel tiles/corrugated ribs subtly peek through feathered winter snow
+			float rib_peek = (v_detail < 0.35 || v_detail >= 0.70) ? (0.78 + 0.22 * sin(v_uv.x * 48.0)) : 0.90;
+			base_cov = smoothstep(0.76 - season_winter * 0.70, 0.96 - season_winter * 0.36, sn_n) * rib_peek;
+		} else if (mat_id == 5 || mat_id == 7 || (mat_id <= 1 && is_wall <= 0.45)) {
+			// Flat concrete roofs, ledges, stone parapets & building top caps
+			base_cov = smoothstep(0.80 - season_winter * 0.72, 0.98 - season_winter * 0.38, sn_n) * 0.88;
+		}
+		float roof_snow = clamp(base_cov * up_m * smoothstep(0.01, 0.25, season_winter), 0.0, 0.90);
+		if (roof_snow > 0.005) {
+			vec3 r_snow = mix(vec3(0.48, 0.55, 0.66), vec3(0.64, 0.69, 0.77), sn_n);
+			col = mix(col, r_snow, roof_snow);
+			rough = mix(rough, 0.74, roof_snow);
+			metal = mix(metal, 0.0, roof_snow);
+			spec = mix(spec, 0.34, roof_snow);
+			clearcoat = mix(clearcoat, 0.0, roof_snow);
+		}
 	}
 
 	vec3 up_ref = abs(w_n.y) > 0.85 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);

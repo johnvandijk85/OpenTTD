@@ -1,6 +1,13 @@
 shader_type spatial;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
+uniform float season_phase = 0.45;
+uniform float season_winter = 0.0;
+uniform float season_spring = 0.0;
+uniform float season_summer = 1.0;
+uniform float season_autumn = 0.0;
+uniform float crop_growth = 1.0;
+
 varying vec3 v_livery;
 varying vec3 v_world_normal;
 varying vec2 v_uv;
@@ -150,15 +157,26 @@ void fragment() {
 		metal = 0.26;
 		spec = 0.58;
 	} else if (mat_id == 5) {
-		// Bloom-friendly Crisp Headlights / Taillights / Navigation Beacons
+		// Bloom-friendly Crisp Headlights / Taillights / Navigation Beacons (subtle warmer headlights in winter)
 		bool is_headlight = (COLOR.r > 0.78 && COLOR.g > 0.72);
-		float boost = is_headlight ? 2.85 : 2.45;
-		emit = albedo * boost;
+		float boost = is_headlight ? (2.85 + 0.40 * season_winter) : 2.45;
+		vec3 warm_shift = is_headlight ? mix(vec3(1.0), vec3(1.05, 0.96, 0.84), season_winter) : vec3(1.0);
+		emit = albedo * warm_shift * boost;
 		rough = 0.08;
 		metal = 0.10;
 		spec = 0.92;
 		clearcoat = 0.90;
 		cc_rough = 0.04;
+	}
+
+	// Light frost/snow dusting ONLY on nearly horizontal upward roofs (keeps liveries & cargo unmistakable!)
+	if (season_winter > 0.01 && mat_id != 2 && mat_id != 5 && w_n.y > 0.82) {
+		float dust_n = value_noise(v_uv * 16.0);
+		float frost_top = smoothstep(0.82, 0.96, w_n.y) * smoothstep(0.28, 0.76, dust_n) * min(season_winter * 0.26, 0.26);
+		albedo = mix(albedo, vec3(0.62, 0.68, 0.76), frost_top);
+		rough = mix(rough, 0.72, frost_top);
+		metal = mix(metal, 0.04, frost_top);
+		clearcoat = mix(clearcoat, 0.0, frost_top);
 	}
 
 	vec3 up_ref = abs(w_n.y) > 0.85 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);

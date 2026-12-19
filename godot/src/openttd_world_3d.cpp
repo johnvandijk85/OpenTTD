@@ -2435,11 +2435,27 @@ struct LifeVehicleSnap {
 	float phase = 0.0f;
 };
 
+struct CropAnchor {
+	Vector3 pos;
+	Vector3 normal;
+	uint8_t variant = 0; // ground_density % 5 (0,1,3,4)
+	float phase = 0.0f;
+};
+
+struct SeasonWeights {
+	float winter = 0.0f;
+	float spring = 0.0f;
+	float summer = 1.0f;
+	float autumn = 0.0f;
+	float crop_growth = 1.0f;
+};
+
 struct ChunkLifeAnchors {
 	std::vector<SmokeEmitter> smokes;
 	std::vector<GlowAnchor> glows;
 	std::vector<WaterRippleAnchor> ripples;
 	std::vector<Vector3> bird_spots;
+	std::vector<CropAnchor> crops;
 };
 
 struct CloudSeed {
@@ -2460,7 +2476,170 @@ struct WorldLifeState {
 	std::vector<LifeVehicleSnap> vehicles;
 	std::vector<CloudSeed> clouds;
 	bool clouds_init = false;
+	SeasonWeights season;
 };
+
+float SeasonBell(float phase, float peak, float half_width)
+{
+	float d = std::abs(phase - peak);
+	d = std::min(d, 1.0f - d);
+	if (d >= half_width) return 0.0f;
+	return 0.5f * (1.0f + std::cos(kPi * (d / half_width)));
+}
+
+float SeasonSmoothCurve(float phase, const float (*keys)[2], int count)
+{
+	if (count <= 0) return 0.0f;
+	float p = std::fmod(phase, 1.0f);
+	if (p < 0.0f) p += 1.0f;
+	for (int i = 0; i < count - 1; i++) {
+		float p0 = keys[i][0];
+		float p1 = keys[i + 1][0];
+		if (p >= p0 && p <= p1) {
+			float t = (p - p0) / std::max(p1 - p0, 1e-6f);
+			float s = t * t * (3.0f - 2.0f * t);
+			return keys[i][1] + (keys[i + 1][1] - keys[i][1]) * s;
+		}
+	}
+	return keys[0][1];
+}
+
+SeasonWeights ComputeSeasonWeights(float phase, Godot3DClimate climate)
+{
+	float p = std::fmod(phase, 1.0f);
+	if (p < 0.0f) p += 1.0f;
+
+	float w_raw = SeasonBell(p, 0.04f, 0.25f);
+	float sp_raw = SeasonBell(p, 0.29f, 0.25f);
+	float su_raw = SeasonBell(p, 0.54f, 0.25f);
+	float au_raw = SeasonBell(p, 0.79f, 0.25f);
+
+	SeasonWeights out;
+	switch (climate) {
+		case Godot3DClimate::Arctic: {
+			// Harsher, longer winter snow cover with brief crisp summer and quick shoulder seasons
+			float w_long = SeasonBell(p, 0.04f, 0.31f);
+			out.winter = std::clamp(w_long * 1.18f, 0.0f, 1.0f);
+			float rem = std::max(0.0f, 1.0f - out.winter);
+			float sum_s = std::max(sp_raw + su_raw + au_raw, 1e-5f);
+			out.spring = sp_raw / sum_s * rem;
+			out.summer = su_raw / sum_s * rem;
+			out.autumn = au_raw / sum_s * rem;
+			static constexpr float kArcticCrops[][2] = {
+				{0.00f, 0.00f}, {0.26f, 0.00f}, {0.36f, 0.36f}, {0.50f, 0.88f},
+				{0.60f, 0.96f}, {0.72f, 0.42f}, {0.82f, 0.14f}, {0.88f, 0.00f}, {1.00f, 0.00f},
+			};
+			out.crop_growth = SeasonSmoothCurve(p, kArcticCrops, 9);
+			break;
+		}
+		case Godot3DClimate::Tropic: {
+			// Zero snow; gentle wet-vs-dry tropical cycle keeping lush greens and steady crops year-round
+			out.winter = 0.0f;
+			float sp = sp_raw * 0.55f;
+			float su = 0.45f + 0.55f * su_raw;
+			float au = au_raw * 0.48f + w_raw * 0.32f;
+			float sum = std::max(sp + su + au, 1e-5f);
+			out.spring = sp / sum;
+			out.summer = su / sum;
+			out.autumn = au / sum;
+			out.crop_growth = 0.62f + 0.38f * (0.5f + 0.5f * std::cos(2.0f * kPi * (p - 0.50f)));
+			break;
+		}
+		case Godot3DClimate::Toyland: {
+			// Whimsical mild cycle with zero muddy snow so bright Toyland colors stay crisp
+			out.winter = 0.0f;
+			float sp = sp_raw * 0.60f;
+			float su = 0.55f + 0.45f * su_raw + 0.25f * w_raw;
+			float au = au_raw * 0.40f;
+			float sum = std::max(sp + su + au, 1e-5f);
+			out.spring = sp / sum;
+			out.summer = su / sum;
+			out.autumn = au / sum;
+			out.crop_growth = 0.72f + 0.28f * (0.5f + 0.5f * std::cos(2.0f * kPi * (p - 0.52f)));
+			break;
+		}
+		case Godot3DClimate::Temperate:
+		default: {
+			out.winter = std::clamp(std::pow(w_raw, 0.85f) * 0.92f, 0.0f, 0.92f);
+			float rem = std::max(0.0f, 1.0f - out.winter);
+			float sum_s = std::max(sp_raw + su_raw + au_raw, 1e-5f);
+			// Only redistribute shoulder excess when winter is scaled subtly so peak spring/summer/autumn still hit 1.0
+			if (w_raw < 0.001f) {
+				out.spring = sp_raw;
+				out.summer = su_raw;
+				out.autumn = au_raw;
+			} else {
+				out.spring = sp_raw / sum_s * rem;
+				out.summer = su_raw / sum_s * rem;
+				out.autumn = au_raw / sum_s * rem;
+			}
+			static constexpr float kTempCrops[][2] = {
+				{0.00f, 0.00f}, {0.16f, 0.00f}, {0.29f, 0.38f}, {0.42f, 0.78f},
+				{0.54f, 1.00f}, {0.65f, 1.00f}, {0.78f, 0.32f}, {0.88f, 0.06f},
+				{0.94f, 0.00f}, {1.00f, 0.00f},
+			};
+			out.crop_growth = SeasonSmoothCurve(p, kTempCrops, 10);
+			break;
+		}
+	}
+	return out;
+}
+
+const char *SeasonNameFromPhase(float phase)
+{
+	float p = std::fmod(phase, 1.0f);
+	if (p < 0.0f) p += 1.0f;
+	if (p >= 0.9167f || p < 0.1667f) return "Winter";
+	if (p < 0.4167f) return "Spring";
+	if (p < 0.6667f) return "Summer";
+	return "Autumn";
+}
+
+struct ClimateBaseAtmosphere {
+	Color sky_top;
+	Color sky_horizon;
+	Color fog_color;
+	float fog_density;
+	Color sun_color;
+	float sun_energy;
+	Color fill_color;
+	float fill_energy;
+};
+
+ClimateBaseAtmosphere GetClimateBaseAtmosphere(Godot3DClimate climate)
+{
+	switch (climate) {
+		case Godot3DClimate::Arctic:
+			return {
+				Color(0.28f, 0.54f, 0.86f), Color(0.82f, 0.90f, 0.97f),
+				Color(0.84f, 0.90f, 0.97f), 0.0022f,
+				Color(0.98f, 0.96f, 0.92f), 1.42f,
+				Color(0.68f, 0.84f, 1.0f),  0.34f,
+			};
+		case Godot3DClimate::Tropic:
+			return {
+				Color(0.14f, 0.46f, 0.92f), Color(0.88f, 0.84f, 0.68f),
+				Color(0.88f, 0.84f, 0.70f), 0.0018f,
+				Color(1.0f, 0.92f, 0.78f),  1.62f,
+				Color(0.62f, 0.82f, 0.98f), 0.30f,
+			};
+		case Godot3DClimate::Toyland:
+			return {
+				Color(0.36f, 0.70f, 0.99f), Color(0.88f, 0.93f, 1.00f),
+				Color(0.86f, 0.92f, 0.99f), 0.0012f,
+				Color(1.0f, 0.96f, 0.88f),  1.54f,
+				Color(0.76f, 0.88f, 1.0f),  0.34f,
+			};
+		case Godot3DClimate::Temperate:
+		default:
+			return {
+				Color(0.20f, 0.48f, 0.88f), Color(0.72f, 0.85f, 0.96f),
+				Color(0.72f, 0.84f, 0.94f), 0.0016f,
+				Color(1.0f, 0.94f, 0.84f),  1.56f,
+				Color(0.64f, 0.80f, 1.0f),  0.30f,
+			};
+	}
+}
 
 std::unordered_map<uint64_t, WorldLifeState> &GetWorldLifeRegistry()
 {
@@ -2692,6 +2871,69 @@ void BuildWorldLifeResources(Node3D *life_root)
 		m.add_quad_facing(m0, t0, t1, m1, Vector3(0, 1, 0), Color(0.32f, 0.36f, 0.42f, 1.0f));
 		bird_wing_mesh = m.build_mesh();
 	}
+	Ref<ArrayMesh> petal_mesh;
+	{ // Delicate rounded 6-sided curved leaf / cherry-blossom petal (~0.58x smaller, softer silhouette)
+		MeshData m;
+		Vector3 c(0.0f, 0.005f, 0.0f);
+		static constexpr float kPx[6] = { -0.044f, -0.018f,  0.022f,  0.045f,  0.020f, -0.019f };
+		static constexpr float kPy[6] = {  0.000f,  0.007f,  0.008f,  0.002f,  0.006f,  0.007f };
+		static constexpr float kPz[6] = {  0.000f, -0.023f, -0.021f,  0.000f,  0.021f,  0.022f };
+		for (int i = 0; i < 6; i++) {
+			int j = (i + 1) % 6;
+			m.add_tri_facing(c, Vector3(kPx[i], kPy[i], kPz[i]), Vector3(kPx[j], kPy[j], kPz[j]),
+				Vector3(0, 1, 0), Color(1.0f, 1.0f, 1.0f, 1.0f));
+		}
+		petal_mesh = m.build_mesh();
+	}
+	Ref<ArrayMesh> crop_mesh;
+	{ // Organic broken clusters of tapered wheat/crop tufts aligned to exact shader ridge pitch (0.2118 along Z)
+		MeshData m;
+		static constexpr float kRowZ[4] = { -0.3177f, -0.1059f, 0.1059f, 0.3177f };
+		static constexpr int kRowCount[4] = { 3, 5, 5, 3 }; // tighter outer rows keep 19.3-deg rotated tiles strictly inside tile bounds
+		Color bot_col(0.42f, 0.38f, 0.30f, 1.0f);
+		Color top_col(0.86f, 0.84f, 0.76f, 1.0f);
+		auto add_tuft_clump = [&](float cx, float cz, float h_mul, float w_sc, float yaw) {
+			// 3 intersecting tapered blades angled outward slightly for lush organic silhouette from any angle
+			for (int b = 0; b < 3; b++) {
+				float ang = yaw + static_cast<float>(b) * (kPi / 3.0f);
+				float dx = std::cos(ang) * 0.048f * w_sc;
+				float dz = std::sin(ang) * 0.048f * w_sc;
+				float lean_x = -std::sin(ang) * 0.020f * w_sc;
+				float lean_z =  std::cos(ang) * 0.020f * w_sc;
+				float bh = h_mul * (b == 1 ? 1.05f : (b == 0 ? 0.90f : 0.97f));
+				Vector3 bl(cx - dx, -0.08f, cz - dz);
+				Vector3 br(cx + dx, -0.08f, cz + dz);
+				Vector3 tip(cx + lean_x, bh, cz + lean_z);
+				Vector3 n = (tip - bl).cross(br - bl);
+				if (n.length_squared() < 1e-6f) n = Vector3(0.0f, 0.0f, 1.0f);
+				else n.normalize();
+				// Split vertically once? Single crisp tapered triangular blade + darker base edge reads cleanly at distance & close-up
+				m.add_tri_facing(bl, br, tip, n, bot_col.lerp(top_col, 0.68f));
+			}
+			// Tiny fuller secondary stalk tuft offset slightly for broken clumpy organic texture
+			float sdx = std::cos(yaw + 0.8f) * 0.028f * w_sc;
+			float sdz = std::sin(yaw + 0.8f) * 0.028f * w_sc;
+			Vector3 p0(cx + sdx - 0.026f * w_sc, -0.08f, cz + sdz);
+			Vector3 p1(cx + sdx + 0.026f * w_sc, -0.08f, cz + sdz);
+			Vector3 pt(cx + sdx * 1.3f, h_mul * 0.72f, cz + sdz * 1.3f);
+			m.add_tri_facing(p0, p1, pt, Vector3(0.0f, 0.3f, 0.95f), bot_col.lerp(top_col, 0.35f));
+		};
+		for (int r = 0; r < 4; r++) {
+			int cnt = kRowCount[r];
+			float span = (cnt == 3) ? 0.36f : 0.60f;
+			for (int i = 0; i < cnt; i++) {
+				uint32_t h = HashTileCoord(r * 13 + i, i * 29 + r, 4391u);
+				float fx = -span * 0.5f + span * (static_cast<float>(i) / static_cast<float>(cnt - 1));
+				float jx = (((h & 15u) / 15.0f) - 0.5f) * 0.042f;
+				float jz = ((((h >> 4) & 15u) / 15.0f) - 0.5f) * 0.024f;
+				float hm = 0.74f + (((h >> 8) & 15u) / 15.0f) * 0.32f;
+				float ws = 0.90f + (((h >> 12) & 15u) / 15.0f) * 0.28f;
+				float yw = static_cast<float>((h >> 16) & 63u) * 0.1f;
+				add_tuft_clump(fx + jx, kRowZ[r] + jz, hm, ws, yw);
+			}
+		}
+		crop_mesh = m.build_mesh();
+	}
 
 	Ref<StandardMaterial3D> smoke_mat = MakeSoftSmokeMaterial(smoke_tex);
 
@@ -2742,6 +2984,29 @@ void BuildWorldLifeResources(Node3D *life_root)
 	bird_mat->set_cull_mode(BaseMaterial3D::CULL_DISABLED);
 	bird_mat->set_flag(BaseMaterial3D::FLAG_ALBEDO_FROM_VERTEX_COLOR, true);
 
+	Ref<StandardMaterial3D> snow_mat = MakeSoftSmokeMaterial(glow_tex);
+	snow_mat->set_flag(BaseMaterial3D::FLAG_DISABLE_FOG, true);
+	snow_mat->set_render_priority(2);
+
+	Ref<StandardMaterial3D> petal_mat;
+	petal_mat.instantiate();
+	petal_mat->set_shading_mode(BaseMaterial3D::SHADING_MODE_UNSHADED);
+	petal_mat->set_transparency(BaseMaterial3D::TRANSPARENCY_ALPHA);
+	petal_mat->set_depth_draw_mode(BaseMaterial3D::DEPTH_DRAW_DISABLED);
+	petal_mat->set_cull_mode(BaseMaterial3D::CULL_DISABLED);
+	petal_mat->set_flag(BaseMaterial3D::FLAG_ALBEDO_FROM_VERTEX_COLOR, true);
+	petal_mat->set_flag(BaseMaterial3D::FLAG_DONT_RECEIVE_SHADOWS, true);
+	petal_mat->set_flag(BaseMaterial3D::FLAG_DISABLE_FOG, true);
+	petal_mat->set_render_priority(2);
+
+	Ref<StandardMaterial3D> crop_mat;
+	crop_mat.instantiate();
+	crop_mat->set_shading_mode(BaseMaterial3D::SHADING_MODE_PER_PIXEL);
+	crop_mat->set_cull_mode(BaseMaterial3D::CULL_DISABLED);
+	crop_mat->set_flag(BaseMaterial3D::FLAG_ALBEDO_FROM_VERTEX_COLOR, true);
+	crop_mat->set_roughness(0.88f);
+	crop_mat->set_specular(0.24f);
+
 	auto make_life_mm = [&](const char *name, const Ref<ArrayMesh> &mesh, const Ref<StandardMaterial3D> &mat, int cap, bool cast_shadows) {
 		Ref<MultiMesh> mm;
 		mm.instantiate();
@@ -2769,6 +3034,9 @@ void BuildWorldLifeResources(Node3D *life_root)
 	make_life_mm("LifeBirdBodies", bird_body_mesh, bird_mat, 48, true);
 	make_life_mm("LifeBirdWings", bird_wing_mesh, bird_mat, 96, true);
 	make_life_mm("LifeClouds", quad_mesh, cloud_mat, 40, false);
+	make_life_mm("LifeSnow", quad_mesh, snow_mat, 320, false);
+	make_life_mm("LifeAmbientSeason", petal_mesh, petal_mat, 140, false);
+	make_life_mm("LifeCrops", crop_mesh, crop_mat, 1024, false);
 }
 
 void RecordChunkLifeAnchors(ChunkLifeAnchors &anchors, int tx, int ty, const Godot3DTileData &td, const Vector3 &tc)
@@ -2839,6 +3107,36 @@ void RecordChunkLifeAnchors(ChunkLifeAnchors &anchors, int tx, int ty, const God
 			anchors.bird_spots.push_back(tc);
 		}
 	}
+
+	// Physical 3D growing farm crop rows on unbuilt farm field tiles (skip bare plowed soil variant == 2)
+	// Align exactly onto terrain shader's sunlit furrow ridges:
+	//   coord = (v_detail < 0.4) ? (wp.x + wp.y * 0.35) : (wp.y - wp.x * 0.35), sin(coord * 28.0) == +1
+	if (td.tile_class == Godot3DTileClass::Clear && td.ground_kind == 3) {
+		uint8_t fv = static_cast<uint8_t>(td.ground_density % 5);
+		if (fv != 2) {
+			float hn = static_cast<float>(td.corner_n) * OpenTTDWorld3D::HEIGHT_SCALE;
+			float hw = static_cast<float>(td.corner_w) * OpenTTDWorld3D::HEIGHT_SCALE;
+			float he = static_cast<float>(td.corner_e) * OpenTTDWorld3D::HEIGHT_SCALE;
+			float hs = static_cast<float>(td.corner_s) * OpenTTDWorld3D::HEIGHT_SCALE;
+			float dh_dx = ((hw - hn) + (hs - he)) * 0.5f;
+			float dh_dz = ((he - hn) + (hs - hw)) * 0.5f;
+			Vector3 cnorm = Vector3(-dh_dx, 1.0f, -dh_dz).normalized();
+
+			bool first_orient = (fv < 2); // v_detail = fv * 0.25 -> < 0.4 iff fv == 0 || fv == 1
+			float c_val = first_orient ? (tc.x + tc.z * 0.35f) : (tc.z - tc.x * 0.35f);
+			// Rows sit at half-period offsets (±0.1059) from tile center, so match coord*(28) - 3*pi/2 == 0 (mod 2pi)
+			float phase_err = std::remainder((c_val * 28.0f) - (1.5f * kPi), 2.0f * kPi);
+			float coord_shift = -phase_err / 28.0f;
+			Vector3 grad_c = first_orient ? Vector3(1.0f, 0.0f, 0.35f) : Vector3(-0.35f, 0.0f, 1.0f);
+			Vector3 shift = grad_c * (coord_shift / 1.1225f);
+			float sx = tc.x + shift.x;
+			float sz = tc.z + shift.z;
+			float cu = std::clamp(sx - static_cast<float>(tx), 0.1f, 0.9f);
+			float cv = std::clamp(sz - static_cast<float>(ty), 0.1f, 0.9f);
+			float cy = TerrainSurfaceHeight(td, cu, cv, false) - 0.012f;
+			anchors.crops.push_back({Vector3(sx, cy, sz), cnorm, fv, ph});
+		}
+	}
 }
 
 void UpdateWorldLife(Node3D *owner, uint64_t inst_id, const Vector3 &cam_target, float cam_dist, bool underground_enabled, double delta)
@@ -2865,6 +3163,13 @@ void UpdateWorldLife(Node3D *owner, uint64_t inst_id, const Vector3 &cam_target,
 	MultiMeshInstance3D *mm_bird_b = Object::cast_to<MultiMeshInstance3D>(life_root->get_node_or_null("LifeBirdBodies"));
 	MultiMeshInstance3D *mm_bird_w = Object::cast_to<MultiMeshInstance3D>(life_root->get_node_or_null("LifeBirdWings"));
 	MultiMeshInstance3D *mm_clouds = Object::cast_to<MultiMeshInstance3D>(life_root->get_node_or_null("LifeClouds"));
+	MultiMeshInstance3D *mm_snow = Object::cast_to<MultiMeshInstance3D>(life_root->get_node_or_null("LifeSnow"));
+	MultiMeshInstance3D *mm_season_amb = Object::cast_to<MultiMeshInstance3D>(life_root->get_node_or_null("LifeAmbientSeason"));
+	MultiMeshInstance3D *mm_crops = Object::cast_to<MultiMeshInstance3D>(life_root->get_node_or_null("LifeCrops"));
+
+	const SeasonWeights sw = st.season;
+	const float cold_steam_diam = 1.0f + 0.16f * sw.winter;
+	const float cold_steam_alpha = 1.0f + 0.30f * sw.winter;
 
 	if (!st.clouds_init) {
 		st.clouds_init = true;
@@ -2891,6 +3196,7 @@ void UpdateWorldLife(Node3D *owner, uint64_t inst_id, const Vector3 &cam_target,
 	const Vector3 wind(0.56f, 0.0f, 0.24f);
 
 	std::vector<std::pair<Transform3D, Color>> out_smoke, out_glows, out_beams, out_wakes, out_ripples, out_bird_b, out_bird_w, out_clouds;
+	std::vector<std::pair<Transform3D, Color>> out_snow, out_amb_season, out_crops;
 	out_smoke.reserve(512);
 	out_glows.reserve(192);
 	out_beams.reserve(64);
@@ -2899,6 +3205,18 @@ void UpdateWorldLife(Node3D *owner, uint64_t inst_id, const Vector3 &cam_target,
 	out_bird_b.reserve(40);
 	out_bird_w.reserve(80);
 	out_clouds.reserve(32);
+	out_snow.reserve(320);
+	out_amb_season.reserve(140);
+	out_crops.reserve(512);
+
+	struct CropCand {
+		const CropAnchor *anchor;
+		float dist_sq;
+	};
+	std::vector<CropCand> crop_cands;
+	if (sw.crop_growth > 0.04f) {
+		crop_cands.reserve(1024);
+	}
 
 	std::vector<Vector3> bird_pool;
 	bird_pool.reserve(64);
@@ -2923,10 +3241,10 @@ void UpdateWorldLife(Node3D *owner, uint64_t inst_id, const Vector3 &cam_target,
 				float swirl_x = std::sin(age * 6.28318f + em.phase * 11.0f + i * 1.4f) * (0.09f + age * 0.20f);
 				float swirl_z = std::cos(age * 5.20f + em.phase * 7.0f + i * 0.9f) * (0.09f + age * 0.18f);
 				Vector3 p = em.pos + wind * (std::pow(age, 1.32f) * em.height * 0.92f) + Vector3(swirl_x, em.height * std::pow(age, 0.86f), swirl_z);
-				float diam = em.radius * (1.25f + age * 5.10f);
+				float diam = em.radius * (1.25f + age * 5.10f) * cold_steam_diam;
 				float fade_in = std::min(1.0f, age / 0.12f);
 				float fade_out = std::pow(std::max(0.0f, 1.0f - age), 1.35f);
-				float a = em.alpha * fade_in * fade_out;
+				float a = std::min(0.78f, em.alpha * fade_in * fade_out * cold_steam_alpha);
 				if (a < 0.012f) continue;
 				Basis b = Basis().scaled(Vector3(diam, diam * (0.90f + age * 0.25f), diam));
 				out_smoke.emplace_back(Transform3D(b, p), Color(em.color.r, em.color.g, em.color.b, a));
@@ -2988,6 +3306,17 @@ void UpdateWorldLife(Node3D *owner, uint64_t inst_id, const Vector3 &cam_target,
 				bird_pool.push_back(bs);
 			}
 		}
+
+		if (sw.crop_growth > 0.04f) {
+			float crop_r = std::clamp(cam_dist * 1.45f + 16.0f, 36.0f, 82.0f);
+			float crop_r_sq = crop_r * crop_r;
+			for (const CropAnchor &cr : ca.crops) {
+				float d2 = dxz_sq(cr.pos, cam_target);
+				if (d2 <= crop_r_sq) {
+					crop_cands.push_back({&cr, d2});
+				}
+			}
+		}
 	}
 
 	// Dynamic trails for live moving trains (smoke only on steam/diesel normal rail; subtle headlight cones on all) and ships
@@ -3001,8 +3330,8 @@ void UpdateWorldLife(Node3D *owner, uint64_t inst_id, const Vector3 &cam_target,
 					float raw = static_cast<float>(t * 1.45 + lv.phase + i * 0.333f);
 					float age = raw - std::floor(raw);
 					Vector3 p = stack_pos - lv.fwd * (age * 0.58f) + wind * (age * 0.28f) + Vector3(0.0f, 0.04f + age * 0.42f, 0.0f);
-					float diam = 0.085f + age * 0.21f;
-					float a = 0.34f * std::min(1.0f, age / 0.12f) * (1.0f - age);
+					float diam = (0.085f + age * 0.21f) * cold_steam_diam;
+					float a = std::min(0.72f, 0.34f * std::min(1.0f, age / 0.12f) * (1.0f - age) * cold_steam_alpha);
 					out_smoke.emplace_back(Transform3D(Basis().scaled(Vector3(diam, diam, diam)), p), Color(0.88f, 0.90f, 0.93f, a));
 				}
 			}
@@ -3083,6 +3412,119 @@ void UpdateWorldLife(Node3D *owner, uint64_t inst_id, const Vector3 &cam_target,
 		out_clouds.emplace_back(Transform3D(cb, cp), Color(0.97f, 0.98f, 1.0f, cs.alpha));
 	}
 
+	// Winter falling snow flakes (pooled soft radial billboards, strictly zero on Tropic/Toyland where winter == 0)
+	if (sw.winter > 0.15f) {
+		float snow_w = SmoothStepF(0.15f, 0.85f, sw.winter);
+		int snow_cnt = std::clamp(static_cast<int>(std::lround(320.0f * snow_w)), 0, 320);
+		float box_r = std::clamp(cam_dist * 0.72f, 18.0f, 44.0f);
+		float span_x = box_r * 2.0f;
+		float span_y = std::clamp(cam_dist * 0.52f, 12.0f, 26.0f);
+		for (int i = 0; i < snow_cnt; i++) {
+			uint32_t h = HashTileCoord(i, i * 29 + 7, 1703u);
+			float rx = static_cast<float>(h & 1023u) / 1023.0f;
+			float ry = static_cast<float>((h >> 10) & 1023u) / 1023.0f;
+			float rz = static_cast<float>((h >> 20) & 1023u) / 1023.0f;
+			float spd = 0.085f + static_cast<float>((h >> 5) & 31u) * 0.0022f;
+			float age = static_cast<float>(std::fmod(t * spd + ry, 1.0));
+			float px = std::fmod(rx * span_x + static_cast<float>(t) * wind.x * 2.1f + span_x * 64.0f, span_x) - box_r;
+			float pz = std::fmod(rz * span_x + static_cast<float>(t) * wind.z * 2.1f + span_x * 64.0f, span_x) - box_r;
+			float sway = std::sin(static_cast<float>(t) * 1.4f + static_cast<float>(i) * 1.73f) * 0.55f;
+			float py = (1.0f - age) * span_y - 0.5f;
+			float fade = std::min(1.0f, age / 0.14f) * std::min(1.0f, (1.0f - age) / 0.16f);
+			float diam = 0.068f + static_cast<float>(i % 5) * 0.016f;
+			float a = (0.46f + 0.34f * static_cast<float>((h >> 12) & 7u) / 7.0f) * fade * snow_w;
+			if (a < 0.015f) continue;
+			out_snow.emplace_back(
+				Transform3D(Basis().scaled(Vector3(diam, diam, diam)), cam_target + Vector3(px + sway, py, pz)),
+				Color(0.92f, 0.96f, 1.0f, a));
+		}
+	}
+
+	// Sparse fluttering spring cherry-blossom petals & autumn golden/crimson leaves
+	float spring_amb = SmoothStepF(0.25f, 0.85f, sw.spring);
+	float autumn_amb = SmoothStepF(0.25f, 0.85f, sw.autumn);
+	if (spring_amb > 0.01f || autumn_amb > 0.01f) {
+		bool do_spring = (spring_amb >= autumn_amb);
+		float str = do_spring ? spring_amb : autumn_amb;
+		int cnt = std::clamp(static_cast<int>(std::lround((do_spring ? 104.0f : 132.0f) * str)), 0, 140);
+		float box_r = std::clamp(cam_dist * 0.65f, 16.0f, 38.0f);
+		float span_x = box_r * 2.0f;
+		float span_y = std::clamp(cam_dist * 0.42f, 9.0f, 18.0f);
+		static constexpr Color kBlossoms[4] = {
+			Color(1.00f, 0.82f, 0.88f, 1.0f), Color(0.99f, 0.92f, 0.94f, 1.0f),
+			Color(0.98f, 0.72f, 0.82f, 1.0f), Color(1.00f, 0.88f, 0.90f, 1.0f),
+		};
+		static constexpr Color kLeaves[4] = {
+			Color(0.92f, 0.68f, 0.14f, 1.0f), Color(0.86f, 0.42f, 0.12f, 1.0f),
+			Color(0.76f, 0.20f, 0.14f, 1.0f), Color(0.78f, 0.56f, 0.16f, 1.0f),
+		};
+		for (int i = 0; i < cnt; i++) {
+			uint32_t h = HashTileCoord(i * 3 + 1, i * 19 + 11, do_spring ? 2411u : 2909u);
+			float rx = static_cast<float>(h & 1023u) / 1023.0f;
+			float ry = static_cast<float>((h >> 10) & 1023u) / 1023.0f;
+			float rz = static_cast<float>((h >> 20) & 1023u) / 1023.0f;
+			float spd = (do_spring ? 0.062f : 0.088f) + static_cast<float>((h >> 4) & 15u) * 0.0028f;
+			float age = static_cast<float>(std::fmod(t * spd + ry, 1.0));
+			float px = std::fmod(rx * span_x + static_cast<float>(t) * wind.x * 1.9f + span_x * 64.0f, span_x) - box_r;
+			float pz = std::fmod(rz * span_x + static_cast<float>(t) * wind.z * 1.9f + span_x * 64.0f, span_x) - box_r;
+			float flut = static_cast<float>(t) * (do_spring ? 1.8f : 2.5f) + static_cast<float>(i) * 1.91f;
+			float py = (1.0f - age) * span_y - 0.2f;
+			float fade = std::min(1.0f, age / 0.15f) * std::min(1.0f, (1.0f - age) / 0.18f);
+			float a = (do_spring ? 0.72f : 0.78f) * fade * str;
+			if (a < 0.02f) continue;
+			float sc = (do_spring ? 0.72f : 0.80f) + static_cast<float>(i % 4) * 0.09f;
+			Basis lb = Basis(Vector3(0, 1, 0), flut * 0.9f) * Basis(Vector3(1, 0, 0), std::sin(flut * 1.3f) * 0.85f) * Basis(Vector3(0, 0, 1), std::cos(flut) * 0.65f);
+			Color c = do_spring ? kBlossoms[i & 3] : kLeaves[i & 3];
+			c.a = a;
+			out_amb_season.emplace_back(Transform3D(lb.scaled(Vector3(sc, sc, sc)), cam_target + Vector3(px + std::sin(flut) * 0.52f, py, pz + std::cos(flut * 0.8f) * 0.42f)), c);
+		}
+	}
+
+	// Physical 3D growing farm crops (nearest up to 1024 field tiles around camera; zero chunk rebuilds!)
+	if (sw.crop_growth > 0.04f && !crop_cands.empty()) {
+		constexpr size_t kMaxCrops = 1024;
+		if (crop_cands.size() > kMaxCrops) {
+			std::partial_sort(crop_cands.begin(), crop_cands.begin() + kMaxCrops, crop_cands.end(),
+				[](const CropCand &a, const CropCand &b) { return a.dist_sq < b.dist_sq; });
+			crop_cands.resize(kMaxCrops);
+		}
+		float g = sw.crop_growth;
+		for (const CropCand &cc : crop_cands) {
+			const CropAnchor &cr = *cc.anchor;
+			float max_h = (cr.variant == 1 || cr.variant == 4) ? 0.125f : 0.095f;
+			float h = g * max_h;
+			if (h < 0.012f) continue;
+
+			// Align local +X EXACTLY along terrain shader furrow ridge direction:
+			//   v_detail < 0.4 (variant 0,1): x + 0.35*z = const -> (-0.35, 0, 1)
+			//   v_detail >= 0.4 (variant 3,4): z - 0.35*x = const -> (1, 0, 0.35)
+			Vector3 up = cr.normal;
+			Vector3 furrow_dir = (cr.variant < 2)
+				? Vector3(-0.35f, 0.0f, 1.0f).normalized()
+				: Vector3( 1.0f, 0.0f, 0.35f).normalized();
+			Vector3 tangent_z = furrow_dir.cross(up).normalized();
+			Vector3 tangent_x = up.cross(tangent_z).normalized();
+			float sway = std::sin(static_cast<float>(t) * 1.9f + cr.pos.x * 0.45f + cr.pos.z * 0.35f + cr.phase * 6.283f) * (0.045f + 0.085f * g);
+			Vector3 swayed_up = (up + (tangent_x * 0.55f + tangent_z * 0.80f) * sway).normalized();
+			Vector3 s_tan_z = tangent_x.cross(swayed_up).normalized();
+			Vector3 s_tan_x = swayed_up.cross(s_tan_z).normalized();
+			Basis cb(s_tan_x, swayed_up * h, s_tan_z);
+
+			// Deeper natural seasonal colors (avoid ACES sunlit blowout & keep autumn stubble unmistakably golden-amber)
+			Color sprout(0.14f, 0.36f, 0.08f);
+			Color summer_c = (cr.variant == 1) ? Color(0.58f, 0.43f, 0.10f)
+				: (cr.variant == 4 ? Color(0.46f, 0.36f, 0.11f)
+				: (cr.variant == 3 ? Color(0.10f, 0.28f, 0.07f) : Color(0.16f, 0.36f, 0.08f)));
+			Color autumn_c = (cr.variant == 1 || cr.variant == 4) ? Color(0.48f, 0.32f, 0.09f) : Color(0.40f, 0.27f, 0.09f);
+			float w_sum = std::max(sw.spring + sw.summer + sw.autumn, 1e-5f);
+			Color col = (sprout * sw.spring + summer_c * sw.summer + autumn_c * sw.autumn) * (1.0f / w_sum);
+			// Only tint toward bright spring sprouts when actually growing in spring/early summer (never overwrite autumn stubble!)
+			float mat_t = std::max(SmoothStepF(0.15f, 0.60f, g), sw.autumn * 0.96f);
+			col = sprout.lerp(col, mat_t).lerp(Color(0.62f, 0.66f, 0.72f), sw.winter * 0.42f);
+			out_crops.emplace_back(Transform3D(cb, cr.pos), col);
+		}
+	}
+
 	UpdateMultiMeshListColored(mm_smoke, out_smoke);
 	UpdateMultiMeshListColored(mm_glows, out_glows);
 	UpdateMultiMeshListColored(mm_beams, out_beams);
@@ -3091,6 +3533,9 @@ void UpdateWorldLife(Node3D *owner, uint64_t inst_id, const Vector3 &cam_target,
 	UpdateMultiMeshListColored(mm_bird_b, out_bird_b);
 	UpdateMultiMeshListColored(mm_bird_w, out_bird_w);
 	UpdateMultiMeshListColored(mm_clouds, out_clouds);
+	UpdateMultiMeshListColored(mm_snow, out_snow);
+	UpdateMultiMeshListColored(mm_season_amb, out_amb_season);
+	UpdateMultiMeshListColored(mm_crops, out_crops);
 }
 
 void SetWorldLifeVisible(Node3D *owner, bool visible)
@@ -3139,6 +3584,9 @@ void OpenTTDWorld3D::_bind_methods()
 	ClassDB::bind_method(D_METHOD("open_urbanist_window", "mode", "arg1", "arg2"), &OpenTTDWorld3D::open_urbanist_window);
 	ClassDB::bind_method(D_METHOD("get_tile_info", "tx", "ty"), &OpenTTDWorld3D::get_tile_info);
 	ClassDB::bind_method(D_METHOD("is_world_ready"), &OpenTTDWorld3D::is_world_ready);
+	ClassDB::bind_method(D_METHOD("set_season_override", "phase"), &OpenTTDWorld3D::set_season_override);
+	ClassDB::bind_method(D_METHOD("get_season_phase"), &OpenTTDWorld3D::get_season_phase);
+	ClassDB::bind_method(D_METHOD("get_season_name"), &OpenTTDWorld3D::get_season_name);
 	ClassDB::bind_method(D_METHOD("get_active_subviewport_count"), &OpenTTDWorld3D::get_active_subviewport_count);
 
 	ClassDB::bind_method(D_METHOD("set_underground_view", "enabled", "active_level"), &OpenTTDWorld3D::set_underground_view, DEFVAL(0));
@@ -3203,6 +3651,8 @@ void OpenTTDWorld3D::_ready()
 
 	this->SetupMaterials();
 	this->SetupEnvironmentAndLights();
+	this->last_pushed_season_phase = -1.0f;
+	this->UpdateSeasonVisuals(0.0);
 
 	this->chunks_root = memnew(Node3D);
 	this->chunks_root->set_name("Chunks");
@@ -3387,65 +3837,114 @@ void OpenTTDWorld3D::SetupEnvironmentAndLights()
 
 void OpenTTDWorld3D::UpdateClimateVisuals(Godot3DClimate climate)
 {
+	(void)climate;
+	this->last_pushed_season_phase = -1.0f;
+	this->UpdateSeasonVisuals(0.0);
+}
+
+void OpenTTDWorld3D::set_season_override(float phase)
+{
+	if (phase < 0.0f) {
+		this->season_override = -1.0f;
+	} else {
+		float p = std::fmod(phase, 1.0f);
+		if (p < 0.0f) p += 1.0f;
+		this->season_override = p;
+	}
+	this->last_pushed_season_phase = -1.0f;
+	this->UpdateSeasonVisuals(0.0);
+}
+
+float OpenTTDWorld3D::get_season_phase() const
+{
+	return this->current_season_phase;
+}
+
+String OpenTTDWorld3D::get_season_name() const
+{
+	return String::utf8(SeasonNameFromPhase(this->current_season_phase));
+}
+
+void OpenTTDWorld3D::UpdateSeasonVisuals(double delta)
+{
+	(void)delta;
+	float target_phase = (this->season_override >= 0.0f)
+		? this->season_override
+		: (this->meta.has_valid_map ? this->meta.season_phase : 0.45f);
+	target_phase = std::fmod(target_phase, 1.0f);
+	if (target_phase < 0.0f) target_phase += 1.0f;
+	this->current_season_phase = target_phase;
+
+	if (this->last_pushed_season_phase >= 0.0f) {
+		float dp = std::abs(target_phase - this->last_pushed_season_phase);
+		dp = std::min(dp, 1.0f - dp);
+		if (dp <= 0.001f) return;
+	}
+	this->last_pushed_season_phase = target_phase;
+
+	Godot3DClimate climate = this->meta.has_valid_map ? this->meta.climate : Godot3DClimate::Temperate;
+	SeasonWeights sw = ComputeSeasonWeights(target_phase, climate);
+	GetWorldLifeState(this->get_instance_id()).season = sw;
+
+	auto push_uniforms = [&](const Ref<ShaderMaterial> &mat) {
+		if (mat.is_null()) return;
+		mat->set_shader_parameter("season_phase", target_phase);
+		mat->set_shader_parameter("season_winter", sw.winter);
+		mat->set_shader_parameter("season_spring", sw.spring);
+		mat->set_shader_parameter("season_summer", sw.summer);
+		mat->set_shader_parameter("season_autumn", sw.autumn);
+		mat->set_shader_parameter("crop_growth", sw.crop_growth);
+	};
+	push_uniforms(this->terrain_mat);
+	push_uniforms(this->building_mat);
+	push_uniforms(this->water_mat);
+	push_uniforms(this->vehicle_mat);
+
 	if (this->sky_mat.is_null() || this->env_res.is_null()) return;
-	switch (climate) {
-		case Godot3DClimate::Arctic:
-			this->sky_mat->set_sky_top_color(Color(0.28f, 0.54f, 0.86f));
-			this->sky_mat->set_sky_horizon_color(Color(0.82f, 0.90f, 0.97f));
-			this->env_res->set_fog_light_color(Color(0.84f, 0.90f, 0.97f));
-			this->env_res->set_fog_density(0.0022f);
-			if (this->sun_light != nullptr) {
-				this->sun_light->set_color(Color(0.98f, 0.96f, 0.92f));
-				this->sun_light->set_param(Light3D::PARAM_ENERGY, 1.42f);
-			}
-			if (this->fill_light != nullptr) {
-				this->fill_light->set_color(Color(0.68f, 0.84f, 1.0f));
-				this->fill_light->set_param(Light3D::PARAM_ENERGY, 0.34f);
-			}
-			break;
-		case Godot3DClimate::Tropic:
-			this->sky_mat->set_sky_top_color(Color(0.14f, 0.46f, 0.92f));
-			this->sky_mat->set_sky_horizon_color(Color(0.88f, 0.84f, 0.68f));
-			this->env_res->set_fog_light_color(Color(0.88f, 0.84f, 0.70f));
-			this->env_res->set_fog_density(0.0018f);
-			if (this->sun_light != nullptr) {
-				this->sun_light->set_color(Color(1.0f, 0.92f, 0.78f));
-				this->sun_light->set_param(Light3D::PARAM_ENERGY, 1.62f);
-			}
-			if (this->fill_light != nullptr) {
-				this->fill_light->set_color(Color(0.62f, 0.82f, 0.98f));
-				this->fill_light->set_param(Light3D::PARAM_ENERGY, 0.30f);
-			}
-			break;
-		case Godot3DClimate::Toyland:
-			this->sky_mat->set_sky_top_color(Color(0.36f, 0.70f, 0.99f));
-			this->sky_mat->set_sky_horizon_color(Color(0.88f, 0.93f, 1.00f));
-			this->env_res->set_fog_light_color(Color(0.86f, 0.92f, 0.99f));
-			this->env_res->set_fog_density(0.0012f);
-			if (this->sun_light != nullptr) {
-				this->sun_light->set_color(Color(1.0f, 0.96f, 0.88f));
-				this->sun_light->set_param(Light3D::PARAM_ENERGY, 1.54f);
-			}
-			if (this->fill_light != nullptr) {
-				this->fill_light->set_color(Color(0.76f, 0.88f, 1.0f));
-				this->fill_light->set_param(Light3D::PARAM_ENERGY, 0.34f);
-			}
-			break;
-		case Godot3DClimate::Temperate:
-		default:
-			this->sky_mat->set_sky_top_color(Color(0.20f, 0.48f, 0.88f));
-			this->sky_mat->set_sky_horizon_color(Color(0.72f, 0.85f, 0.96f));
-			this->env_res->set_fog_light_color(Color(0.72f, 0.84f, 0.94f));
-			this->env_res->set_fog_density(0.0016f);
-			if (this->sun_light != nullptr) {
-				this->sun_light->set_color(Color(1.0f, 0.94f, 0.84f));
-				this->sun_light->set_param(Light3D::PARAM_ENERGY, 1.56f);
-			}
-			if (this->fill_light != nullptr) {
-				this->fill_light->set_color(Color(0.64f, 0.80f, 1.0f));
-				this->fill_light->set_param(Light3D::PARAM_ENERGY, 0.30f);
-			}
-			break;
+	const ClimateBaseAtmosphere base = GetClimateBaseAtmosphere(climate);
+
+	Color sky_top = base.sky_top
+		.lerp(Color(0.32f, 0.52f, 0.80f), sw.winter * 0.42f)
+		.lerp(Color(0.22f, 0.54f, 0.93f), sw.spring * 0.20f)
+		.lerp(Color(0.28f, 0.48f, 0.78f), sw.autumn * 0.26f);
+	Color sky_hor = base.sky_horizon
+		.lerp(Color(0.84f, 0.89f, 0.96f), sw.winter * 0.46f)
+		.lerp(Color(0.76f, 0.88f, 0.97f), sw.spring * 0.18f)
+		.lerp(Color(0.85f, 0.79f, 0.69f), sw.autumn * 0.34f);
+	Color fog_col = base.fog_color
+		.lerp(Color(0.84f, 0.89f, 0.95f), sw.winter * 0.46f)
+		.lerp(Color(0.75f, 0.87f, 0.96f), sw.spring * 0.15f)
+		.lerp(Color(0.84f, 0.79f, 0.70f), sw.autumn * 0.34f);
+	float fog_dens = std::max(0.0008f, base.fog_density + 0.00055f * sw.winter - 0.00015f * sw.spring + 0.00025f * sw.autumn);
+
+	this->sky_mat->set_sky_top_color(sky_top);
+	this->sky_mat->set_sky_horizon_color(sky_hor);
+	this->env_res->set_fog_light_color(fog_col);
+	this->env_res->set_fog_density(fog_dens);
+
+	// Soften glow & exposure subtly in deep snow so sunlit snow stays crisp and never blows out
+	this->env_res->set_tonemap_exposure(0.98f - 0.05f * sw.winter);
+	this->env_res->set_glow_intensity(0.38f - 0.10f * sw.winter);
+	this->env_res->set_glow_hdr_bleed_threshold(1.08f + 0.18f * sw.winter);
+
+	if (this->sun_light != nullptr) {
+		float sun_pitch = -36.0f + sw.winter * 6.0f - sw.spring * 1.5f + sw.autumn * 4.5f;
+		float sun_yaw = 42.0f - sw.winter * 12.0f + sw.autumn * 10.0f;
+		this->sun_light->set_rotation_degrees(Vector3(sun_pitch, sun_yaw, 0.0f));
+		Color sun_col = base.sun_color
+			.lerp(Color(0.95f, 0.96f, 1.00f), sw.winter * 0.42f)
+			.lerp(Color(1.00f, 0.95f, 0.87f), sw.spring * 0.18f)
+			.lerp(Color(1.00f, 0.86f, 0.68f), sw.autumn * 0.42f);
+		float sun_en = base.sun_energy * (1.0f - 0.10f * sw.winter - 0.03f * sw.autumn);
+		this->sun_light->set_color(sun_col);
+		this->sun_light->set_param(Light3D::PARAM_ENERGY, sun_en);
+	}
+	if (this->fill_light != nullptr) {
+		Color fill_col = base.fill_color
+			.lerp(Color(0.70f, 0.84f, 1.00f), sw.winter * 0.45f)
+			.lerp(Color(0.72f, 0.82f, 0.96f), sw.autumn * 0.20f);
+		this->fill_light->set_color(fill_col);
+		this->fill_light->set_param(Light3D::PARAM_ENERGY, base.fill_energy + 0.06f * sw.winter);
 	}
 }
 
@@ -3756,6 +4255,7 @@ void OpenTTDWorld3D::sync_from_openttd(double delta)
 	Godot3DCollectSubViewports(this->active_subviewports);
 	this->UpdateChunksAroundCamera();
 	this->UpdateVehicles(delta);
+	this->UpdateSeasonVisuals(delta);
 	UpdateWorldLife(this, this->get_instance_id(), this->cam_target, this->cam_distance, this->underground_view_enabled, delta);
 	this->UpdateMetroTrains(delta);
 	this->UpdateSubViewports(delta);

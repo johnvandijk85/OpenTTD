@@ -3,6 +3,12 @@ render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
 uniform float grid_strength : hint_range(0.0, 0.25) = 0.0;
 uniform float detail_strength : hint_range(0.0, 0.5) = 0.28;
+uniform float season_phase = 0.45;
+uniform float season_winter = 0.0;
+uniform float season_spring = 0.0;
+uniform float season_summer = 1.0;
+uniform float season_autumn = 0.0;
+uniform float crop_growth = 1.0;
 
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
@@ -84,7 +90,7 @@ void fragment() {
 	float wind_ripple = sin(dot(wp, wind_dir) * 3.8 - t * 2.8 + n_mid * 3.0) * 0.5 + 0.5;
 
 	if (mat_id == 0) {
-		// Natural Grass / Meadow / Roughland — multi-scale meadow patches + gentle animated breeze sheen
+		// Natural Grass / Meadow / Roughland — multi-scale meadow patches + seasonal shifts + gentle breeze sheen
 		float blades = mix(0.5, value_noise(wp * 28.0 + vec2(wind_gust * 0.06, 0.0)), nyq_ultra);
 		float n_region = fbm(wp * 0.12);
 		float n_patch = fbm(wp * 0.85 + vec2(9.4, 21.2));
@@ -93,10 +99,14 @@ void fragment() {
 		vec3 clover_tint = base_col * vec3(0.92, 1.12, 0.82);
 		col = mix(deep_grass, warm_grass, clamp(n_macro * 0.58 + n_region * 0.42, 0.0, 1.0));
 		col = mix(col, clover_tint, smoothstep(0.56, 0.82, n_patch) * 0.28);
+		// Seasonal meadow tinting (spring fresh emerald, summer lush deep green, autumn olive-gold)
+		vec3 spring_tint = mix(vec3(1.0), vec3(0.93, 1.14, 0.88), season_spring * 0.62);
+		vec3 autumn_tint = mix(vec3(1.0), vec3(1.16, 0.94, 0.60), season_autumn * 0.66);
+		col *= spring_tint * autumn_tint;
 		col *= 1.0 + ((blades - 0.5) * 0.24 + (n_mid - 0.5) * 0.22) * detail_strength * 2.2;
 		// Subtle drifting wind-wave sheen across meadows
 		float wind_sheen = mix(0.96, 1.065, wind_gust * 0.70 + wind_ripple * 0.30 * nyq_mid) * smoothstep(0.55, 0.90, up_factor);
-		col *= mix(1.0, wind_sheen, 0.85);
+		col *= mix(1.0, wind_sheen, 0.85 * (1.0 - season_winter * 0.75));
 		if (v_detail > 0.4) {
 			// Roughland sandy soil, pebbles & scrub tufts
 			float soil = smoothstep(0.50, 0.76, n_mid);
@@ -104,29 +114,52 @@ void fragment() {
 			col = mix(col, vec3(0.16, 0.12, 0.075), soil * 0.58);
 			col = mix(col, vec3(0.17, 0.14, 0.10), heather * 0.26);
 		} else {
-			// Smooth circular anti-aliased meadow wildflower flecks (yellow, cream & faint lavender)
+			// Smooth circular anti-aliased meadow wildflower flecks (boosted pastel clusters in spring, fallen leaves in autumn)
 			vec2 fuv = fract(wp * 11.0) - vec2(0.5);
 			float flower_cell = hash21(floor(wp * 11.0));
-			float f_mask = step(0.952, flower_cell) * step(0.52, blades) * nyq_fine;
+			float fl_thresh = mix(0.952, 0.905, season_spring) + season_winter * 0.06;
+			float f_mask = step(fl_thresh, flower_cell) * step(0.48, blades) * nyq_fine * (1.0 - season_winter);
 			float circle = 1.0 - smoothstep(0.22 - fw * 11.0, 0.22 + fw * 11.0, length(fuv));
-			vec3 fl_col = flower_cell > 0.985 ? vec3(0.76, 0.74, 0.64) : (flower_cell > 0.972 ? vec3(0.52, 0.42, 0.60) : vec3(0.62, 0.52, 0.16));
-			col = mix(col, fl_col, 0.52 * f_mask * circle);
+			vec3 fl_col = flower_cell > 0.978 ? vec3(0.76, 0.74, 0.68)
+				: (flower_cell > 0.958 ? vec3(0.68, 0.46, 0.56)
+				: (flower_cell > 0.935 ? vec3(0.54, 0.44, 0.66) : vec3(0.64, 0.53, 0.16)));
+			col = mix(col, fl_col, (0.50 + 0.12 * season_spring) * f_mask * circle);
+			if (season_autumn > 0.08) {
+				vec2 luv = fract(wp * 9.5 + vec2(3.1, 7.4)) - vec2(0.5);
+				float leaf_cell = hash21(floor(wp * 9.5 + vec2(3.1, 7.4)));
+				float l_mask = step(0.86, leaf_cell) * nyq_fine * season_autumn;
+				float l_dot = 1.0 - smoothstep(0.20 - fw * 9.5, 0.20 + fw * 9.5, length(luv));
+				vec3 l_col = leaf_cell > 0.95 ? vec3(0.44, 0.11, 0.04) : (leaf_cell > 0.91 ? vec3(0.56, 0.24, 0.04) : vec3(0.58, 0.40, 0.06));
+				col = mix(col, l_col, 0.58 * l_mask * l_dot);
+			}
 		}
 		bump = noise_grad(wp * 13.0, 0.15) * 0.10 * nyq_fine + noise_grad(wp * 2.5, 0.25) * 0.06 * nyq_mid;
 		rough = mix(0.84, 0.94, blades) - wind_gust * 0.05;
 		spec = 0.28 + wind_gust * 0.08;
 	} else if (mat_id == 1) {
-		// Farm Fields with directional plowed furrows, crop stalks & gentle wind ripples
+		// Farm Fields with directional plowed furrows, seasonal crop growth cycle & gentle wind ripples
 		float coord = (v_detail < 0.4) ? (wp.x + wp.y * 0.35) : (wp.y - wp.x * 0.35);
 		float nyq_furrow = 1.0 - smoothstep(0.06, 0.18, fwidth(coord) * 4.5);
 		float furrow = (sin(coord * 28.0) + 0.18 * sin(coord * 56.0)) * nyq_furrow;
 		float df = cos(coord * 28.0) * nyq_furrow;
 		float stalk = (value_noise(wp * 32.0) - 0.5) * nyq_ultra;
 		float crop_wave = mix(0.95, 1.09, wind_gust * 0.62 + wind_ripple * 0.38 * nyq_mid);
-		col = base_col * (0.85 + 0.24 * furrow + (n_fine - 0.5) * 0.14 + stalk * 0.12) * crop_wave;
-		bump = ((v_detail < 0.4) ? vec2(df, df * 0.35) : vec2(-df * 0.35, df)) * 0.16;
-		rough = clamp(0.90 - 0.14 * furrow - wind_gust * 0.04, 0.70, 0.96);
-		spec = 0.30 + wind_gust * 0.06;
+
+		vec3 damp_soil = vec3(0.11, 0.075, 0.045) * (0.84 + 0.28 * furrow + (n_fine - 0.5) * 0.16);
+		vec3 spring_sprout = vec3(0.12, 0.34, 0.06) * (0.86 + 0.26 * furrow + stalk * 0.16);
+		vec3 summer_crop = base_col * (0.85 + 0.24 * furrow + (n_fine - 0.5) * 0.14 + stalk * 0.12) * crop_wave;
+		vec3 autumn_stubble = mix(vec3(0.13, 0.09, 0.05), vec3(0.42, 0.30, 0.09), clamp(0.42 + 0.48 * furrow, 0.0, 1.0)) * (0.90 + (n_fine - 0.5) * 0.18);
+
+		float row_band = smoothstep(-0.35, 0.65, furrow);
+		vec3 growing_col = mix(damp_soil, spring_sprout, clamp(crop_growth * 1.8, 0.0, 1.0) * (0.28 + 0.72 * row_band));
+		growing_col = mix(growing_col, summer_crop, smoothstep(0.32, 0.90, crop_growth));
+		col = mix(growing_col, autumn_stubble, season_autumn * 0.85);
+		// Retain crisp bare soil furrow look in deep winter before snow cover
+		col = mix(col, damp_soil, season_winter * (1.0 - smoothstep(0.05, 0.35, crop_growth)) * 0.75);
+
+		bump = ((v_detail < 0.4) ? vec2(df, df * 0.35) : vec2(-df * 0.35, df)) * 0.18;
+		rough = clamp(0.92 - 0.12 * furrow - wind_gust * 0.04 * crop_growth, 0.72, 0.96);
+		spec = 0.28 + wind_gust * 0.06 * crop_growth;
 	} else if (mat_id == 2) {
 		// Rocky Ground: fractured granite strata, mineral veins & lichen
 		float crack_n = abs(fbm(wp * 3.1) - 0.5) * 2.0;
@@ -274,6 +307,58 @@ void fragment() {
 		col = mix(col, alpine_rock, shed * 0.82);
 		bump += noise_grad(wp * 9.0, 0.15) * shed * 0.18 * nyq_fine;
 		rough = mix(rough, 0.78, shed);
+	}
+
+	// Dynamic seasonal snow blanket (strictly 0 on Tropic/Toyland; keeps cliffs, roads & rails readable!)
+	if (season_winter > 0.01 && mat_id != 3 && mat_id != 8) {
+		float snow_noise = fbm(wp * 1.65 + vec2(4.1, 8.7));
+		float snow_drift = sin(wp.x * 3.1 + wp.y * 2.0 + n_mid * 2.8) * 0.5 + 0.5;
+		float slope_keep = smoothstep(0.42, 0.14, slope);
+		float patch_m = smoothstep(0.86 - season_winter * 0.84, 1.02 - season_winter * 0.52, snow_noise * 0.58 + n_macro * 0.42);
+		float w_cov = 0.0;
+		if (mat_id == 0) {
+			// Grass & roughland catch full crisp winter blanket (roughland slightly patchier)
+			w_cov = patch_m * slope_keep * (v_detail > 0.4 ? 0.82 : 0.96);
+		} else if (mat_id == 1) {
+			// Farm fields: snow settles in furrow troughs, ridges subtly peek in mild winter
+			float f_coord = (v_detail < 0.4) ? (wp.x + wp.y * 0.35) : (wp.y - wp.x * 0.35);
+			float fur_w = smoothstep(0.15, 0.85, sin(f_coord * 28.0) * 0.5 + 0.5);
+			w_cov = patch_m * slope_keep * mix(0.68, 0.96, fur_w * (1.0 - season_winter) + season_winter);
+		} else if (mat_id == 2) {
+			// Rocky ground keeps dark granite ridges visible while snow clings to crevices & flat ledges
+			w_cov = patch_m * slope_keep * (0.48 + 0.24 * n_mid);
+		} else if (mat_id == 4) {
+			// Beach/sand: light drift above waterline; wet shore stays dark
+			float dry_m = smoothstep(0.08, 0.26, v_world_pos.y);
+			w_cov = patch_m * slope_keep * 0.48 * dry_m;
+		} else if (mat_id == 5) {
+			// Urban paving/sidewalks: light frosted dusting along cobbles
+			w_cov = patch_m * 0.36;
+		} else if (mat_id == 6) {
+			// Asphalt roads/tarmac kept mostly cleared & readable, light slushy frost edges only
+			float edge_frost = smoothstep(0.56, 0.90, snow_noise);
+			w_cov = edge_frost * season_winter * 0.14;
+		} else if (mat_id == 7) {
+			// Rail ballast gets light snow tucked between pebbles; retaining walls stay stone
+			w_cov = (v_detail > 0.5 ? 0.38 : 0.0) * patch_m;
+		} else if (mat_id == 9) {
+			// Sleepers lightly frosted; polished steel rails & crisp markings stay readable
+			w_cov = (v_detail > 0.2 && v_detail <= 0.6) ? (patch_m * 0.24) : 0.0;
+		}
+		w_cov = clamp(w_cov * smoothstep(0.01, 0.25, season_winter), 0.0, 0.96);
+		if (w_cov > 0.005) {
+			vec3 w_hollow = vec3(0.46, 0.53, 0.66);
+			vec3 w_crest = vec3(0.64, 0.69, 0.77);
+			vec3 w_snow = mix(w_hollow, w_crest, snow_drift * 0.72 + n_fine * 0.28);
+			vec2 wg_uv = fract(wp * 30.0) - vec2(0.5);
+			float wg_cell = hash21(floor(wp * 30.0));
+			float wg_dot = 1.0 - smoothstep(0.16, 0.34, length(wg_uv));
+			float wg_spark = step(0.965, wg_cell) * (0.5 + 0.5 * sin(t * 2.1 + wg_cell * 50.0)) * wg_dot * nyq_ultra;
+			col = mix(col, w_snow, w_cov);
+			bump = mix(bump, noise_grad(wp * 3.4, 0.22) * 0.06 * nyq_mid, w_cov * 0.75);
+			rough = mix(rough, mix(0.62, 0.20, wg_spark), w_cov);
+			spec = mix(spec, mix(0.40, 0.85, wg_spark), w_cov);
+		}
 	}
 
 	// Subtle drifting cloud-shadow modulation across the entire landscape (never dark/muddy!)

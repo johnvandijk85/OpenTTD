@@ -171,6 +171,9 @@ struct Godot3DWorldMeta {
 	uint8_t snow_line_height = 255;
 	uint32_t tick_counter = 0;
 	int32_t calendar_year = 1950;
+	int32_t calendar_month = 0;   ///< 0=Jan .. 11=Dec
+	int32_t calendar_day = 1;     ///< 1..31
+	float season_phase = 0.0f;    ///< [0.0, 1.0): 0.0=Jan 1, ~0.25=Apr 1, ~0.50=Jul 1, ~0.75=Oct 1
 	bool has_valid_map = false;
 	bool camera_jump_pending = false;
 	float jump_target_gx = 0.0f;

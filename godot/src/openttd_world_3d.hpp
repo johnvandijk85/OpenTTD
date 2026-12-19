@@ -75,6 +75,9 @@ public:
 	int open_urbanist_window(int mode, int arg1, int arg2);
 	godot::Dictionary get_tile_info(int tx, int ty) const;
 	bool is_world_ready() const { return this->meta.has_valid_map; }
+	void set_season_override(float phase);
+	float get_season_phase() const;
+	godot::String get_season_name() const;
 
 	/* Underground Metro 3D View, Builder Tools & API */
 	void set_underground_view(bool enabled, int active_level = 0);
@@ -176,6 +179,7 @@ private:
 	void SetupSubViewports();
 	void SetupSelectionHighlight();
 	void UpdateClimateVisuals(Godot3DClimate climate);
+	void UpdateSeasonVisuals(double delta);
 
 	void ClearAllChunks();
 	void UpdateChunksAroundCamera();
@@ -305,6 +309,9 @@ private:
 
 	Godot3DWorldMeta meta{};
 	Godot3DClimate last_climate = static_cast<Godot3DClimate>(255);
+	float season_override = -1.0f;
+	float current_season_phase = 0.45f;
+	float last_pushed_season_phase = -1.0f;
 	uint32_t last_map_generation = 0;
 	uint32_t frame_seq = 0;
 	int chunks_rebuilt_total = 0;

@@ -1398,7 +1398,15 @@ bool Godot3DGetWorldMeta(Godot3DWorldMeta &out, bool consume_jump)
 		out.climate = static_cast<Godot3DClimate>(std::clamp<int>(static_cast<int>(_settings_game.game_creation.landscape), 0, 3));
 		out.snow_line_height = (out.climate == Godot3DClimate::Arctic) ? GetSnowLine() : 255;
 		out.tick_counter = static_cast<uint32_t>(TimerGameTick::counter);
-		out.calendar_year = TimerGameCalendar::year.base();
+		const TimerGameCalendar::YearMonthDay ymd = TimerGameCalendar::ConvertDateToYMD(TimerGameCalendar::date);
+		out.calendar_year = ymd.year.base();
+		out.calendar_month = static_cast<int32_t>(ymd.month);
+		out.calendar_day = static_cast<int32_t>(ymd.day);
+		const int32_t year_start = TimerGameCalendar::DateAtStartOfYear(ymd.year).base();
+		const int32_t days_in_year = TimerGameCalendar::IsLeapYear(ymd.year) ? CalendarTime::DAYS_IN_LEAP_YEAR : CalendarTime::DAYS_IN_YEAR;
+		const float day_of_year = static_cast<float>(TimerGameCalendar::date.base() - year_start) +
+			static_cast<float>(TimerGameCalendar::date_fract) / static_cast<float>(Ticks::DAY_TICKS);
+		out.season_phase = std::clamp(day_of_year / static_cast<float>(days_in_year), 0.0f, 0.9999f);
 
 		if (consume_jump) {
 			out.camera_jump_pending = _godot_3d_camera_jump_pending.exchange(false);

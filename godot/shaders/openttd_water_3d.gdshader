@@ -4,6 +4,12 @@ render_mode blend_mix, depth_draw_opaque, cull_back, specular_schlick_ggx;
 uniform vec3 shallow_colour : source_color = vec3(0.04, 0.24, 0.36);
 uniform vec3 deep_colour : source_color = vec3(0.015, 0.075, 0.17);
 uniform float wave_strength : hint_range(0.0, 0.30) = 0.09;
+uniform float season_phase = 0.45;
+uniform float season_winter = 0.0;
+uniform float season_spring = 0.0;
+uniform float season_summer = 1.0;
+uniform float season_autumn = 0.0;
+uniform float crop_growth = 1.0;
 
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
@@ -147,33 +153,45 @@ void fragment() {
 	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.4);
 	float crest = smoothstep(0.58, 0.95, 0.5 + 0.48 * h);
 
-	// Rich depth tint: deep open-sea sapphire to clear shallow coastal turquoise
+	// Rich depth tint: deep open-sea sapphire to clear shallow coastal turquoise + seasonal tint
 	vec3 deep_mix = mix(deep_colour, shallow_colour, clamp(0.34 - 0.28 * h + shallow_mask * 0.54, 0.0, 1.0));
-	vec3 turquoise_lift = vec3(0.055, 0.36, 0.42);
+	vec3 turquoise_lift = mix(vec3(0.055, 0.36, 0.42), vec3(0.045, 0.35, 0.38), season_spring * 0.65);
 	vec3 base_water = mix(srgb_to_linear(COLOR.rgb) * 0.48, deep_mix, 0.74);
-	base_water = mix(base_water, turquoise_lift, shallow_mask * 0.32);
+	base_water = mix(base_water, turquoise_lift, shallow_mask * (0.32 + 0.06 * season_spring));
+	// Autumn shifts subtly cooler steel-slate; winter shifts crisp icy-blue without freezing rivers solid
+	base_water = mix(base_water, vec3(0.032, 0.12, 0.21), season_autumn * 0.28 * (1.0 - rapids * 0.5));
+	base_water = mix(base_water, vec3(0.055, 0.18, 0.30), season_winter * 0.42 * (1.0 - rapids * 0.55));
 	base_water = mix(base_water, vec3(0.09, 0.42, 0.54), rapids * 0.58);
-	base_water += vec3(0.06, 0.14, 0.15) * caustics * (1.0 - whitewater * 0.7);
+	base_water += vec3(0.06, 0.14, 0.15) * caustics * (1.0 - whitewater * 0.7) * (1.0 - season_winter * 0.55);
+
+	// Thin crystalline winter frost/slush rim near calm coasts & canals (never blocks rapid waterfalls!)
+	float canal_mask = smoothstep(0.128, 0.142, COLOR.r) * (1.0 - smoothstep(0.152, 0.165, COLOR.r));
+	float ice_n = vnoise(p * 3.8 + vec2(2.7, 9.3));
+	float ice_n2 = vnoise(p * 9.5 - vec2(5.1, 1.4));
+	float shore_ice = smoothstep(0.62 - season_winter * 0.28, 0.86 - season_winter * 0.12, ice_n * 0.60 + ice_n2 * 0.40 * nyq4)
+		* max(coast_mask * 0.85, canal_mask * 0.65) * (1.0 - smoothstep(0.04, 0.28, rapids)) * smoothstep(0.18, 0.85, season_winter);
 
 	// Capped Fresnel sky reflection keeps far ocean sapphire-blue (prevents grazing silver-white washout)
 	vec3 sky_refl = sky_env_reflection(refl_w);
 	float fres_w = min(fresnel * 0.36, 0.24) * (1.0 - whitewater * 0.68);
 	vec3 col = mix(base_water, sky_refl, fres_w);
 	col = mix(col, vec3(0.16, 0.50, 0.58), crest * (0.11 + 0.08 * shallow_mask) * bump_fade * (1.0 - whitewater));
+	col = mix(col, vec3(0.62, 0.74, 0.86), shore_ice * 0.72);
 	col = mix(col, vec3(0.84, 0.91, 0.96), whitewater);
 
 	// Smooth organic Nyquist-safe ripple sparkle roughness modulation for crisp sun glints
 	float gl_a = sin(dot(p, vec2(17.3, 11.7)) + t * 2.9);
 	float gl_b = sin(dot(p, vec2(-13.1, 19.4)) - t * 3.4);
 	float gl_c = vnoise(p * 12.5 + vec2(t * 1.1, -t * 0.9));
-	float sparkle = smoothstep(0.84, 0.99, (gl_a * gl_b * 0.5 + 0.5) * 0.55 + gl_c * 0.45) * smoothstep(0.28, 0.80, crest) * nyq5 * (1.0 - whitewater);
+	float sparkle = smoothstep(0.84, 0.99, (gl_a * gl_b * 0.5 + 0.5) * 0.55 + gl_c * 0.45) * smoothstep(0.28, 0.80, crest) * nyq5 * (1.0 - whitewater) * (1.0 - shore_ice);
 
+	float surf_mix = clamp(whitewater + shore_ice * 0.65, 0.0, 1.0);
 	ALBEDO = clamp(col, 0.0, 1.0);
-	ROUGHNESS = mix(mix(0.075, 0.028, sparkle), 0.64, whitewater);
-	METALLIC = mix(0.06, 0.02, whitewater);
-	SPECULAR = mix(0.76, 0.34, whitewater);
-	CLEARCOAT = mix(0.42, 0.0, whitewater);
-	CLEARCOAT_ROUGHNESS = mix(0.045, 0.35, whitewater);
+	ROUGHNESS = mix(mix(0.075, 0.028, sparkle), 0.60, surf_mix);
+	METALLIC = mix(0.06, 0.02, surf_mix);
+	SPECULAR = mix(0.76, 0.36, surf_mix);
+	CLEARCOAT = mix(0.42, 0.0, surf_mix);
+	CLEARCOAT_ROUGHNESS = mix(0.045, 0.35, surf_mix);
 	EMISSION = vec3(0.14, 0.18, 0.22) * sparkle * (0.5 + min(fresnel, 0.7) * 0.6);
-	ALPHA = mix(mix(0.95, 0.89, shallow_mask * 0.65), 0.99, whitewater);
+	ALPHA = mix(mix(0.95, 0.89, shallow_mask * 0.65), 0.99, surf_mix);
 }
