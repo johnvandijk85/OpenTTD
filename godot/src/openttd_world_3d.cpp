@@ -5929,26 +5929,230 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 					buildings.add_prism_cone(tile_center + Vector3(0, 1.08f, 0), 0.125f, 0.125f, 0.17f, 10, Color(1.0f, 0.94f, 0.48f), 6.0f, 0.95f);
 					buildings.add_prism_cone(tile_center + Vector3(0, 1.25f, 0), 0.155f, 0.015f, 0.15f, 10, red_c, 2.0f, 0.8f);
 					buildings.add_box(tile_center + Vector3(0, 1.45f, 0), Vector3(0.016f, 0.12f, 0.016f), iron_c, 5.0f, 0.8f);
-				} else { // Company HQ / Plaza: granite terrace, shrubs, flagpole pennant, pilasters, glass entrance canopy & rooftop skylight
-					Color own_col = RgbToColor(td.owner_rgb);
-					Color stone_c(0.76f, 0.74f, 0.70f);
-					Color wall_c = own_col.lerp(Color(0.84f, 0.86f, 0.90f), 0.44f);
-					buildings.add_box(tile_center + Vector3(0, 0.05f, 0), Vector3(0.84f, 0.10f, 0.84f), stone_c, 7.0f, 0.0f);
-					buildings.add_box(tile_center + Vector3(0, 0.40f, 0), Vector3(0.58f, 0.60f, 0.58f), wall_c, 1.0f, 0.2f);
-					// Corner architectural pilasters & glazed entrance canopy
+				} else if (td.extra_id == 2) { // Company-funded town statue: stepped granite plinth + bronze obelisk/figure + corner hedges
+					Color stone_c(0.72f, 0.70f, 0.66f);
+					Color dark_stone(0.50f, 0.49f, 0.46f);
+					Color bronze_c(0.62f, 0.48f, 0.24f);
+					buildings.add_box(tile_center + Vector3(0, 0.03f, 0), Vector3(0.74f, 0.06f, 0.74f), stone_c, 7.0f, 0.0f);
+					buildings.add_box(tile_center + Vector3(0, 0.10f, 0), Vector3(0.46f, 0.08f, 0.46f), dark_stone, 7.0f, 0.0f);
+					buildings.add_box(tile_center + Vector3(0, 0.28f, 0), Vector3(0.28f, 0.30f, 0.28f), stone_c, 7.0f, 0.0f);
+					buildings.add_box(tile_center + Vector3(0, 0.44f, 0), Vector3(0.32f, 0.04f, 0.32f), dark_stone, 7.0f, 0.0f);
+					buildings.add_prism_cone(tile_center + Vector3(0, 0.46f, 0), 0.065f, 0.045f, 0.18f, 8, bronze_c, 5.0f, 0.8f);
+					buildings.add_box(tile_center + Vector3(0, 0.66f, 0), Vector3(0.085f, 0.18f, 0.065f), bronze_c, 5.0f, 0.8f);
+					buildings.add_prism_cone(tile_center + Vector3(0, 0.75f, 0), 0.042f, 0.032f, 0.08f, 8, bronze_c, 5.0f, 0.8f);
 					for (int sx : {-1, 1}) {
 						for (int sz : {-1, 1}) {
-							buildings.add_box(tile_center + Vector3(sx * 0.295f, 0.40f, sz * 0.295f), Vector3(0.055f, 0.61f, 0.055f), stone_c, 7.0f, 0.0f);
+							buildings.add_foliage_cluster(tile_center + Vector3(sx * 0.28f, 0.10f, sz * 0.28f), 0.065f, 0.055f, 0.065f, 6, Color(0.18f, 0.44f, 0.16f), 3.0f);
 						}
 					}
-					buildings.add_box(tile_center + Vector3(0, 0.24f, 0.34f), Vector3(0.26f, 0.03f, 0.14f), Color(0.32f, 0.58f, 0.78f), 6.0f, 0.2f);
-					buildings.add_pitched_roof(tile_center + Vector3(0, 0.70f, 0), 0.64f, 0.64f, 0.18f, true, own_col, 2.0f, 0.52f);
-					buildings.add_box(tile_center + Vector3(0, 0.82f, 0), Vector3(0.28f, 0.07f, 0.18f), Color(0.45f, 0.70f, 0.88f), 6.0f, 0.2f);
-					// Twin corner shrubs & company flagpole with pennant
-					buildings.add_foliage_cluster(tile_center + Vector3(-0.34f, 0.14f, 0.34f), 0.068f, 0.058f, 0.068f, 6, Color(0.18f, 0.46f, 0.16f), 3.0f);
-					buildings.add_foliage_cluster(tile_center + Vector3( 0.34f, 0.14f, 0.34f), 0.068f, 0.058f, 0.068f, 6, Color(0.18f, 0.46f, 0.16f), 3.0f);
-					buildings.add_box(tile_center + Vector3(0.34f, 0.42f, -0.34f), Vector3(0.018f, 0.68f, 0.018f), Color(0.84f, 0.86f, 0.88f), 5.0f, 0.8f);
-					buildings.add_box(tile_center + Vector3(0.41f, 0.69f, -0.34f), Vector3(0.14f, 0.085f, 0.012f), own_col, 0.0f);
+				} else if (td.extra_id == 3) { // Owned land sign: corner boundary posts + company placard
+					Color own_col = RgbToColor(td.owner_rgb);
+					Color post_c(0.56f, 0.44f, 0.28f);
+					for (int sx : {-1, 1}) {
+						for (int sz : {-1, 1}) {
+							buildings.add_box(tile_center + Vector3(sx * 0.42f, 0.06f, sz * 0.42f), Vector3(0.04f, 0.12f, 0.04f), post_c, 4.0f, 0.72f);
+						}
+					}
+					buildings.add_box(tile_center + Vector3(0, 0.11f, 0), Vector3(0.03f, 0.22f, 0.03f), Color(0.32f, 0.34f, 0.38f), 5.0f, 0.8f);
+					buildings.add_box(tile_center + Vector3(0, 0.21f, 0), Vector3(0.24f, 0.13f, 0.028f), own_col, 5.0f, 0.1f);
+					buildings.add_box(tile_center + Vector3(0, 0.21f, 0.018f), Vector3(0.18f, 0.05f, 0.008f), Color(0.92f, 0.92f, 0.90f), 5.0f, 0.1f);
+				} else if (td.extra_id == 4) { // Unified 2x2 Company HQ (5 upgrade levels 0..4!)
+					Color own_col = RgbToColor(td.owner_rgb);
+					Color brand_dark = own_col.lerp(Color(0.10f, 0.12f, 0.16f), 0.45f);
+					Color brand_soft = own_col.lerp(Color(0.86f, 0.88f, 0.92f), 0.55f);
+					Color stone_c(0.76f, 0.74f, 0.70f);
+					Color dark_stone(0.46f, 0.46f, 0.48f);
+					Color plaza_c(0.68f, 0.67f, 0.64f);
+					Color metal_c(0.24f, 0.27f, 0.32f);
+					Color chrome_c(0.78f, 0.81f, 0.85f);
+					Color glass_dark(0.18f, 0.32f, 0.46f);
+					Color lobby_glow(0.78f, 0.64f, 0.36f);
+					Color pool_c(0.16f, 0.48f, 0.66f);
+					Color hedge_c(0.18f, 0.45f, 0.17f);
+					Color beacon_c(1.0f, 0.16f, 0.12f);
+
+					uint32_t qx = td.variant & 1u;
+					uint32_t qy = (td.variant >> 1) & 1u;
+					int hq_lvl = static_cast<int>((td.variant >> 2) & 0x7u);
+					if (hq_lvl > 4) hq_lvl = 4;
+
+					// Continuous paved granite plaza slab emitted per quadrant so foundation & seams sit flush
+					buildings.add_box(tile_center + Vector3(0, 0.032f, 0), Vector3(0.98f, 0.064f, 0.98f), plaza_c, 7.0f, 0.0f);
+					if (qx == 0) buildings.add_box(tile_center + Vector3(-0.47f, 0.048f, 0), Vector3(0.05f, 0.032f, 0.98f), stone_c, 7.0f, 0.0f);
+					else buildings.add_box(tile_center + Vector3(0.47f, 0.048f, 0), Vector3(0.05f, 0.032f, 0.98f), stone_c, 7.0f, 0.0f);
+					if (qy == 0) buildings.add_box(tile_center + Vector3(0, 0.048f, -0.47f), Vector3(0.98f, 0.032f, 0.05f), stone_c, 7.0f, 0.0f);
+					else buildings.add_box(tile_center + Vector3(0, 0.048f, 0.47f), Vector3(0.98f, 0.032f, 0.05f), stone_c, 7.0f, 0.0f);
+
+					// Build unified 2x2 HQ landmark once from the northern origin tile (qx=0, qy=0)
+					if (qx == 0 && qy == 0) {
+						Vector3 c = tile_center + Vector3(0.5f, 0.064f, 0.5f); // Center of the 2x2 campus on top of plaza
+						auto add_hq_flagpole = [&](float fx, float fz, float fh, const Color &flag_c) {
+							buildings.add_box(c + Vector3(fx, 0.025f, fz), Vector3(0.06f, 0.05f, 0.06f), dark_stone, 7.0f, 0.0f);
+							buildings.add_box(c + Vector3(fx, fh * 0.5f, fz), Vector3(0.020f, fh, 0.020f), chrome_c, 5.0f, 0.8f);
+							buildings.add_box(c + Vector3(fx + 0.075f, fh - 0.05f, fz), Vector3(0.14f, 0.082f, 0.014f), flag_c, 5.0f, 0.1f);
+							buildings.add_box(c + Vector3(fx, fh + 0.018f, fz), Vector3(0.032f, 0.032f, 0.032f), Color(0.90f, 0.78f, 0.34f), 5.0f, 0.8f);
+						};
+						auto add_hq_car = [&](float cx, float cz, const Color &car_c, bool along_z) {
+							Vector3 body_sz = along_z ? Vector3(0.095f, 0.048f, 0.19f) : Vector3(0.19f, 0.048f, 0.095f);
+							Vector3 cab_sz = along_z ? Vector3(0.084f, 0.040f, 0.105f) : Vector3(0.105f, 0.040f, 0.084f);
+							buildings.add_box(c + Vector3(cx, 0.032f, cz), body_sz, car_c, 5.0f, 0.1f);
+							buildings.add_box(c + Vector3(cx, 0.070f, cz), cab_sz, Color(0.18f, 0.28f, 0.38f), 6.0f, 0.2f);
+						};
+						auto add_hq_fountain = [&](float fx, float fz, float fw, float fd) {
+							buildings.add_box(c + Vector3(fx, 0.032f, fz), Vector3(fw, 0.064f, fd), stone_c, 7.0f, 0.0f);
+							buildings.add_box(c + Vector3(fx, 0.060f, fz), Vector3(fw - 0.08f, 0.020f, fd - 0.08f), pool_c, 6.0f, 0.2f);
+							buildings.add_prism_cone(c + Vector3(fx, 0.065f, fz), 0.032f, 0.020f, 0.09f, 8, stone_c, 7.0f, 0.0f);
+							buildings.add_prism_cone(c + Vector3(fx, 0.155f, fz), 0.014f, 0.042f, 0.07f, 8, Color(0.84f, 0.94f, 1.0f), 6.0f, 0.2f);
+						};
+						auto add_hq_helipad = [&](float hx, float hy, float hz, float hs) {
+							buildings.add_box(c + Vector3(hx, hy, hz), Vector3(hs, 0.022f, hs), Color(0.24f, 0.26f, 0.30f), 5.0f, 0.1f);
+							float ring_r = hs * 0.39f;
+							for (int s = 0; s < 12; s++) {
+								float a = s * (6.283185f / 12.0f);
+								buildings.add_box(c + Vector3(hx + std::cos(a) * ring_r, hy + 0.014f, hz + std::sin(a) * ring_r), Vector3(0.055f, 0.008f, 0.055f), Color(0.92f, 0.78f, 0.18f), 5.0f, 0.1f);
+							}
+							float bar = hs * 0.34f;
+							buildings.add_box(c + Vector3(hx - bar * 0.36f, hy + 0.015f, hz), Vector3(0.034f, 0.008f, bar), Color(0.94f, 0.94f, 0.92f), 5.0f, 0.1f);
+							buildings.add_box(c + Vector3(hx + bar * 0.36f, hy + 0.015f, hz), Vector3(0.034f, 0.008f, bar), Color(0.94f, 0.94f, 0.92f), 5.0f, 0.1f);
+							buildings.add_box(c + Vector3(hx, hy + 0.015f, hz), Vector3(bar * 0.72f, 0.008f, 0.034f), Color(0.94f, 0.94f, 0.92f), 5.0f, 0.1f);
+							for (int sx : {-1, 1}) {
+								for (int sz : {-1, 1}) {
+									buildings.add_box(c + Vector3(hx + sx * (hs * 0.44f), hy + 0.022f, hz + sz * (hs * 0.44f)), Vector3(0.024f, 0.020f, 0.024f), Color(0.26f, 0.90f, 0.42f), 6.0f, 0.72f);
+								}
+							}
+						};
+
+						// Perimeter planter beds & corner shrubs shared across all HQ tiers
+						for (int sx : {-1, 1}) {
+							buildings.add_box(c + Vector3(sx * 0.72f, 0.035f, 0.72f), Vector3(0.24f, 0.07f, 0.24f), stone_c, 7.0f, 0.0f);
+							buildings.add_foliage_cluster(c + Vector3(sx * 0.72f, 0.13f, 0.72f), 0.10f, 0.09f, 0.10f, 7, hedge_c, 3.0f);
+							buildings.add_box(c + Vector3(sx * 0.72f, 0.035f, -0.72f), Vector3(0.24f, 0.07f, 0.24f), stone_c, 7.0f, 0.0f);
+							buildings.add_foliage_cluster(c + Vector3(sx * 0.72f, 0.13f, -0.72f), 0.09f, 0.08f, 0.09f, 7, hedge_c, 3.0f);
+						}
+
+						if (hq_lvl == 0) {
+							// Level 0: Charming brick 2-story founder pavilion + parking bay + flag
+							buildings.add_box(c + Vector3(0, 0.24f, -0.18f), Vector3(1.16f, 0.48f, 0.76f), Color(0.68f, 0.36f, 0.26f), 0.0f, 0.15f);
+							buildings.add_box(c + Vector3(0, 0.05f, -0.18f), Vector3(1.20f, 0.10f, 0.80f), stone_c, 7.0f, 0.0f);
+							buildings.add_pitched_roof(c + Vector3(0, 0.48f, -0.18f), 1.24f, 0.84f, 0.22f, true, Color(0.28f, 0.31f, 0.37f), 2.0f, 0.52f);
+							buildings.add_box(c + Vector3(0, 0.21f, 0.23f), Vector3(0.36f, 0.038f, 0.18f), own_col, 5.0f, 0.1f);
+							buildings.add_box(c + Vector3(0, 0.11f, 0.205f), Vector3(0.26f, 0.20f, 0.024f), lobby_glow, 6.0f, 0.72f);
+							buildings.add_box(c + Vector3(0, 0.11f, 0.22f), Vector3(0.022f, 0.20f, 0.018f), metal_c, 5.0f, 0.1f);
+							// Chimneys, company parking pad & executive cars
+							buildings.add_box(c + Vector3(-0.42f, 0.62f, -0.26f), Vector3(0.10f, 0.22f, 0.10f), stone_c, 7.0f, 0.0f);
+							buildings.add_box(c + Vector3(-0.45f, 0.008f, 0.48f), Vector3(0.62f, 0.016f, 0.38f), Color(0.24f, 0.25f, 0.28f), 5.0f, 0.1f);
+							add_hq_car(-0.56f, 0.48f, own_col, true);
+							add_hq_car(-0.34f, 0.48f, Color(0.76f, 0.78f, 0.80f), true);
+							add_hq_flagpole(0.56f, 0.44f, 0.68f, own_col);
+						} else if (hq_lvl == 1) {
+							// Level 1: Classical 3-story L-shaped regional HQ + forecourt fountain + parking
+							buildings.add_box(c + Vector3(0, 0.36f, -0.28f), Vector3(1.36f, 0.72f, 0.66f), Color(0.82f, 0.79f, 0.72f), 0.0f, 0.45f);
+							buildings.add_box(c + Vector3(-0.42f, 0.30f, 0.22f), Vector3(0.52f, 0.60f, 0.56f), Color(0.80f, 0.77f, 0.70f), 0.0f, 0.45f);
+							// Cornice & parapet trim + pilasters
+							buildings.add_box(c + Vector3(0, 0.73f, -0.28f), Vector3(1.42f, 0.05f, 0.72f), stone_c, 7.0f, 0.0f);
+							buildings.add_box(c + Vector3(0, 0.77f, -0.28f), Vector3(1.30f, 0.05f, 0.60f), brand_dark, 5.0f, 0.1f);
+							buildings.add_box(c + Vector3(-0.42f, 0.61f, 0.22f), Vector3(0.57f, 0.045f, 0.61f), stone_c, 7.0f, 0.0f);
+							for (int i = -2; i <= 2; i++) {
+								buildings.add_box(c + Vector3(i * 0.30f, 0.36f, 0.055f), Vector3(0.05f, 0.70f, 0.04f), stone_c, 7.0f, 0.0f);
+							}
+							// Branded entrance canopy + warm mullioned lobby
+							buildings.add_box(c + Vector3(0.16f, 0.24f, 0.12f), Vector3(0.46f, 0.045f, 0.22f), own_col, 5.0f, 0.1f);
+							buildings.add_box(c + Vector3(0.16f, 0.11f, 0.06f), Vector3(0.36f, 0.22f, 0.025f), lobby_glow, 6.0f, 0.72f);
+							add_hq_fountain(0.24f, 0.48f, 0.46f, 0.36f);
+							add_hq_flagpole(0.62f, 0.48f, 0.82f, own_col);
+							add_hq_car(-0.18f, 0.62f, own_col, false);
+						} else if (hq_lvl == 2) {
+							// Level 2: Sleek 5-story modern glass-and-limestone corporate headquarters campus
+							buildings.add_box(c + Vector3(0, 0.15f, -0.06f), Vector3(1.42f, 0.30f, 1.06f), stone_c, 7.0f, 0.0f);
+							buildings.add_box(c + Vector3(0, 0.74f, -0.18f), Vector3(1.18f, 0.90f, 0.68f), brand_soft, 1.0f, 0.2f);
+							// Corner limestone piers & central mechanical cap
+							for (int sx : {-1, 1}) {
+								buildings.add_box(c + Vector3(sx * 0.59f, 0.74f, -0.18f), Vector3(0.08f, 0.92f, 0.72f), stone_c, 7.0f, 0.0f);
+							}
+							buildings.add_box(c + Vector3(0, 1.21f, -0.18f), Vector3(1.22f, 0.07f, 0.72f), brand_dark, 5.0f, 0.1f);
+							buildings.add_box(c + Vector3(0, 1.31f, -0.18f), Vector3(0.56f, 0.14f, 0.34f), metal_c, 5.0f, 0.1f);
+							// Glass sky-canopy atrium & glowing lobby
+							buildings.add_box(c + Vector3(0, 0.32f, 0.36f), Vector3(0.64f, 0.045f, 0.28f), glass_dark, 6.0f, 0.2f);
+							buildings.add_box(c + Vector3(0, 0.14f, 0.475f), Vector3(0.56f, 0.26f, 0.03f), lobby_glow, 6.0f, 0.72f);
+							for (int m = -1; m <= 1; m++) {
+								buildings.add_box(c + Vector3(m * 0.18f, 0.14f, 0.49f), Vector3(0.025f, 0.26f, 0.02f), metal_c, 5.0f, 0.1f);
+							}
+							// Rooftop terrace planters & front reflecting fountain + twin flags
+							for (int sx : {-1, 1}) {
+								buildings.add_foliage_cluster(c + Vector3(sx * 0.48f, 0.36f, 0.32f), 0.10f, 0.08f, 0.09f, 6, hedge_c, 3.0f);
+							}
+							add_hq_fountain(0.0f, 0.64f, 0.66f, 0.24f);
+							add_hq_flagpole(-0.48f, 0.66f, 0.90f, own_col);
+							add_hq_flagpole( 0.48f, 0.66f, 0.90f, Color(0.92f, 0.92f, 0.90f));
+						} else if (hq_lvl == 3) {
+							// Level 3: Prestigious 7-story stepped executive tower w/ colonnade podium & rooftop helipad
+							buildings.add_box(c + Vector3(0, 0.16f, -0.02f), Vector3(1.50f, 0.32f, 1.18f), stone_c, 7.0f, 0.0f);
+							buildings.add_box(c + Vector3(0, 0.33f, -0.02f), Vector3(1.54f, 0.045f, 1.22f), dark_stone, 7.0f, 0.0f);
+							// Main glass curtain-wall tower + lower executive side wing
+							buildings.add_box(c + Vector3(-0.18f, 1.06f, -0.16f), Vector3(0.92f, 1.44f, 0.80f), brand_soft, 1.0f, 0.2f);
+							buildings.add_box(c + Vector3(0.46f, 0.72f, -0.10f), Vector3(0.48f, 0.76f, 0.70f), Color(0.66f, 0.72f, 0.80f), 1.0f, 0.2f);
+							// Mechanical louver band & corner pilasters
+							buildings.add_box(c + Vector3(-0.18f, 1.12f, -0.16f), Vector3(0.95f, 0.10f, 0.83f), metal_c, 5.0f, 0.1f);
+							for (int sx : {-1, 1}) {
+								buildings.add_box(c + Vector3(-0.18f + sx * 0.46f, 1.06f, 0.24f), Vector3(0.07f, 1.46f, 0.07f), stone_c, 7.0f, 0.0f);
+								buildings.add_box(c + Vector3(-0.18f + sx * 0.46f, 1.06f, -0.56f), Vector3(0.07f, 1.46f, 0.07f), stone_c, 7.0f, 0.0f);
+							}
+							// Branded illuminated parapet crown + rooftop helipad on side wing
+							buildings.add_box(c + Vector3(-0.18f, 1.81f, -0.16f), Vector3(0.96f, 0.09f, 0.84f), own_col, 5.0f, 0.1f);
+							buildings.add_box(c + Vector3(-0.18f, 1.93f, -0.16f), Vector3(0.48f, 0.16f, 0.34f), metal_c, 5.0f, 0.1f);
+							add_hq_helipad(0.46f, 1.11f, -0.10f, 0.42f);
+							// Grand entrance colonnade, porte-cochere & reflecting pool
+							for (int p = -2; p <= 2; p++) {
+								buildings.add_box(c + Vector3(p * 0.28f, 0.16f, 0.56f), Vector3(0.06f, 0.32f, 0.06f), stone_c, 7.0f, 0.0f);
+							}
+							buildings.add_box(c + Vector3(-0.10f, 0.28f, 0.62f), Vector3(0.68f, 0.045f, 0.24f), own_col, 5.0f, 0.1f);
+							buildings.add_box(c + Vector3(-0.10f, 0.13f, 0.565f), Vector3(0.54f, 0.24f, 0.028f), lobby_glow, 6.0f, 0.72f);
+							add_hq_fountain(0.0f, 0.76f, 0.72f, 0.22f);
+							add_hq_flagpole(-0.56f, 0.74f, 0.96f, own_col);
+							add_hq_flagpole( 0.56f, 0.74f, 0.96f, own_col);
+							buildings.add_box(c + Vector3(-0.18f, 2.06f, -0.16f), Vector3(0.024f, 0.16f, 0.024f), chrome_c, 5.0f, 0.8f);
+							buildings.add_box(c + Vector3(-0.18f, 2.15f, -0.16f), Vector3(0.048f, 0.048f, 0.048f), beacon_c, 6.0f, 0.92f);
+						} else {
+							// Level 4: Iconic flagship 10-story tiered glass skyscraper HQ + spire + helipad + grand reflecting plaza
+							// Double-height grand stone podium & side wing
+							buildings.add_box(c + Vector3(0, 0.17f, -0.02f), Vector3(1.56f, 0.34f, 1.24f), stone_c, 7.0f, 0.0f);
+							buildings.add_box(c + Vector3(0, 0.355f, -0.02f), Vector3(1.60f, 0.045f, 1.28f), dark_stone, 7.0f, 0.0f);
+							// Colonnade pillars along podium front
+							for (int p = -3; p <= 3; p++) {
+								buildings.add_box(c + Vector3(p * 0.23f, 0.17f, 0.60f), Vector3(0.058f, 0.34f, 0.058f), stone_c, 7.0f, 0.0f);
+							}
+							// Core soaring skyscraper + symmetrical chamfered setback wings
+							buildings.add_box(c + Vector3(0, 1.38f, -0.14f), Vector3(0.84f, 2.04f, 0.78f), brand_soft, 1.0f, 0.2f);
+							for (int sx : {-1, 1}) {
+								buildings.add_box(c + Vector3(sx * 0.50f, 1.00f, -0.14f), Vector3(0.30f, 1.28f, 0.62f), Color(0.60f, 0.68f, 0.78f), 1.0f, 0.2f);
+								buildings.add_box(c + Vector3(sx * 0.50f, 1.65f, -0.14f), Vector3(0.33f, 0.06f, 0.65f), own_col, 5.0f, 0.1f);
+								// Tall vertical architectural chamfer fins framing core
+								buildings.add_box(c + Vector3(sx * 0.43f, 1.44f, 0.255f), Vector3(0.068f, 2.16f, 0.068f), chrome_c, 5.0f, 0.8f);
+								buildings.add_box(c + Vector3(sx * 0.43f, 1.44f, -0.535f), Vector3(0.068f, 2.16f, 0.068f), chrome_c, 5.0f, 0.8f);
+							}
+							// Mechanical louver bands breaking up tower silhouette
+							buildings.add_box(c + Vector3(0, 1.08f, -0.14f), Vector3(0.87f, 0.10f, 0.81f), metal_c, 5.0f, 0.1f);
+							buildings.add_box(c + Vector3(0, 1.86f, -0.14f), Vector3(0.87f, 0.10f, 0.81f), metal_c, 5.0f, 0.1f);
+							// Crown tier, glowing company emblem band & tapered spire with red aviation beacon
+							buildings.add_box(c + Vector3(0, 2.52f, -0.14f), Vector3(0.66f, 0.28f, 0.60f), brand_dark, 1.0f, 0.2f);
+							buildings.add_box(c + Vector3(0, 2.68f, -0.14f), Vector3(0.72f, 0.07f, 0.66f), own_col, 5.0f, 0.1f);
+							buildings.add_box(c + Vector3(0, 2.68f, 0.20f), Vector3(0.46f, 0.045f, 0.02f), Color(0.92f, 0.80f, 0.42f), 6.0f, 0.72f);
+							buildings.add_prism_cone(c + Vector3(0, 2.71f, -0.14f), 0.14f, 0.055f, 0.26f, 8, chrome_c, 5.0f, 0.8f);
+							buildings.add_prism_cone(c + Vector3(0, 2.97f, -0.14f), 0.026f, 0.008f, 0.56f, 8, chrome_c, 5.0f, 0.8f);
+							buildings.add_box(c + Vector3(0, 3.55f, -0.14f), Vector3(0.056f, 0.056f, 0.056f), beacon_c, 6.0f, 0.92f);
+							// Executive rooftop helipad on podium terrace
+							add_hq_helipad(0.46f, 0.39f, 0.38f, 0.42f);
+							// Grand porte-cochere, glowing atrium, reflecting pool & triple flagpole forecourt
+							buildings.add_box(c + Vector3(0, 0.29f, 0.66f), Vector3(0.76f, 0.05f, 0.28f), own_col, 5.0f, 0.1f);
+							buildings.add_box(c + Vector3(0, 0.15f, 0.595f), Vector3(0.62f, 0.26f, 0.03f), lobby_glow, 6.0f, 0.72f);
+							add_hq_fountain(-0.10f, 0.80f, 0.76f, 0.20f);
+							add_hq_flagpole(-0.62f, 0.78f, 1.02f, own_col);
+							add_hq_flagpole( 0.62f, 0.78f, 1.02f, own_col);
+							add_hq_flagpole( 0.42f, 0.78f, 0.92f, Color(0.92f, 0.92f, 0.90f));
+							// Terrace cypress greenery
+							buildings.add_foliage_cluster(c + Vector3(-0.56f, 0.43f, 0.36f), 0.11f, 0.10f, 0.11f, 7, hedge_c, 3.0f);
+						}
+					}
 				}
 			}
 
@@ -7099,9 +7303,14 @@ Dictionary OpenTTDWorld3D::get_tile_info(int tx, int ty) const
 		case Godot3DTileClass::Station: tc_str = "station"; break;
 		case Godot3DTileClass::House: tc_str = "house"; break;
 		case Godot3DTileClass::Water: tc_str = "water"; break;
+		case Godot3DTileClass::Object: tc_str = "object"; break;
 		default: break;
 	}
 	d["tile_class"] = tc_str;
+	if (td.tile_class == Godot3DTileClass::Object) {
+		d["extra_id"] = static_cast<int64_t>(td.extra_id);
+		d["variant"] = static_cast<int64_t>(td.variant);
+	}
 	if (td.tile_class == Godot3DTileClass::House) {
 		Godot3DHouseKind hk = static_cast<Godot3DHouseKind>(td.variant);
 		int sub_x = td.dir & 1;

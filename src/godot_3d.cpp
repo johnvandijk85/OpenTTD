@@ -40,6 +40,7 @@
 #include "network/network_gui.h"
 #include "news_func.h"
 #include "news_gui.h"
+#include "object_base.h"
 #include "object_map.h"
 #include "openttd.h"
 #include "palette_func.h"
@@ -593,12 +594,22 @@ void PopulateTileData(uint32_t tx, uint32_t ty, Godot3DTileData &out)
 			break;
 		}
 
-		case TileType::Object:
+		case TileType::Object: {
 			out.tile_class = Godot3DTileClass::Object;
-			out.extra_id = static_cast<uint16_t>(GetObjectType(tile));
+			ObjectType ot = GetObjectType(tile);
+			out.extra_id = static_cast<uint16_t>(ot);
 			out.water_class = static_cast<uint8_t>(GetWaterClass(tile));
-			out.variant = GetObjectRandomBits(tile);
+			if (ot == OBJECT_HQ) {
+				const Object *obj = Object::GetByTile(tile);
+				uint32_t qx = (obj != nullptr) ? ((TileX(tile) - TileX(obj->location.tile)) & 1u) : 0u;
+				uint32_t qy = (obj != nullptr) ? ((TileY(tile) - TileY(obj->location.tile)) & 1u) : 0u;
+				uint8_t hq_level = std::min<uint8_t>(GetAnimationFrame(tile), 4);
+				out.variant = static_cast<uint8_t>((hq_level << 2) | (qy << 1) | qx);
+			} else {
+				out.variant = GetObjectRandomBits(tile);
+			}
 			break;
+		}
 
 		case TileType::Void:
 		case TileType::End:
@@ -748,11 +759,18 @@ uint64_t HashTile(uint32_t tx, uint32_t ty)
 			h = Fnv1aMix(h, static_cast<uint64_t>(GetTreeGround(tile)));
 			h = Fnv1aMix(h, GetTreeDensity(tile));
 			break;
-		case TileType::Object:
+		case TileType::Object: {
+			ObjectType ot = GetObjectType(tile);
 			h = Fnv1aMix(h, static_cast<uint64_t>(GetTileOwner(tile).base()));
-			h = Fnv1aMix(h, static_cast<uint64_t>(GetObjectType(tile)));
+			h = Fnv1aMix(h, static_cast<uint64_t>(ot));
 			h = Fnv1aMix(h, static_cast<uint64_t>(GetWaterClass(tile)));
+			if (ot == OBJECT_HQ) {
+				const Object *obj = Object::GetByTile(tile);
+				h = Fnv1aMix(h, static_cast<uint64_t>(GetAnimationFrame(tile)));
+				if (obj != nullptr) h = Fnv1aMix(h, static_cast<uint64_t>(obj->location.tile.base()));
+			}
 			break;
+		}
 		default:
 			break;
 	}
