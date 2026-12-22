@@ -193,10 +193,11 @@ void fragment() {
 	} else {
 		foam_lace = vnoise(p * 8.0 + vec2(t * 0.5, -t * 0.3));
 	}
-	float shore_band = 1.0 - smoothstep(0.008, 0.075, vert_depth);
-	float edge_line = (1.0 - smoothstep(0.0, 0.020, vert_depth)) * 0.80;
-	float lapping = smoothstep(0.42, 0.82, foam_lace + shore_band * 0.38 + sin(vert_depth * 62.0 - t * 2.4) * 0.14);
-	float shore_foam = clamp((lapping * shore_band * 0.56 + edge_line * 0.42) * (1.0 - rapids * 0.5), 0.0, 0.82);
+	float shore_band = 1.0 - smoothstep(0.008, 0.088, vert_depth);
+	float edge_jitter = (foam_lace - 0.5) * 0.018;
+	float edge_line = (1.0 - smoothstep(0.0, 0.030, vert_depth + edge_jitter)) * (0.42 + 0.42 * foam_lace);
+	float lapping = smoothstep(0.44, 0.84, foam_lace + shore_band * 0.34 + sin(vert_depth * 56.0 - t * 2.3 + foam_lace * 3.1) * 0.14);
+	float shore_foam = clamp((lapping * shore_band * 0.52 + edge_line * 0.38) * (1.0 - rapids * 0.5), 0.0, 0.78);
 	whitewater = clamp(max(whitewater, shore_foam), 0.0, 0.86);
 
 	// Thin crystalline winter frost/slush rim near calm coasts & canals

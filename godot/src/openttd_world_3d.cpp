@@ -1922,7 +1922,7 @@ void BuildVehicleMeshes(
 
 #include "openttd_houses_3d.inl"
 
-void AddDetailedTrees(MeshData &buildings, const Godot3DTileData &td, Godot3DClimate climate, int tx, int ty, float x0, float z0)
+void AddDetailedTrees(MeshData &buildings, const Godot3DTileData &td, Godot3DClimate climate, int tx, int ty, float x0, float z0, uint8_t river_nbr_mask = 0)
 {
 	int count = std::min<int>(td.tree_count, 4);
 	static constexpr float kTreeOff[4][2] = {
@@ -1934,13 +1934,18 @@ void AddDetailedTrees(MeshData &buildings, const Godot3DTileData &td, Godot3DCli
 		conifer = false;
 	}
 
+	float u_min = (river_nbr_mask & (1u << 3)) ? 0.34f : 0.1f; // East neighbor (-x)
+	float u_max = (river_nbr_mask & (1u << 1)) ? 0.66f : 0.9f; // West neighbor (+x)
+	float v_min = (river_nbr_mask & (1u << 0)) ? 0.34f : 0.1f; // North neighbor (-z)
+	float v_max = (river_nbr_mask & (1u << 2)) ? 0.66f : 0.9f; // South neighbor (+z)
+
 	for (int ti = 0; ti < count; ti++) {
 		uint32_t trnd = HashTileCoord(tx, ty, static_cast<uint32_t>(ti + 1));
 		float ox = kTreeOff[ti][0] + ((trnd & 15) / 15.0f - 0.5f) * 0.14f;
 		float oz = kTreeOff[ti][1] + (((trnd >> 4) & 15) / 15.0f - 0.5f) * 0.14f;
 		float scale = 0.82f + (((trnd >> 8) & 15) / 15.0f) * 0.52f;
-		float u = std::clamp(0.5f + ox, 0.1f, 0.9f);
-		float v = std::clamp(0.5f + oz, 0.1f, 0.9f);
+		float u = std::clamp(0.5f + ox, u_min, u_max);
+		float v = std::clamp(0.5f + oz, v_min, v_max);
 		Vector3 base(x0 + u, BilinearHeight(td, u, v, false), z0 + v);
 
 		float tint = 0.85f + (((trnd >> 12) & 15) / 15.0f) * 0.30f;
@@ -5464,6 +5469,88 @@ void OpenTTDWorld3D::UpdateChunksAroundCamera()
 	}
 }
 
+static float RiverHash2(int ix, int iz)
+{
+	uint32_t h = static_cast<uint32_t>(ix) * 374761393u + static_cast<uint32_t>(iz) * 668265263u;
+	h = (h ^ (h >> 13)) * 1274126177u;
+	return static_cast<float>((h ^ (h >> 16)) & 0xffffu) * (1.0f / 65535.0f);
+}
+
+static float RiverSmoothNoise(float x, float z)
+{
+	int ix = static_cast<int>(std::floor(x));
+	int iz = static_cast<int>(std::floor(z));
+	float fx = x - static_cast<float>(ix);
+	float fz = z - static_cast<float>(iz);
+	fx = fx * fx * (3.0f - 2.0f * fx);
+	fz = fz * fz * (3.0f - 2.0f * fz);
+	float a = RiverHash2(ix, iz);
+	float b = RiverHash2(ix + 1, iz);
+	float c = RiverHash2(ix, iz + 1);
+	float d = RiverHash2(ix + 1, iz + 1);
+	float ab = a + (b - a) * fx;
+	float cd = c + (d - c) * fx;
+	return ab + (cd - ab) * fz;
+}
+
+static bool IsNaturalRiverTile(const Godot3DTileData &td)
+{
+	return td.tile_class == Godot3DTileClass::Water && td.water_class == 2 && td.water_kind != 2;
+}
+
+static bool IsNaturalBankLandTile(const Godot3DTileData &nbr)
+{
+	if (nbr.foundation_type != 0 || nbr.has_road || nbr.has_tram || nbr.rail_bits != 0 || nbr.bridge_above) return false;
+	return nbr.tile_class == Godot3DTileClass::Clear || nbr.tile_class == Godot3DTileClass::Trees;
+}
+
+constexpr float kRiverLandRecess = 0.30f;
+
+static bool CanCarveBankIntoLand(const Godot3DTileData &nbr)
+{
+	return IsNaturalBankLandTile(nbr) && nbr.ground_kind != 3;
+}
+
+static float RiverSmoothStep01(float x)
+{
+	float t = std::clamp(x, 0.0f, 1.0f);
+	return t * t * (3.0f - 2.0f * t);
+}
+
+static float EvalRiverBankShoreOffset(float wx, float wz, const Vector3 &inward)
+{
+	// Sweeping river centerline meander (wavelength ~5-7 tiles) + asymmetric scalloped coves
+	// Opposite banks shift in the same world direction so even 1-tile streams visibly snake across grid edges!
+	float n_low = RiverSmoothNoise(wx * 0.28f + 3.1f, wz * 0.28f + 7.9f) - 0.5f;
+	float n_mid = RiverSmoothNoise(wx * 0.62f + 11.4f, wz * 0.62f + 2.7f) - 0.5f;
+	float phase_main = wx * 0.85f + wz * 0.72f + n_low * 3.2f;
+	float phase_perp = wz * 0.92f - wx * 0.68f + n_low * 2.4f + 1.3f;
+	float sway = (std::sin(phase_main) * 0.68f + std::sin(phase_perp) * 0.32f) * 0.24f;
+	float dir_sign = ((inward.x + inward.z) >= 0.0f) ? 1.0f : -1.0f;
+	float bank_phase = (wx * 1.18f - wz * 1.07f) * dir_sign + n_mid * 3.0f;
+	float lobe = std::sin(bank_phase) * 0.078f + n_mid * 0.095f;
+	// Smooth tanh soft-knee keeps bounds [-0.19, +0.26] with zero flat-clipped crests!
+	float raw = (sway * dir_sign + lobe) / 0.225f;
+	return 0.035f + 0.225f * std::tanh(raw);
+}
+
+static float EvalRiverEdgeRecess(float t, float t0, float t1, bool r0_active, bool r1_active, bool can_carve)
+{
+	if (!can_carve) return 0.0f;
+	if (!r0_active && !r1_active && (t1 - t0) < 0.45f) return 0.0f;
+	float w0 = r0_active ? 1.0f : RiverSmoothStep01((t - t0) / 0.36f);
+	float w1 = r1_active ? 1.0f : RiverSmoothStep01((t1 - t) / 0.36f);
+	return kRiverLandRecess * std::min(w0, w1);
+}
+
+static void EvalRiverBankProfile(float wx, float wz, const Vector3 &inward, float &out_grass, float &out_shore, float &out_toe)
+{
+	float s_w = std::clamp(EvalRiverBankShoreOffset(wx, wz, inward), 0.11f, 0.22f);
+	out_grass = s_w - 0.04f;
+	out_shore = s_w + 0.02f;
+	out_toe   = s_w + 0.10f;
+}
+
 void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 {
 	this->chunks_rebuilt_total++;
@@ -5745,8 +5832,101 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 					terrain.add_tri_facing(bB, bC, bD, Vector3(0, 1, 0), seabed, uvB, uvC, uvD, 8.0f, 0.0f);
 				}
 
-				// Inward-facing watertight embankment walls where water borders land/shore
-				for (const BankEdgeSpec &be : kBankEdges) {
+				// Watertight embankment walls: organic meandering sloped banks for natural rivers, crisp stone quays for canals/locks/towns
+				const bool is_nat_river = IsNaturalRiverTile(td);
+				bool edge_is_nat[4] = {false, false, false, false};
+				bool edge_trim_c0[4] = {false, false, false, false};
+				bool edge_trim_c1[4] = {false, false, false, false};
+				constexpr float kCoveR = 0.40f;
+				constexpr float kHeadlandR = 0.28f;
+
+				if (is_nat_river) {
+					for (int ei = 0; ei < 4; ei++) {
+						const BankEdgeSpec &be = kBankEdges[ei];
+						const Godot3DTileData &nbr = get_padded(lx + be.dx, ly + be.dy);
+						if (!IsNaturalBankLandTile(nbr)) continue;
+						// Ensure bank height matches top corners cleanly (skip sheer vertical cliffs)
+						float top0y = g_corners[be.c0].y;
+						float top1y = g_corners[be.c1].y;
+						if (top0y > b_corners[be.c0].y + 1e-4f || top1y > b_corners[be.c1].y + 1e-4f) {
+							edge_is_nat[ei] = true;
+						}
+					}
+					// Detect convex headland corners on neighboring land tiles (so our bank trims cleanly to match the rounded peninsula!)
+					for (int ei = 0; ei < 4; ei++) {
+						if (!edge_is_nat[ei]) continue;
+						const BankEdgeSpec &be = kBankEdges[ei];
+						int nbx = lx + be.dx, nby = ly + be.dy;
+						const Godot3DTileData &nbr = get_padded(nbx, nby);
+						if (nbr.ground_kind == 3) continue; // keep farm field edges crisp
+						int e_prev = (ei + 3) & 3;
+						int e_next = (ei + 1) & 3;
+						// Shared corner c0 meets nbr edge along dir of e_prev; c1 meets nbr edge along dir of e_next
+						const Godot3DTileData &diag_prev = get_padded(nbx + kBankEdges[e_prev].dx, nby + kBankEdges[e_prev].dy);
+						const Godot3DTileData &diag_next = get_padded(nbx + kBankEdges[e_next].dx, nby + kBankEdges[e_next].dy);
+						if (!edge_is_nat[e_prev] && IsNaturalRiverTile(diag_prev) &&
+						    IsNaturalRiverTile(get_padded(lx + kBankEdges[e_prev].dx, ly + kBankEdges[e_prev].dy))) {
+							edge_trim_c0[ei] = true;
+						}
+						if (!edge_is_nat[e_next] && IsNaturalRiverTile(diag_next) &&
+						    IsNaturalRiverTile(get_padded(lx + kBankEdges[e_next].dx, ly + kBankEdges[e_next].dy))) {
+							edge_trim_c1[ei] = true;
+						}
+					}
+				}
+
+				auto emit_nat_river_strip = [&](const Vector3 &e0, const Vector3 &g0, const Vector3 &s0, const Vector3 &t0,
+					const Vector3 &e1, const Vector3 &g1, const Vector3 &s1, const Vector3 &t1,
+					const Vector3 &n_e0, const Vector3 &n_e1, const Vector3 &inward,
+					const Color &col_grass0, const Color &col_grass1, float upper_mat, float upper_det,
+					const Color &pebble_c) {
+					Vector3 slope_n = (Vector3(0, 1, 0) + inward * 0.26f).normalized();
+					Vector3 bed_n(0, 1, 0);
+					// Band 0: upper grassy/snowy bank curving seamlessly from neighbor biome into slope
+					terrain.add_tri_smooth_vcol(e0, e1, g1, n_e0, n_e1, slope_n, Vector3(0, 1, 0), col_grass0, col_grass1, col_grass1, uvA, uvB, uvC, upper_mat, upper_det);
+					terrain.add_tri_smooth_vcol(e0, g1, g0, n_e0, slope_n, slope_n, Vector3(0, 1, 0), col_grass0, col_grass1, col_grass0, uvA, uvC, uvD, upper_mat, upper_det);
+					// Band 1: use upper_mat with vertex-color blend into damp mossy earth (eliminates hard brown stripe & grey winter curb!)
+					Color bank_wet0 = col_grass0.lerp(pebble_c, 0.72f);
+					Color bank_wet1 = col_grass1.lerp(pebble_c, 0.72f);
+					terrain.add_tri_smooth_vcol(g0, g1, s1, slope_n, slope_n, slope_n, Vector3(0, 1, 0), col_grass0, col_grass1, bank_wet1, uvA, uvB, uvC, upper_mat, upper_det);
+					terrain.add_tri_smooth_vcol(g0, s1, s0, slope_n, slope_n, slope_n, Vector3(0, 1, 0), col_grass0, bank_wet1, bank_wet0, uvA, uvC, uvD, upper_mat, upper_det);
+					// Band 2: submerged riverbed silt landing solidly on recessed bed
+					terrain.add_tri_smooth_vcol(s0, s1, t1, slope_n, slope_n, bed_n, Vector3(0, 1, 0), seabed, seabed, seabed, uvA, uvB, uvC, 8.0f, 0.0f);
+					terrain.add_tri_smooth_vcol(s0, t1, t0, slope_n, bed_n, bed_n, Vector3(0, 1, 0), seabed, seabed, seabed, uvA, uvC, uvD, 8.0f, 0.0f);
+				};
+
+				auto river_edge_col_at = [&](int ei, float t, const Godot3DTileData &nbr) -> Color {
+					const BankEdgeSpec &be = kBankEdges[ei];
+					Color ca_e = sample_biome_corner(lx + (be.c0 == 1 || be.c0 == 2 ? 1 : 0), ly + (be.c0 >= 2 ? 1 : 0),
+						ComputeGroundColor(nbr, this->meta.climate, tx + be.dx, ty + be.dy));
+					Color cb_e = sample_biome_corner(lx + (be.c1 == 1 || be.c1 == 2 ? 1 : 0), ly + (be.c1 >= 2 ? 1 : 0),
+						ComputeGroundColor(nbr, this->meta.climate, tx + be.dx, ty + be.dy));
+					return ca_e.lerp(cb_e, t);
+				};
+
+				auto river_upper_mat_for = [&](const Godot3DTileData &nbr, float &out_det) -> float {
+					out_det = 0.0f;
+					if (nbr.ground_kind == 2) return 2.0f;
+					if (nbr.ground_kind == 4) return 3.0f;
+					if (nbr.ground_kind == 5) return 4.0f;
+					if (nbr.ground_kind == 1 && nbr.tile_class != Godot3DTileClass::Trees) out_det = 0.55f;
+					return 0.0f;
+				};
+
+				auto edge_norm_at = [&](int ei, float t) -> Vector3 {
+					const BankEdgeSpec &be = kBankEdges[ei];
+					auto cn = [&](int c) -> Vector3 {
+						int gx = lx + ((c == 1 || c == 2) ? 1 : 0);
+						int gy = ly + (c >= 2 ? 1 : 0);
+						return corner_accum[static_cast<size_t>(gy) * NGRID + gx];
+					};
+					return cn(be.c0).lerp(cn(be.c1), t).normalized();
+				};
+
+				const Color river_pebble_c(0.35f, 0.36f, 0.25f);
+
+				for (int ei = 0; ei < 4; ei++) {
+					const BankEdgeSpec &be = kBankEdges[ei];
 					const Godot3DTileData &nbr = get_padded(lx + be.dx, ly + be.dy);
 					if (nbr.tile_class == Godot3DTileClass::Void || HasRecessedWaterBed(nbr)) continue;
 					Vector3 top0 = g_corners[be.c0];
@@ -5761,6 +5941,178 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 						top1.y = nch[be.nc1];
 					}
 					if (top0.y <= bot0.y + 1e-4f && top1.y <= bot1.y + 1e-4f) continue;
+
+					if (edge_is_nat[ei]) {
+						int e_prev = (ei + 3) & 3;
+						int e_next = (ei + 1) & 3;
+						bool round_c0 = edge_is_nat[e_prev];
+						bool round_c1 = edge_is_nat[e_next];
+						bool coast_c0 = (get_padded(lx + kBankEdges[e_prev].dx, ly + kBankEdges[e_prev].dy).tile_class == Godot3DTileClass::Coast);
+						bool coast_c1 = (get_padded(lx + kBankEdges[e_next].dx, ly + kBankEdges[e_next].dy).tile_class == Godot3DTileClass::Coast);
+						float t0 = round_c0 ? kCoveR : (edge_trim_c0[ei] ? kHeadlandR : 0.0f);
+						float t1 = round_c1 ? (1.0f - kCoveR) : (edge_trim_c1[ei] ? (1.0f - kHeadlandR) : 1.0f);
+						if (t1 <= t0 + 1e-3f) continue;
+
+						bool can_carve = CanCarveBankIntoLand(nbr);
+						const Godot3DTileData &r_adj0 = get_padded(lx + kBankEdges[e_prev].dx, ly + kBankEdges[e_prev].dy);
+						const Godot3DTileData &l_adj0 = get_padded(lx + be.dx + kBankEdges[e_prev].dx, ly + be.dy + kBankEdges[e_prev].dy);
+						const Godot3DTileData &r_adj1 = get_padded(lx + kBankEdges[e_next].dx, ly + kBankEdges[e_next].dy);
+						const Godot3DTileData &l_adj1 = get_padded(lx + be.dx + kBankEdges[e_next].dx, ly + be.dy + kBankEdges[e_next].dy);
+						bool r0_active = can_carve && !round_c0 && !edge_trim_c0[ei] && !coast_c0 &&
+						                 CanCarveBankIntoLand(l_adj0) && IsNaturalRiverTile(r_adj0);
+						bool r1_active = can_carve && !round_c1 && !edge_trim_c1[ei] && !coast_c1 &&
+						                 CanCarveBankIntoLand(l_adj1) && IsNaturalRiverTile(r_adj1);
+
+						float upper_det = 0.0f;
+						float upper_mat = river_upper_mat_for(nbr, upper_det);
+						constexpr int N_SEG = 10;
+						const Color coast_sand_c(0.74f, 0.69f, 0.49f);
+						const Color water_base_c(0.16f, 0.56f, 0.74f);
+						const int gc0x = lx + ((be.c0 == 1 || be.c0 == 2) ? 1 : 0);
+						const int gc0y = ly + (be.c0 >= 2 ? 1 : 0);
+						const int gc1x = lx + ((be.c1 == 1 || be.c1 == 2) ? 1 : 0);
+						const int gc1y = ly + (be.c1 >= 2 ? 1 : 0);
+						Vector3 wn_e0, wn_e1; Vector2 wf_e0, wf_e1;
+						sample_water_corner(gc0x, gc0y, g_corners[be.c0].y + kWaterSurfaceOffset, wn_e0, wf_e0);
+						sample_water_corner(gc1x, gc1y, g_corners[be.c1].y + kWaterSurfaceOffset, wn_e1, wf_e1);
+						Color wc_e0 = sample_water_color_corner(gc0x, gc0y, g_corners[be.c0].y + kWaterSurfaceOffset, water_base_c);
+						Color wc_e1 = sample_water_color_corner(gc1x, gc1y, g_corners[be.c1].y + kWaterSurfaceOffset, water_base_c);
+						float nbr_x0 = static_cast<float>(tx + be.dx);
+						float nbr_z0 = static_cast<float>(ty + be.dy);
+						auto eval_nbr_y = [&](const Vector3 &p, float fallback_y) -> float {
+							if (!can_carve) return fallback_y;
+							float u = std::clamp(p.x - nbr_x0, 0.0f, 1.0f);
+							float v = std::clamp(p.z - nbr_z0, 0.0f, 1.0f);
+							return TerrainSurfaceHeight(nbr, u, v, false);
+						};
+
+						auto eval_pt = [&](float t, Vector3 &pe, Vector3 &p_bnd, Vector3 &p_lip, Vector3 &pg, Vector3 &ps, Vector3 &pt_v, float &out_d_shore, float &out_recess, float &out_sand_w) {
+							pe = top0.lerp(top1, t);
+							float recess = EvalRiverEdgeRecess(t, t0, t1, r0_active, r1_active, can_carve);
+							float s_w_raw = EvalRiverBankShoreOffset(pe.x, pe.z, be.inward);
+							float s_w_min = -recess + 0.11f;
+							float s_w_max = (round_c0 || round_c1 || edge_trim_c0[ei] || edge_trim_c1[ei]) ? 0.22f : 0.26f;
+							float s_w = std::clamp(s_w_raw, s_w_min, s_w_max);
+							float sand_w = 0.0f;
+							// Gently flare bank into sandy coastal mouth instead of cutting a hard notch
+							if (coast_c0 && t < 0.40f) {
+								float w = RiverSmoothStep01(t / 0.40f);
+								s_w = s_w * w + 0.04f * (1.0f - w);
+								sand_w = std::max(sand_w, (1.0f - w) * 0.85f);
+							}
+							if (coast_c1 && t > 0.60f) {
+								float w = RiverSmoothStep01((1.0f - t) / 0.40f);
+								s_w = s_w * w + 0.04f * (1.0f - w);
+								sand_w = std::max(sand_w, (1.0f - w) * 0.85f);
+							}
+							float d_lip = std::max(-recess, s_w - 0.11f);
+							float d_bank = std::max(-recess, s_w - 0.04f);
+							float d_shore = s_w + 0.02f;
+							float d_toe = s_w + 0.10f;
+							p_bnd = pe - be.inward * recess; p_bnd.y = (recess > 1e-4f) ? eval_nbr_y(p_bnd, pe.y) : pe.y;
+							p_lip = pe + be.inward * d_lip; p_lip.y = (d_lip < -1e-4f) ? eval_nbr_y(p_lip, pe.y) : pe.y;
+							float bank_y = std::max(pe.y + kWaterSurfaceOffset + 0.026f, p_lip.y - 0.030f);
+							pg = pe + be.inward * d_bank; pg.y = bank_y;
+							ps = pe + be.inward * d_shore; ps.y = pe.y + kWaterSurfaceOffset - 0.016f;
+							pt_v = pe + be.inward * d_toe; pt_v.y = pe.y + kWaterBedOffset;
+							out_d_shore = d_shore;
+							out_recess = recess;
+							out_sand_w = sand_w;
+						};
+
+						Vector3 pe0, pbnd0, plip0, pg0, ps0, pt0; float ds0 = 0.0f, rec0 = 0.0f, sw0 = 0.0f;
+						eval_pt(t0, pe0, pbnd0, plip0, pg0, ps0, pt0, ds0, rec0, sw0);
+						Vector3 n0 = edge_norm_at(ei, t0);
+						Color cg0 = river_edge_col_at(ei, t0, nbr).lerp(coast_sand_c, sw0);
+						for (int si = 1; si <= N_SEG; si++) {
+							float ts = t0 + (t1 - t0) * (static_cast<float>(si) / static_cast<float>(N_SEG));
+							Vector3 pe1, pbnd1, plip1, pg1, ps1, pt1; float ds1 = 0.0f, rec1 = 0.0f, sw1 = 0.0f;
+							eval_pt(ts, pe1, pbnd1, plip1, pg1, ps1, pt1, ds1, rec1, sw1);
+							Vector3 n1 = edge_norm_at(ei, ts);
+							Color cg1 = river_edge_col_at(ei, ts, nbr).lerp(coast_sand_c, sw1);
+							// Flat meadow continuation from land recess seam to curved bank lip (zero gap when river carves into meadow!)
+							if (plip0.distance_squared_to(pbnd0) > 1e-6f || plip1.distance_squared_to(pbnd1) > 1e-6f) {
+								terrain.add_tri_smooth_vcol(pbnd0, pbnd1, plip1, n0, n1, n1, Vector3(0, 1, 0), cg0, cg1, cg1, uvA, uvB, uvC, upper_mat, upper_det);
+								terrain.add_tri_smooth_vcol(pbnd0, plip1, plip0, n0, n1, n0, Vector3(0, 1, 0), cg0, cg1, cg0, uvA, uvC, uvD, upper_mat, upper_det);
+							}
+							emit_nat_river_strip(plip0, pg0, ps0, pt0, plip1, pg1, ps1, pt1, n0, n1, be.inward, cg0, cg1, upper_mat, upper_det, river_pebble_c);
+							// Extend water sheet & riverbed seamlessly beneath any carved bay extending past grid line (d_shore < 0)
+							float wext0 = std::min(0.0f, std::max(-rec0 + 0.02f, ds0 - 0.08f));
+							float wext1 = std::min(0.0f, std::max(-rec1 + 0.02f, ds1 - 0.08f));
+							if (wext0 < -1e-4f || wext1 < -1e-4f) {
+								float t_prev = t0 + (t1 - t0) * (static_cast<float>(si - 1) / static_cast<float>(N_SEG));
+								Vector3 wn0 = wn_e0.lerp(wn_e1, t_prev).normalized();
+								Vector3 wn1 = wn_e0.lerp(wn_e1, ts).normalized();
+								Vector2 wf0 = wf_e0.lerp(wf_e1, t_prev);
+								Vector2 wf1 = wf_e0.lerp(wf_e1, ts);
+								Color wc0 = wc_e0.lerp(wc_e1, t_prev);
+								Color wc1 = wc_e0.lerp(wc_e1, ts);
+								Vector3 wp0(pe0.x, pe0.y + kWaterSurfaceOffset, pe0.z);
+								Vector3 wp1(pe1.x, pe1.y + kWaterSurfaceOffset, pe1.z);
+								Vector3 wq0 = pe0 + be.inward * wext0; wq0.y = pe0.y + kWaterSurfaceOffset;
+								Vector3 wq1 = pe1 + be.inward * wext1; wq1.y = pe1.y + kWaterSurfaceOffset;
+								water.add_tri_smooth_uv2_vcol(wq0, wq1, wp1, wn0, wn1, wn1, Vector3(0, 1, 0), wc0, wc1, wc1, uvA, uvB, uvC, wf0, wf1, wf1);
+								water.add_tri_smooth_uv2_vcol(wq0, wp1, wp0, wn0, wn1, wn0, Vector3(0, 1, 0), wc0, wc1, wc0, uvA, uvC, uvD, wf0, wf1, wf0);
+								Vector3 bp0(pe0.x, pe0.y + kWaterBedOffset, pe0.z);
+								Vector3 bp1(pe1.x, pe1.y + kWaterBedOffset, pe1.z);
+								Vector3 bq0(wq0.x, pe0.y + kWaterBedOffset, wq0.z);
+								Vector3 bq1(wq1.x, pe1.y + kWaterBedOffset, wq1.z);
+								terrain.add_tri_smooth_vcol(bq0, bq1, bp1, Vector3(0, 1, 0), Vector3(0, 1, 0), Vector3(0, 1, 0), Vector3(0, 1, 0), seabed, seabed, seabed, uvA, uvB, uvC, 8.0f, 0.0f);
+								terrain.add_tri_smooth_vcol(bq0, bp1, bp0, Vector3(0, 1, 0), Vector3(0, 1, 0), Vector3(0, 1, 0), Vector3(0, 1, 0), seabed, seabed, seabed, uvA, uvC, uvD, 8.0f, 0.0f);
+							}
+							// Close end-cap facing into the river at Coast mouth to prevent dark back-face culled gap
+							if (coast_c0 && si == 1) {
+								Vector3 tang_c = (top1 - top0).normalized();
+								terrain.add_tri_facing(plip0, pg0, ps0, tang_c, coast_sand_c, uvA, uvB, uvC, 4.0f, 0.5f);
+								terrain.add_tri_facing(plip0, ps0, pt0, tang_c, seabed, uvA, uvB, uvC, 8.0f, 0.0f);
+							}
+							if (coast_c1 && si == N_SEG) {
+								Vector3 tang_c = (top0 - top1).normalized();
+								terrain.add_tri_facing(plip1, ps1, pg1, tang_c, coast_sand_c, uvA, uvB, uvC, 4.0f, 0.5f);
+								terrain.add_tri_facing(plip1, pt1, ps1, tang_c, seabed, uvA, uvB, uvC, 8.0f, 0.0f);
+							}
+							pe0 = pe1; pbnd0 = pbnd1; plip0 = plip1; pg0 = pg1; ps0 = ps1; pt0 = pt1;
+							ds0 = ds1; rec0 = rec1; sw0 = sw1;
+							n0 = n1; cg0 = cg1;
+						}
+
+						// Sparse natural riverbank dressing: water-worn mossy boulders & swaying reeds/sedge tufts
+						uint32_t ernd = HashTileCoord(tx * 4 + ei, ty * 4 + ei * 7);
+						float tm = 0.25f + static_cast<float>(ernd % 50u) * 0.01f;
+						tm = std::clamp(tm, t0 + 0.06f, t1 - 0.06f);
+						if (t1 - t0 > 0.24f && nbr.ground_kind != 4 && (ernd & 1u) == 0u) {
+							Vector3 pm, pbm, plm, pgm, psm, ptm; float dsm = 0.0f, recm = 0.0f, swm = 0.0f;
+							eval_pt(tm, pm, pbm, plm, pgm, psm, ptm, dsm, recm, swm);
+							Vector3 bp = pgm.lerp(psm, 0.65f);
+							float br = 0.062f + static_cast<float>((ernd >> 8) % 8u) * 0.008f;
+							Color rock_c(0.42f, 0.43f, 0.41f);
+							buildings.add_foliage_cluster(bp + Vector3(0, 0.008f, 0), br * 1.40f, br * 0.62f, br * 1.10f, 8, rock_c, 7.0f, 0.0f);
+							if ((ernd & 4u) != 0u) {
+								Vector3 tang = (top1 - top0).normalized();
+								buildings.add_foliage_cluster(bp + tang * (br * 1.45f) + Vector3(0, -0.002f, 0), br * 0.88f, br * 0.46f, br * 0.76f, 7, ShadeCol(rock_c, 0.86f), 7.0f, 0.0f);
+							}
+						}
+						if (t1 - t0 > 0.24f && nbr.ground_kind != 4 && nbr.ground_kind != 5 && (ernd % 3u) == 0u) {
+							float tr = 0.22f + static_cast<float>((ernd >> 12) % 56u) * 0.01f;
+							tr = std::clamp(tr, t0 + 0.08f, t1 - 0.08f);
+							Vector3 pr, pbr, plr, pgr, psr, ptr; float dsr = 0.0f, recr = 0.0f, swr = 0.0f;
+							eval_pt(tr, pr, pbr, plr, pgr, psr, ptr, dsr, recr, swr);
+							Vector3 reed_base = pgr.lerp(psr, 0.48f);
+							Vector3 tang = (top1 - top0).normalized();
+							Color reed_col(0.24f, 0.42f, 0.16f);
+							for (int ri = 0; ri < 7; ri++) {
+								float ox = (static_cast<float>((ri * 37) % 13) - 6.0f) * 0.016f;
+								float oz = (static_cast<float>((ri * 53) % 9) - 4.0f) * 0.015f;
+								float rh = 0.11f + static_cast<float>((ernd >> (16 + ri)) & 3u) * 0.028f;
+								Vector3 rp = reed_base + tang * ox + be.inward * oz;
+								buildings.add_prism_cone(rp, 0.013f, 0.004f, rh, 5, (ri & 1) ? reed_col : ShadeCol(reed_col, 0.82f), 3.0f, 0.0f);
+								if (ri == 1 || ri == 3 || ri == 5) {
+									buildings.add_prism_cone(rp + Vector3(0, rh * 0.78f, 0), 0.014f, 0.010f, 0.036f, 5, Color(0.32f, 0.20f, 0.11f), 3.0f, 0.0f);
+								}
+							}
+						}
+						continue;
+					}
 
 					Color bank_col(0.38f, 0.33f, 0.23f);
 					float bank_mat = 1.0f, bank_det = 0.25f;
@@ -5777,6 +6129,73 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 						bank_mat = 2.0f; bank_det = 0.25f;
 					}
 					terrain.add_quad_facing(top0, top1, bot1, bot0, be.inward, bank_col, uvA, uvB, uvC, uvD, bank_mat, bank_det);
+				}
+
+				// Smooth quarter-circle concave cove fillets rounding 90-degree bends inside river tiles!
+				if (is_nat_river) {
+					for (int ci = 0; ci < 4; ci++) {
+						int e_prev = (ci + 3) & 3;
+						int e_curr = ci;
+						if (!edge_is_nat[e_prev] || !edge_is_nat[e_curr]) continue;
+						const BankEdgeSpec &bp = kBankEdges[e_prev];
+						const BankEdgeSpec &bc = kBankEdges[e_curr];
+						const Godot3DTileData &nbr_p = get_padded(lx + bp.dx, ly + bp.dy);
+						const Godot3DTileData &nbr_c = get_padded(lx + bc.dx, ly + bc.dy);
+						Vector3 corner_p = g_corners[ci];
+						Vector3 arc_o = corner_p + (bp.inward + bc.inward) * kCoveR;
+						// Match endpoint coordinates on bp (t=1-kCoveR) and bc (t=kCoveR) exactly!
+						Vector3 end_p = g_corners[bp.c0].lerp(g_corners[bp.c1], 1.0f - kCoveR);
+						Vector3 start_c = g_corners[bc.c0].lerp(g_corners[bc.c1], kCoveR);
+						float sg_a, ss_a, st_a, sg_b, ss_b, st_b;
+						EvalRiverBankProfile(end_p.x, end_p.z, bp.inward, sg_a, ss_a, st_a);
+						EvalRiverBankProfile(start_c.x, start_c.z, bc.inward, sg_b, ss_b, st_b);
+						Color col_a = river_edge_col_at(e_prev, 1.0f - kCoveR, nbr_p);
+						Color col_b = river_edge_col_at(e_curr, kCoveR, nbr_c);
+						float det_p = 0.0f;
+						float mat_p = river_upper_mat_for(nbr_p, det_p);
+						int cgx = lx + ((ci == 1 || ci == 2) ? 1 : 0);
+						int cgy = ly + (ci >= 2 ? 1 : 0);
+						Vector3 cn = corner_accum[static_cast<size_t>(cgy) * NGRID + cgx];
+
+						constexpr int N_ARC = 5;
+						auto eval_arc = [&](int step, Vector3 &pg, Vector3 &ps, Vector3 &pt_v, Vector3 &in_d, Color &col_g) {
+							float u = static_cast<float>(step) / static_cast<float>(N_ARC);
+							float ang = u * (0.5f * kPi);
+							Vector3 rad_out = (-bp.inward * std::cos(ang) - bc.inward * std::sin(ang));
+							in_d = -rad_out.normalized();
+							float sg = sg_a + (sg_b - sg_a) * u;
+							float ss = ss_a + (ss_b - ss_a) * u;
+							float st = st_a + (st_b - st_a) * u;
+							float base_y = end_p.y + (start_c.y - end_p.y) * u;
+							pg = arc_o + rad_out * std::max(0.06f, kCoveR - sg); pg.y = base_y - 0.030f;
+							ps = arc_o + rad_out * std::max(0.04f, kCoveR - ss); ps.y = base_y + kWaterSurfaceOffset - 0.016f;
+							pt_v = arc_o + rad_out * std::max(0.02f, kCoveR - st); pt_v.y = base_y + kWaterBedOffset;
+							col_g = col_a.lerp(col_b, u);
+						};
+						Vector3 pg0, ps0, pt0, in0; Color cg0;
+						eval_arc(0, pg0, ps0, pt0, in0, cg0);
+						for (int step = 1; step <= N_ARC; step++) {
+							Vector3 pg1, ps1, pt1, in1; Color cg1;
+							eval_arc(step, pg1, ps1, pt1, in1, cg1);
+							Vector3 n0_s = (Vector3(0, 1, 0) + in0 * 0.26f).normalized();
+							Vector3 n1_s = (Vector3(0, 1, 0) + in1 * 0.26f).normalized();
+							// Upper grassy cove fan from corner_p (seamless fill with straight edges!)
+							Vector3 ep0 = (step == 1) ? end_p : corner_p;
+							Vector3 ep1 = (step == N_ARC) ? start_c : corner_p;
+							terrain.add_tri_smooth_vcol(corner_p, pg0, pg1, cn, n0_s, n1_s, Vector3(0, 1, 0), cg0, cg0, cg1, uvA, uvB, uvC, mat_p, det_p);
+							if (step == 1) terrain.add_tri_smooth_vcol(corner_p, end_p, pg0, cn, cn, n0_s, Vector3(0, 1, 0), col_a, col_a, cg0, uvA, uvB, uvC, mat_p, det_p);
+							if (step == N_ARC) terrain.add_tri_smooth_vcol(corner_p, pg1, start_c, cn, n1_s, cn, Vector3(0, 1, 0), col_b, cg1, col_b, uvA, uvB, uvC, mat_p, det_p);
+							// Seamlessly blended mossy-earth cove beach -> submerged silt toe (same mat_id as meadow/snow!)
+							Color cw0 = cg0.lerp(river_pebble_c, 0.72f);
+							Color cw1 = cg1.lerp(river_pebble_c, 0.72f);
+							terrain.add_tri_smooth_vcol(pg0, pg1, ps1, n0_s, n1_s, n1_s, Vector3(0, 1, 0), cg0, cg1, cw1, uvA, uvB, uvC, mat_p, det_p);
+							terrain.add_tri_smooth_vcol(pg0, ps1, ps0, n0_s, n1_s, n0_s, Vector3(0, 1, 0), cg0, cw1, cw0, uvA, uvC, uvD, mat_p, det_p);
+							terrain.add_tri_smooth_vcol(ps0, ps1, pt1, n0_s, n1_s, Vector3(0, 1, 0), Vector3(0, 1, 0), seabed, seabed, seabed, uvA, uvB, uvC, 8.0f, 0.0f);
+							terrain.add_tri_smooth_vcol(ps0, pt1, pt0, n0_s, Vector3(0, 1, 0), Vector3(0, 1, 0), Vector3(0, 1, 0), seabed, seabed, seabed, uvA, uvC, uvD, 8.0f, 0.0f);
+							(void)ep0; (void)ep1;
+							pg0 = pg1; ps0 = ps1; pt0 = pt1; in0 = in1; cg0 = cg1;
+						}
+					}
 				}
 			} else if (td.tile_class == Godot3DTileClass::Coast) {
 				Color sand(0.76f, 0.71f, 0.50f);
@@ -5934,7 +6353,188 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 						terrain.add_tri_facing(p0, p1, p2, Vector3(0, 1, 0), surf_col, u0, u1, u2, t_mat, t_det);
 					}
 				};
-				if (td.tile_class == Godot3DTileClass::Tunnel) {
+				// Round protruding 90-degree grassy headland corners & recess edges bordering meandering rivers!
+				bool convex_corner[4] = {false, false, false, false};
+				bool any_convex = false;
+				bool land_carved[4] = {false, false, false, false};
+				bool land_r0[4] = {false, false, false, false};
+				bool land_r1[4] = {false, false, false, false};
+				bool land_round0[4] = {false, false, false, false};
+				bool land_round1[4] = {false, false, false, false};
+				bool any_carved = false;
+				Vector3 land_corner_shift[4] = {Vector3(0, 0, 0), Vector3(0, 0, 0), Vector3(0, 0, 0), Vector3(0, 0, 0)};
+				if (IsNaturalBankLandTile(td) && td.ground_kind != 3) {
+					for (int ci = 0; ci < 4; ci++) {
+						int e_prev = (ci + 3) & 3;
+						int e_curr = ci;
+						const Godot3DTileData &np = get_padded(lx + kBankEdges[e_prev].dx, ly + kBankEdges[e_prev].dy);
+						const Godot3DTileData &nc = get_padded(lx + kBankEdges[e_curr].dx, ly + kBankEdges[e_curr].dy);
+						const Godot3DTileData &nd = get_padded(lx + kBankEdges[e_prev].dx + kBankEdges[e_curr].dx,
+						                                       ly + kBankEdges[e_prev].dy + kBankEdges[e_curr].dy);
+						if (IsNaturalRiverTile(np) && IsNaturalRiverTile(nc) && IsNaturalRiverTile(nd)) {
+							convex_corner[ci] = true;
+							any_convex = true;
+						}
+					}
+					for (int ei = 0; ei < 4; ei++) {
+						const BankEdgeSpec &be = kBankEdges[ei];
+						const Godot3DTileData &rn = get_padded(lx + be.dx, ly + be.dy);
+						if (!IsNaturalRiverTile(rn)) continue;
+						land_carved[ei] = true;
+						any_carved = true;
+						int e_prev = (ei + 3) & 3;
+						int e_next = (ei + 1) & 3;
+						const Godot3DTileData &l_adj0 = get_padded(lx + kBankEdges[e_prev].dx, ly + kBankEdges[e_prev].dy);
+						const Godot3DTileData &r_adj0 = get_padded(lx + be.dx + kBankEdges[e_prev].dx, ly + be.dy + kBankEdges[e_prev].dy);
+						const Godot3DTileData &l_adj1 = get_padded(lx + kBankEdges[e_next].dx, ly + kBankEdges[e_next].dy);
+						const Godot3DTileData &r_adj1 = get_padded(lx + be.dx + kBankEdges[e_next].dx, ly + be.dy + kBankEdges[e_next].dy);
+						if (CanCarveBankIntoLand(l_adj0) && IsNaturalRiverTile(r_adj0)) {
+							land_r0[ei] = true;
+							land_corner_shift[be.c0] += be.inward * kRiverLandRecess;
+						} else if (!convex_corner[be.c0] && IsNaturalBankLandTile(r_adj0)) {
+							land_round0[ei] = true;
+						}
+						if (CanCarveBankIntoLand(l_adj1) && IsNaturalRiverTile(r_adj1)) {
+							land_r1[ei] = true;
+							land_corner_shift[be.c1] += be.inward * kRiverLandRecess;
+						} else if (!convex_corner[be.c1] && IsNaturalBankLandTile(r_adj1)) {
+							land_round1[ei] = true;
+						}
+					}
+				}
+
+				if (any_convex || any_carved) {
+					constexpr float kHR = 0.28f;
+					constexpr float kLRoundR = 0.40f;
+					constexpr int N_HARC = 4;
+					constexpr int N_CARVE = 10;
+					const Vector3 tc_pts[4] = {tA, tB, tC, tD};
+					const Vector3 tn_pts[4] = {nA, nB, nC, nD};
+					const Color tc_cols[4] = {cA, cB, cC, cD};
+					const Vector2 tc_uvs[4] = {uvA, uvB, uvC, uvD};
+					Vector3 center_p = (tA + tB + tC + tD) * 0.25f;
+					Vector3 center_n = (nA + nB + nC + nD).normalized();
+					Color center_c((cA.r + cB.r + cC.r + cD.r) * 0.25f, (cA.g + cB.g + cC.g + cD.g) * 0.25f, (cA.b + cB.b + cC.b + cD.b) * 0.25f, 1.0f);
+					Vector2 center_uv(0.5f, 0.5f);
+					const Color headland_pebble(0.35f, 0.36f, 0.25f);
+					const Color headland_bed(0.20f, 0.27f, 0.25f);
+					const Color headland_water(0.16f, 0.56f, 0.74f);
+
+					auto eval_bilerp = [&](float px, float pz, Vector3 &out_p, Vector3 &out_n, Color &out_c, Vector2 &out_uv) {
+						float u = std::clamp(px - x0, 0.0f, 1.0f);
+						float v = std::clamp(pz - z0, 0.0f, 1.0f);
+						out_p = Vector3(px, TerrainSurfaceHeight(td, u, v, false), pz);
+						Vector3 nt = nA.lerp(nB, u); Vector3 nb = nD.lerp(nC, u);
+						out_n = nt.lerp(nb, v).normalized();
+						Color ct = cA.lerp(cB, u); Color cb = cD.lerp(cC, u);
+						out_c = ct.lerp(cb, v);
+						out_uv = Vector2(u, v);
+					};
+
+					for (int ei = 0; ei < 4; ei++) {
+						const BankEdgeSpec &be = kBankEdges[ei];
+						int ci0 = ei;
+						int ci1 = (ei + 1) & 3;
+						float u0 = convex_corner[ci0] ? kHR : 0.0f;
+						float u1 = convex_corner[ci1] ? (1.0f - kHR) : 1.0f;
+						if (land_carved[ei]) {
+							float ur0 = convex_corner[ci0] ? kHR : (land_round0[ei] ? kLRoundR : 0.0f);
+							float ur1 = convex_corner[ci1] ? (1.0f - kHR) : (land_round1[ei] ? (1.0f - kLRoundR) : 1.0f);
+							auto emit_pt_seg = [&](float ua, float ub, float ra, float rb) {
+								Vector3 p0, n0, p1, n1; Color col0, col1; Vector2 uv0, uv1;
+								Vector3 q0 = tc_pts[ci0].lerp(tc_pts[ci1], ua) + be.inward * ra;
+								Vector3 q1 = tc_pts[ci0].lerp(tc_pts[ci1], ub) + be.inward * rb;
+								eval_bilerp(q0.x, q0.z, p0, n0, col0, uv0);
+								eval_bilerp(q1.x, q1.z, p1, n1, col1, uv1);
+								emit_terr(center_p, p0, p1, center_n, n0, n1, center_c, col0, col1, center_uv, uv0, uv1);
+							};
+							if (ur0 > u0 + 1e-4f) emit_pt_seg(u0, ur0, 0.0f, 0.0f);
+							if (ur1 > ur0 + 1e-3f) {
+								float prev_u = ur0;
+								float prev_r = EvalRiverEdgeRecess(prev_u, ur0, ur1, land_r0[ei], land_r1[ei], true);
+								for (int si = 1; si <= N_CARVE; si++) {
+									float us = ur0 + (ur1 - ur0) * (static_cast<float>(si) / static_cast<float>(N_CARVE));
+									float rs = EvalRiverEdgeRecess(us, ur0, ur1, land_r0[ei], land_r1[ei], true);
+									emit_pt_seg(prev_u, us, prev_r, rs);
+									prev_u = us;
+									prev_r = rs;
+								}
+							}
+							if (u1 > ur1 + 1e-4f) emit_pt_seg(ur1, u1, 0.0f, 0.0f);
+						} else {
+							Vector3 q0 = tc_pts[ci0].lerp(tc_pts[ci1], u0) + (convex_corner[ci0] ? Vector3(0, 0, 0) : land_corner_shift[ci0]);
+							Vector3 q1 = tc_pts[ci0].lerp(tc_pts[ci1], u1) + (convex_corner[ci1] ? Vector3(0, 0, 0) : land_corner_shift[ci1]);
+							Vector3 p0, n0, p1, n1; Color col0, col1; Vector2 uv0, uv1;
+							eval_bilerp(q0.x, q0.z, p0, n0, col0, uv0);
+							eval_bilerp(q1.x, q1.z, p1, n1, col1, uv1);
+							emit_terr(center_p, p0, p1, center_n, n0, n1, center_c, col0, col1, center_uv, uv0, uv1);
+						}
+					}
+					for (int ci = 0; ci < 4; ci++) {
+						if (!convex_corner[ci]) continue;
+						int e_prev = (ci + 3) & 3;
+						int e_curr = ci;
+						const BankEdgeSpec &bp = kBankEdges[e_prev];
+						const BankEdgeSpec &bc = kBankEdges[e_curr];
+						Vector3 c_pt = tc_pts[ci];
+						Vector3 arc_o = c_pt + (bp.inward + bc.inward) * kHR;
+						Vector3 a_start = tc_pts[bp.c0].lerp(tc_pts[bp.c1], 1.0f - kHR);
+						Vector3 a_end = tc_pts[bc.c0].lerp(tc_pts[bc.c1], kHR);
+						Color col_s = tc_cols[bp.c0].lerp(tc_cols[bp.c1], 1.0f - kHR);
+						Color col_e = tc_cols[bc.c0].lerp(tc_cols[bc.c1], kHR);
+						Vector2 uv_s = tc_uvs[bp.c0].lerp(tc_uvs[bp.c1], 1.0f - kHR);
+						Vector2 uv_e = tc_uvs[bc.c0].lerp(tc_uvs[bc.c1], kHR);
+						Vector3 cn = tn_pts[ci];
+
+						auto eval_harc = [&](int step, Vector3 &p_top, Vector3 &p_gr, Vector3 &p_sh, Vector3 &p_bd, Vector3 &out_d, Color &col_t, Vector2 &uv_t) {
+							float u = static_cast<float>(step) / static_cast<float>(N_HARC);
+							float ang = u * (0.5f * kPi);
+							out_d = (-bp.inward * std::cos(ang) - bc.inward * std::sin(ang)).normalized();
+							float base_y = a_start.y + (a_end.y - a_start.y) * u;
+							p_top = arc_o + out_d * kHR; p_top.y = base_y;
+							float sg_s, ss_s, st_s, sg_e, ss_e, st_e;
+							EvalRiverBankProfile(a_start.x, a_start.z, -bp.inward, sg_s, ss_s, st_s);
+							EvalRiverBankProfile(a_end.x, a_end.z, -bc.inward, sg_e, ss_e, st_e);
+							float sg = sg_s + (sg_e - sg_s) * u;
+							float ss = ss_s + (ss_e - ss_s) * u;
+							// Seamlessly continue the river bank cross-section right around the rounded peninsula headland!
+							p_gr = p_top + out_d * sg; p_gr.y = base_y - 0.030f;
+							p_sh = p_top + out_d * ss; p_sh.y = base_y + kWaterSurfaceOffset - 0.016f;
+							p_bd = c_pt + out_d * std::max(ss + 0.06f, 0.24f); p_bd.y = base_y + kWaterBedOffset;
+							col_t = col_s.lerp(col_e, u);
+							uv_t  = uv_s.lerp(uv_e, u);
+						};
+						Vector3 wn_c; Vector2 wf_c;
+						sample_water_corner(lx + ((ci == 1 || ci == 2) ? 1 : 0), ly + (ci >= 2 ? 1 : 0), c_pt.y + kWaterSurfaceOffset, wn_c, wf_c);
+						Color wc_c = sample_water_color_corner(lx + ((ci == 1 || ci == 2) ? 1 : 0), ly + (ci >= 2 ? 1 : 0), c_pt.y + kWaterSurfaceOffset, headland_water);
+						Vector3 pt0, pg0, ps0, pb0, od0; Color cl0; Vector2 u0;
+						eval_harc(0, pt0, pg0, ps0, pb0, od0, cl0, u0);
+						for (int step = 1; step <= N_HARC; step++) {
+							Vector3 pt1, pg1, ps1, pb1, od1; Color cl1; Vector2 u1;
+							eval_harc(step, pt1, pg1, ps1, pb1, od1, cl1, u1);
+							Vector3 sn0 = (Vector3(0, 1, 0) + od0 * 0.26f).normalized();
+							Vector3 sn1 = (Vector3(0, 1, 0) + od1 * 0.26f).normalized();
+							// Rounded grassy headland cap + seamless grassy shoulder matching adjacent river edges!
+							emit_terr(center_p, pt0, pt1, center_n, cn, cn, center_c, cl0, cl1, center_uv, u0, u1);
+							terrain.add_tri_smooth_vcol(pt0, pt1, pg1, cn, cn, sn1, Vector3(0, 1, 0), cl0, cl1, cl1, u0, u1, u1, t_mat, t_det);
+							terrain.add_tri_smooth_vcol(pt0, pg1, pg0, cn, sn1, sn0, Vector3(0, 1, 0), cl0, cl1, cl0, u0, u1, u0, t_mat, t_det);
+							// Seamlessly blended mossy-earth slope down into waterline + submerged silt toe
+							Color hc0 = cl0.lerp(headland_pebble, 0.72f);
+							Color hc1 = cl1.lerp(headland_pebble, 0.72f);
+							terrain.add_tri_smooth_vcol(pg0, pg1, ps1, sn0, sn1, sn1, Vector3(0, 1, 0), cl0, cl1, hc1, u0, u1, u1, t_mat, t_det);
+							terrain.add_tri_smooth_vcol(pg0, ps1, ps0, sn0, sn1, sn0, Vector3(0, 1, 0), cl0, hc1, hc0, u0, u1, u0, t_mat, t_det);
+							terrain.add_tri_smooth_vcol(ps0, ps1, pb1, sn0, sn1, Vector3(0, 1, 0), Vector3(0, 1, 0), headland_bed, headland_bed, headland_bed, u0, u1, u1, 8.0f, 0.0f);
+							terrain.add_tri_smooth_vcol(ps0, pb1, pb0, sn0, Vector3(0, 1, 0), Vector3(0, 1, 0), Vector3(0, 1, 0), headland_bed, headland_bed, headland_bed, u0, u1, u0, 8.0f, 0.0f);
+							// Matching water surface carrying neighboring river flow, normal & color!
+							Vector3 w_pt0(pt0.x, pt0.y + kWaterSurfaceOffset, pt0.z);
+							Vector3 w_pt1(pt1.x, pt1.y + kWaterSurfaceOffset, pt1.z);
+							Vector3 w_cpt(c_pt.x, c_pt.y + kWaterSurfaceOffset, c_pt.z);
+							water.add_tri_smooth_uv2_vcol(w_cpt, w_pt0, w_pt1, wn_c, wn_c, wn_c, Vector3(0, 1, 0),
+								wc_c, wc_c, wc_c, u0, u0, u1, wf_c, wf_c, wf_c);
+							pt0 = pt1; pg0 = pg1; ps0 = ps1; pb0 = pb1; od0 = od1; cl0 = cl1; u0 = u1;
+						}
+					}
+				} else if (td.tile_class == Godot3DTileClass::Tunnel) {
 					// Watertight 2-manifold excavated tunnel cut: every shared edge matches 1:1 (zero sky holes or slivers)
 					Vector3 fdir = DiagDirToVec3(td.dir); // points INTO hillside
 					Vector3 t_side = fdir.cross(Vector3(0, 1, 0)).normalized();
@@ -6415,7 +7015,12 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 
 			// Detailed Multi-Species Trees
 			if (td.tile_class == Godot3DTileClass::Trees && td.tree_count > 0) {
-				AddDetailedTrees(buildings, td, this->meta.climate, tx, ty, x0, z0);
+				uint8_t river_mask = 0;
+				if (IsNaturalRiverTile(get_padded(lx,     ly - 1))) river_mask |= (1u << 0);
+				if (IsNaturalRiverTile(get_padded(lx + 1, ly    ))) river_mask |= (1u << 1);
+				if (IsNaturalRiverTile(get_padded(lx,     ly + 1))) river_mask |= (1u << 2);
+				if (IsNaturalRiverTile(get_padded(lx - 1, ly    ))) river_mask |= (1u << 3);
+				AddDetailedTrees(buildings, td, this->meta.climate, tx, ty, x0, z0, river_mask);
 			}
 
 			RecordChunkLifeAnchors(life_anchors, tx, ty, td, tile_center);
