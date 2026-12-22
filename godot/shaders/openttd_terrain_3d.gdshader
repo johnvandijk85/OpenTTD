@@ -9,6 +9,9 @@ uniform float season_spring = 0.0;
 uniform float season_summer = 1.0;
 uniform float season_autumn = 0.0;
 uniform float crop_growth = 1.0;
+uniform float use_detail_textures = 0.0;
+uniform float sea_level = -0.09;
+uniform sampler2D surface_detail_tex : filter_linear_mipmap, repeat_enable;
 
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
@@ -96,11 +99,10 @@ void fragment() {
 		float micro_tuft = mix(0.5, value_noise(wp * 9.5 + vec2(4.3, 1.9)), nyq_fine);
 		float n_patch = fbm(wp * 0.78 + vec2(9.4, 21.2));
 
-		// Gently desaturate raw OpenTTD lime green toward natural pastoral filmic greens
-		// (preserve cheerful colors automatically if vertex color is already non-green or blended toward sand/snow)
+		// Gently desaturate raw OpenTTD lime green toward lush sunlit pastoral greens (never sage-grey!)
 		float green_dom = smoothstep(0.02, 0.14, base_col.g - max(base_col.r, base_col.b));
 		float lum = dot(base_col, vec3(0.299, 0.587, 0.114));
-		vec3 natural_base = mix(base_col, mix(base_col, vec3(lum * 1.05, lum * 1.02, lum * 0.76), 0.34), green_dom);
+		vec3 natural_base = mix(base_col, mix(base_col, vec3(lum * 1.04, lum * 1.06, lum * 0.72), 0.20), green_dom);
 
 		vec3 olive_hill = natural_base * vec3(1.16, 1.00, 0.66);
 		vec3 sage_meadow = natural_base * vec3(0.82, 0.96, 0.78);
@@ -118,8 +120,9 @@ void fragment() {
 		vec3 autumn_tint = mix(vec3(1.0), vec3(1.24, 0.86, 0.44), season_autumn * 0.78 * green_dom);
 		col *= spring_tint * summer_tint * autumn_tint;
 
-		// Soft multi-scale turf texture (keeps biome-blended corners harmonious)
-		col *= 1.0 + ((blades - 0.5) * 0.22 + (micro_tuft - 0.5) * 0.16 + (n_mid - 0.5) * 0.18) * detail_strength * 2.0;
+		// Soft multi-scale turf texture (keeps biome-blended corners harmonious) + real seamless grass blade map
+		float det_grass = (use_detail_textures > 0.5) ? texture(surface_detail_tex, wp * 0.42).r : blades;
+		col *= 1.0 + ((blades - 0.5) * 0.16 + (det_grass - 0.5) * 0.28 + (micro_tuft - 0.5) * 0.14 + (n_mid - 0.5) * 0.16) * detail_strength * 2.0;
 
 		// Gentle drifting wind-wave sheen
 		float wind_sheen = mix(0.96, 1.055, wind_gust * 0.70 + wind_ripple * 0.30 * nyq_mid) * smoothstep(0.55, 0.90, up_factor);
@@ -266,41 +269,50 @@ void fragment() {
 		rough = mix(0.94, 0.76, mortar);
 		spec = 0.34;
 	} else if (mat_id == 6) {
-		// Asphalt Roads & Airport Tarmac with fine stone aggregate, dual tire-track wear & subtle tar seams
-		float agg = mix(0.5, value_noise(wp * 52.0), nyq_ultra);
-		float wear = mix(0.5, fbm(wp * 1.5), nyq_mid);
+		// Weathered charcoal-slate Asphalt Roads & Airport Tarmac with real granite aggregate grit, tire tracks & tar cracks
+		float agg_tex = (use_detail_textures > 0.5) ? texture(surface_detail_tex, wp * 1.4).g : mix(0.5, value_noise(wp * 52.0), nyq_ultra);
+		float agg = mix(0.5, agg_tex, nyq_fine);
+		float wear = mix(0.5, fbm(wp * 1.35), nyq_mid);
 		float track_u = abs(fract(wp.x) - 0.5);
 		float track_v = abs(fract(wp.y) - 0.5);
-		float tire_band = smoothstep(0.10, 0.17, track_u) * (1.0 - smoothstep(0.24, 0.31, track_u))
-		                + smoothstep(0.10, 0.17, track_v) * (1.0 - smoothstep(0.24, 0.31, track_v));
-		tire_band = clamp(tire_band * 0.45, 0.0, 0.45) * nyq_mid;
-		float crack_tar = (1.0 - smoothstep(0.015, 0.045, abs(fbm(wp * 2.6 + vec2(5.1, 13.7)) - 0.5))) * nyq_fine;
-		col = base_col * (0.84 + 0.28 * agg) * (0.90 + 0.16 * wear) * (1.0 - tire_band * 0.16) * mix(1.0, 0.72, crack_tar * 0.55);
-		bump = noise_grad(wp * 38.0, 0.12) * 0.12 * nyq_ultra;
-		rough = clamp(mix(0.86, 0.64, tire_band + crack_tar * 0.4), 0.56, 0.92);
-		spec = mix(0.34, 0.52, tire_band);
+		float tire_band = smoothstep(0.09, 0.16, track_u) * (1.0 - smoothstep(0.24, 0.31, track_u))
+		                + smoothstep(0.09, 0.16, track_v) * (1.0 - smoothstep(0.24, 0.31, track_v));
+		tire_band = clamp(tire_band * 0.52, 0.0, 0.52) * nyq_mid;
+		float crack_tar = (1.0 - smoothstep(0.012, 0.042, abs(fbm(wp * 2.8 + vec2(5.1, 13.7)) - 0.5))) * nyq_fine;
+		// Lift dark rubber-black asphalt into realistic weathered warm charcoal-slate
+		vec3 asphalt_base = max(base_col * 1.28, vec3(0.062, 0.065, 0.072));
+		col = asphalt_base * (0.80 + 0.38 * agg) * (0.90 + 0.18 * wear) * (1.0 - tire_band * 0.18) * mix(1.0, 0.68, crack_tar * 0.60);
+		bump = noise_grad(wp * 38.0, 0.12) * 0.16 * nyq_ultra;
+		rough = clamp(mix(0.84, 0.58, tire_band + crack_tar * 0.4), 0.52, 0.90);
+		spec = mix(0.36, 0.56, tire_band);
 	} else if (mat_id == 7) {
 		if (v_detail > 0.5) {
 			// Crushed Granite Rail Ballast with multi-tone gravel & subtle iron brake-dust
-			float pebble = mix(0.5, value_noise(wp * 42.0), nyq_ultra);
+			float pebble_tex = (use_detail_textures > 0.5) ? texture(surface_detail_tex, wp * 1.8).g : value_noise(wp * 42.0);
+			float pebble = mix(0.5, pebble_tex, nyq_fine);
 			float speck = mix(0.5, value_noise(wp * 21.0 + vec2(8.3, 4.1)), nyq_fine);
 			float dust = fbm(wp * 1.6);
-			col = base_col * (0.64 + 0.56 * pebble + (speck - 0.5) * 0.24) * mix(vec3(1.0), vec3(1.10, 0.88, 0.74), dust * 0.28);
-			bump = noise_grad(wp * 32.0, 0.10) * 0.24 * nyq_ultra;
+			col = base_col * (0.62 + 0.58 * pebble + (speck - 0.5) * 0.24) * mix(vec3(1.0), vec3(1.12, 0.88, 0.72), dust * 0.30);
+			bump = noise_grad(wp * 32.0, 0.10) * 0.26 * nyq_ultra;
 			rough = 0.94;
 		} else {
-			// Ashlar Stone Retaining Walls with mortar & subtle moss base
+			// Warm European Ashlar Stone Retaining Walls with chiseled texture & damp moss base
 			vec2 suv = vec2(v_world_pos.x + v_world_pos.z, v_world_pos.y);
 			float row = floor(suv.y * 5.0);
 			vec2 bcoord = vec2(suv.x * 2.8 + mod(row, 2.0) * 0.5, suv.y * 5.0);
 			vec2 buv = fract(bcoord);
 			float fw_b = max(fwidth(bcoord.x), fwidth(bcoord.y));
 			float brnd = hash21(floor(bcoord));
+			float bhue = hash21(floor(bcoord) + vec2(7.3, 19.1));
 			float seam = min(min(buv.x, 1.0 - buv.x), min(buv.y, 1.0 - buv.y));
 			float nyq_b = 1.0 - smoothstep(0.32, 0.82, fw_b);
-			float mortar = mix(0.90, smoothstep(0.04 - fw_b, 0.04 + fw_b, seam), nyq_b);
-			col = base_col * (0.74 + 0.36 * mix(0.5, brnd, nyq_b)) * mix(0.48, 1.0, mortar);
-			bump = (noise_grad(suv * 14.0, 0.12) * 0.18 + vec2(0.5 - buv.x, 0.5 - buv.y) * (1.0 - mortar) * 0.20) * nyq_b;
+			float mortar = mix(0.90, smoothstep(0.042 - fw_b, 0.042 + fw_b, seam), nyq_b);
+			float det_st = (use_detail_textures > 0.5) ? texture(surface_detail_tex, suv * 0.9).b : 0.5;
+			float damp_moss = (1.0 - smoothstep(0.0, 0.55, fract(v_world_pos.y * 0.85 + 0.15))) * smoothstep(0.35, 0.78, fbm(wp * 2.8)) * 0.36;
+			vec3 warm_stone = mix(vec3(0.90, 0.88, 0.85), vec3(1.12, 1.02, 0.86), bhue);
+			col = base_col * warm_stone * (0.72 + 0.34 * mix(0.5, brnd, nyq_b) + (det_st - 0.5) * 0.22) * mix(0.44, 1.0, mortar);
+			col = mix(col, col * vec3(0.62, 0.84, 0.52), damp_moss);
+			bump = (noise_grad(suv * 14.0, 0.12) * 0.22 + vec2(0.5 - buv.x, 0.5 - buv.y) * (1.0 - mortar) * 0.24) * nyq_b;
 			rough = mix(0.96, 0.86, mortar);
 		}
 	} else if (mat_id == 8) {
@@ -313,11 +325,11 @@ void fragment() {
 		rough = 0.94;
 	} else if (mat_id == 9) {
 		if (v_detail > 0.6) {
-			// Brushed Steel Rails
-			col = base_col * (0.94 + 0.14 * n_fine);
-			metal = 0.88;
-			rough = 0.22;
-			spec = 0.92;
+			// Brushed Steel Rails (satin metallic — zero blinding grazing white sun streak!)
+			col = base_col * (0.86 + 0.14 * n_fine);
+			metal = 0.74;
+			rough = 0.36;
+			spec = 0.62;
 		} else if (v_detail > 0.2) {
 			// Creosote Timber Sleepers
 			col = base_col * (0.78 + 0.34 * mix(0.5, value_noise(wp * 28.0), nyq_ultra));
@@ -367,7 +379,7 @@ void fragment() {
 			float fur_w = smoothstep(0.15, 0.85, sin(f_coord * 28.0) * 0.5 + 0.5);
 			w_cov = patch_m * slope_keep * mix(0.68, 0.96, fur_w * (1.0 - season_winter) + season_winter);
 		} else if (mat_id == 2) {
-			w_cov = patch_m * slope_keep * (0.48 + 0.24 * n_mid);
+			w_cov = patch_m * slope_keep * (0.74 + 0.18 * n_mid);
 		} else if (mat_id == 4) {
 			float dry_m = smoothstep(0.08, 0.26, v_world_pos.y);
 			w_cov = patch_m * slope_keep * 0.48 * dry_m;
@@ -397,13 +409,40 @@ void fragment() {
 		}
 	}
 
-	// Subtle drifting cloud-shadow modulation across the entire landscape (never dark/muddy!)
+	// Height-driven seamless shoreline sand on gentle beaches ONLY (steep sea cliffs stay damp rock!)
+	if (mat_id == 0 || mat_id == 2 || mat_id == 4) {
+		float h_above_sea = v_world_pos.y - sea_level;
+		if (h_above_sea < 0.22 && h_above_sea > -0.25) {
+			float sh_noise = (fbm(wp * 1.45 + vec2(6.3, 1.9)) - 0.5) * 0.10;
+			float gentle_slope = smoothstep(0.68, 0.90, up_factor);
+			float cliff_wet_m = (1.0 - gentle_slope) * (1.0 - smoothstep(-0.02, 0.12 + sh_noise * 0.3, h_above_sea));
+			float shore_dry = (1.0 - smoothstep(0.06, 0.20 + sh_noise, h_above_sea)) * gentle_slope;
+			float shore_wet = (1.0 - smoothstep(-0.02, 0.075 + sh_noise * 0.3, h_above_sea)) * gentle_slope;
+			vec3 sand_dry = vec3(0.46, 0.39, 0.26) * (0.88 + 0.24 * n_fine);
+			vec3 sand_wet = vec3(0.18, 0.15, 0.11) * (0.86 + 0.28 * n_fine);
+			vec3 cliff_damp = vec3(0.12, 0.125, 0.13) * (0.84 + 0.30 * n_fine);
+			float dry_w = shore_dry * (1.0 - season_winter * 0.55) * 0.72;
+			col = mix(col, sand_dry, dry_w);
+			col = mix(col, sand_wet, shore_wet * 0.82);
+			col = mix(col, cliff_damp, cliff_wet_m * 0.78);
+			rough = mix(rough, 0.34, max(shore_wet, cliff_wet_m) * 0.72);
+			spec = mix(spec, 0.56, max(shore_wet, cliff_wet_m) * 0.62);
+		}
+	}
+
+	// Synchronized drifting cloud shadows matching sky dome, water & buildings!
 	if (mat_id <= 7) {
-		vec2 c_uv = wp * 0.048 + vec2(-t * 0.011, -t * 0.007);
-		float c_n = fbm(c_uv);
-		float sun_patch = smoothstep(0.34, 0.68, c_n);
-		vec3 cloud_mod = mix(vec3(0.89, 0.92, 0.98), vec3(1.03, 1.01, 0.97), sun_patch);
-		col *= cloud_mod;
+		if (use_detail_textures > 0.5) {
+			vec2 c_uv = wp * 0.022 + vec2(-t * 0.0085, -t * 0.0052);
+			float c_d = texture(surface_detail_tex, c_uv).a;
+			float c_sh = smoothstep(0.46, 0.78, c_d) * (1.0 - season_winter * 0.35);
+			col *= mix(vec3(1.04, 1.02, 0.96), vec3(0.76, 0.82, 0.94), c_sh * 0.44);
+		} else {
+			vec2 c_uv = wp * 0.048 + vec2(-t * 0.011, -t * 0.007);
+			float c_n = fbm(c_uv);
+			float sun_patch = smoothstep(0.34, 0.68, c_n);
+			col *= mix(vec3(0.89, 0.92, 0.98), vec3(1.03, 1.01, 0.97), sun_patch);
+		}
 	}
 
 	// Distance-faded subtle tile boundary only on natural ground

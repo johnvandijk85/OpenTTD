@@ -7,6 +7,8 @@ uniform float season_spring = 0.0;
 uniform float season_summer = 1.0;
 uniform float season_autumn = 0.0;
 uniform float crop_growth = 1.0;
+uniform float use_detail_textures = 0.0;
+uniform sampler2D surface_detail_tex : filter_linear_mipmap, repeat_enable;
 
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
@@ -162,7 +164,7 @@ void fragment() {
 			}
 
 			// Floor ledge cornices, sills, lintels & recessed derivative-antialiased window bays
-			if (lum > 0.22 && lum < 0.92 && v_uv.y > 0.04) {
+			if (lum > 0.12 && lum < 0.92 && v_uv.y > 0.04) {
 				vec2 wuv = vec2(v_uv.x * 4.4, v_uv.y * 3.8);
 				vec2 wfw = max(fwidth(wuv), vec2(0.002));
 				float nyq_w = 1.0 - smoothstep(0.32, 0.78, max(wfw.x, wfw.y));
@@ -286,10 +288,13 @@ void fragment() {
 			// Dark architectural mechanical louver band every 6th floor above ground lobby
 			bool is_mech_floor = (v_uv.y > 0.65 && mod(row_idx, 6.0) > 4.5);
 
-			// Slight tempered-glass bow per pane so sky reflection shimmers across the facade
+			// Slight tempered-glass bow + faux-parallax interior depth band per pane
 			vec3 pane_n = normalize(w_n + vec3((lit - 0.5) * 0.055, (lit2 - 0.5) * 0.045, 0.0));
 			vec3 env_r = sky_env_reflection(reflect(-w_view, pane_n));
-			vec3 glass_tint = mix(col * 0.18 + env_r * 0.44, col * 0.28 + env_r * 0.58, gy);
+			float px_off = clamp((dot(w_view, cross(vec3(0.0, 1.0, 0.0), w_n))) * 0.18, -0.14, 0.14);
+			float py_off = clamp(-w_view.y * 0.14, -0.12, 0.12);
+			float back_wall = smoothstep(0.18, 0.84, gy + py_off) * (0.86 + 0.14 * sin((gx + px_off) * 18.84));
+			vec3 glass_tint = mix(col * 0.18 + env_r * 0.44, col * 0.28 + env_r * 0.58, gy) * (0.88 + 0.22 * back_wall);
 			glass_tint *= (1.0 - slab_ao);
 			// Subtle vertical blinds inside unlit panes
 			float blinds = smoothstep(0.45, 0.75, sin(gx * 25.13)) * step(0.42, lit2) * nyq_c;
@@ -393,11 +398,12 @@ void fragment() {
 			spec = mix(0.46, 0.30, rust);
 		}
 	} else if (mat_id == 3) {
-		// Botanical Foliage: volumetric inner-crown AO, subsurface backlit glow & species/season tapestry
+		// Lush Volumetric Botanical Foliage: plush wrapped crowns, organic snow frosting & species/season tapestry
 		vec2 f_uv = v_world_pos.xz * 18.0 + vec2(v_world_pos.y * 9.0, 0.0);
 		float nyq_l = 1.0 - smoothstep(0.25, 0.75, max(fwidth(f_uv.x), fwidth(f_uv.y)));
 		float leaf_clump = mix(0.5, value_noise(f_uv), nyq_l);
 		float fine_leaf = mix(0.5, value_noise(v_world_pos.xz * 44.0 - vec2(0.0, v_world_pos.y * 18.0)), nyq_l);
+		float tex_leaf = (use_detail_textures > 0.5) ? texture(surface_detail_tex, v_world_pos.xz * 0.85 + vec2(v_world_pos.y * 0.45)).r : fine_leaf;
 		float dapple = 0.94 + 0.06 * sin(t * 2.1 + v_world_pos.x * 3.1 + v_world_pos.z * 2.3);
 
 		// Classify species cleanly from AddDetailedTrees vertex color contract (sRGB COLOR.rgb)
@@ -408,45 +414,48 @@ void fragment() {
 		vec3 base_leaf = col;
 		float winter_bough_snow = 0.0;
 		if (is_snow_cap) {
-			base_leaf = vec3(0.56, 0.62, 0.72);
+			base_leaf = vec3(0.58, 0.64, 0.74);
 		} else if (is_conifer) {
-			base_leaf = mix(col, col * vec3(0.84, 0.95, 1.04), season_winter * 0.55);
-			float bough_n = fbm2(v_world_pos.xz * 5.2 + vec2(v_world_pos.y * 4.0));
-			winter_bough_snow = smoothstep(0.16, 0.55, w_n.y) * smoothstep(0.32, 0.72, bough_n) * season_winter * 0.88;
+			// Frosty muted spruce tone in winter + upward-biased snow blanket (no neon-green bald cone tips!)
+			base_leaf = mix(col, col * vec3(0.68, 0.80, 0.86), season_winter * 0.68);
+			float bough_n = fbm2(v_world_pos.xz * 2.8 + vec2(v_world_pos.y * 1.1 + 3.1, 1.7));
+			float tip_h = smoothstep(0.08, 0.48, w_n.y);
+			float upper_boost = clamp((v_world_pos.y - floor(v_world_pos.y)) * 0.35, 0.0, 0.22);
+			winter_bough_snow = tip_h * smoothstep(0.16, 0.64, bough_n + w_n.y * 0.34 + upper_boost) * season_winter * 0.90;
 		} else if (!is_palm) {
 			float grove_a = fbm2(v_world_pos.xz * 0.42 + vec2(2.3, 6.7));
 			float grove_b = value_noise(v_world_pos.xz * 0.78 + vec2(17.3, 9.1));
 			// Spring: fresh luminous emerald + delicate pink/cream cherry-blossom groves
 			vec3 spring_green = base_leaf * vec3(1.04, 1.20, 0.82);
-			vec3 blossom_col = mix(vec3(0.70, 0.42, 0.48), vec3(0.76, 0.72, 0.64), smoothstep(0.35, 0.75, grove_a));
+			vec3 blossom_col = mix(vec3(0.72, 0.44, 0.50), vec3(0.78, 0.74, 0.66), smoothstep(0.35, 0.75, grove_a));
 			float blossom_m = smoothstep(0.68, 0.84, grove_b) * 0.88;
 			base_leaf = mix(base_leaf, mix(spring_green, blossom_col, blossom_m), season_spring * 0.82);
 			// Autumn: rich tapestry of golden yellow, burnt orange, copper, crimson & lingering olive
-			vec3 aut_col = mix(vec3(0.24, 0.27, 0.055), vec3(0.60, 0.42, 0.055), smoothstep(0.18, 0.38, grove_a));
-			aut_col = mix(aut_col, vec3(0.56, 0.21, 0.036), smoothstep(0.38, 0.56, grove_a));
-			aut_col = mix(aut_col, vec3(0.42, 0.11, 0.036), smoothstep(0.56, 0.74, grove_a));
-			aut_col = mix(aut_col, vec3(0.46, 0.068, 0.045), smoothstep(0.74, 0.90, grove_a));
+			vec3 aut_col = mix(vec3(0.24, 0.27, 0.055), vec3(0.62, 0.42, 0.055), smoothstep(0.18, 0.38, grove_a));
+			aut_col = mix(aut_col, vec3(0.58, 0.21, 0.036), smoothstep(0.38, 0.56, grove_a));
+			aut_col = mix(aut_col, vec3(0.44, 0.11, 0.036), smoothstep(0.56, 0.74, grove_a));
+			aut_col = mix(aut_col, vec3(0.48, 0.068, 0.045), smoothstep(0.74, 0.90, grove_a));
 			base_leaf = mix(base_leaf, aut_col, season_autumn * 0.90);
-			// Winter: frosted muted slate-brown dormant crowns + crisp snow caps
-			vec3 bare_tint = vec3(0.14, 0.112, 0.096) * (0.76 + 0.48 * leaf_clump);
-			base_leaf = mix(base_leaf, bare_tint, season_winter * 0.86);
-			float cap_n = fbm2(v_world_pos.xz * 4.5 + vec2(v_world_pos.y * 3.0));
-			winter_bough_snow = smoothstep(0.22, 0.62, w_n.y) * smoothstep(0.28, 0.68, cap_n) * season_winter * 0.92;
+			// Winter: frosted muted slate-brown dormant crowns + soft feathered snow caps
+			vec3 bare_tint = vec3(0.15, 0.122, 0.106) * (0.76 + 0.48 * tex_leaf);
+			base_leaf = mix(base_leaf, bare_tint, season_winter * 0.84);
+			float cap_n = fbm2(v_world_pos.xz * 3.8 + vec2(v_world_pos.y * 2.2));
+			winter_bough_snow = smoothstep(0.18, 0.64, w_n.y) * smoothstep(0.28, 0.74, cap_n + w_n.y * 0.22) * season_winter * 0.86;
 		}
 
-		// Deeper inner-crown self-occlusion vs sunlit outer leaf lobes (kills plastic sphere look!)
-		float lobe_ao = clamp(leaf_clump * 0.56 + fine_leaf * 0.44 + w_n.y * 0.36 - 0.08, 0.0, 1.0);
-		vec3 warm_tip = base_leaf * vec3(1.26, 1.22, 0.78);
-		vec3 cool_hollow = base_leaf * vec3(0.38, 0.52, 0.56);
-		col = mix(cool_hollow, warm_tip, smoothstep(0.08, 0.92, lobe_ao)) * dapple;
+		// Plush half-Lambert feel: soft mossy inner shadow -> warm sunlit outer leaf lobes
+		float lobe_ao = clamp(leaf_clump * 0.40 + tex_leaf * 0.42 + w_n.y * 0.42 - 0.04, 0.0, 1.0);
+		vec3 warm_tip = base_leaf * vec3(1.28, 1.22, 0.78);
+		vec3 cool_hollow = base_leaf * vec3(0.46, 0.58, 0.60);
+		col = mix(cool_hollow, warm_tip, smoothstep(0.06, 0.90, lobe_ao)) * dapple;
 		if (winter_bough_snow > 0.01) {
-			vec3 b_snow = mix(vec3(0.46, 0.54, 0.66), vec3(0.64, 0.69, 0.77), leaf_clump);
+			vec3 b_snow = mix(vec3(0.50, 0.57, 0.68), vec3(0.68, 0.72, 0.79), tex_leaf);
 			col = mix(col, b_snow, winter_bough_snow);
 		}
-		bump = noise_grad(v_world_pos.xz * 28.0 + v_world_pos.y * 14.0, 0.12) * 0.28 * nyq_l;
-		rough = mix(0.84, 0.68, winter_bough_snow);
-		spec = mix(0.22, 0.34, winter_bough_snow);
-		backl = col * 0.42 * (1.0 - winter_bough_snow * 0.75);
+		bump = noise_grad(v_world_pos.xz * 28.0 + v_world_pos.y * 14.0, 0.12) * 0.34 * nyq_l;
+		rough = mix(0.86, 0.72, winter_bough_snow);
+		spec = mix(0.18, 0.30, winter_bough_snow);
+		backl = col * 0.54 * (1.0 - winter_bough_snow * 0.72);
 	} else if (mat_id == 4) {
 		// Bark & Timber Planks
 		if (v_detail < 0.5) {
@@ -583,6 +592,19 @@ void fragment() {
 			spec = mix(spec, 0.34, roof_snow);
 			clearcoat = mix(clearcoat, 0.0, roof_snow);
 		}
+	}
+
+	// Real seamless PBR micro-grain (brick/stucco/stone) + synchronized drifting cloud shadows!
+	if (use_detail_textures > 0.5) {
+		if (mat_id != 3 && !(mat_id == 6 && v_detail >= 0.5)) {
+			vec2 d_uv = (w_n.y > 0.65) ? (v_world_pos.xz * 0.95) : vec2((v_world_pos.x + v_world_pos.z) * 0.95, v_world_pos.y * 0.95);
+			float tex_b = texture(surface_detail_tex, d_uv).b;
+			col *= 0.90 + 0.20 * tex_b;
+		}
+		vec2 c_uv = v_world_pos.xz * 0.022 + vec2(-t * 0.0085, -t * 0.0052);
+		float c_d = texture(surface_detail_tex, c_uv).a;
+		float c_sh = smoothstep(0.46, 0.78, c_d) * (1.0 - season_winter * 0.35);
+		col *= mix(vec3(1.03, 1.01, 0.97), vec3(0.76, 0.82, 0.94), c_sh * 0.40);
 	}
 
 	vec3 up_ref = abs(w_n.y) > 0.85 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);

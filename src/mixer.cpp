@@ -8,6 +8,8 @@
 /** @file mixer.cpp Mixing of sound samples. */
 
 #include "stdafx.h"
+#include <algorithm>
+#include <array>
 #include <mutex>
 #include <atomic>
 #include "core/math_func.hpp"
@@ -32,14 +34,18 @@ struct MixerChannel {
 	int volume_right;
 	/** @} */
 
+	/** Optional sound identifier tag for per-sound voice capping. */
+	std::atomic<uint32_t> tag;
+
 	bool is16bit;
 };
 
-using MixerChannelMask = uint8_t; ///< Type representing a bitmask of mixer channels.
+using MixerChannelMask = uint32_t; ///< Type representing a bitmask of mixer channels.
+static constexpr uint8_t MAX_MIXER_CHANNELS = 32;
 
 static std::atomic<MixerChannelMask> _active_channels;
 static std::atomic<MixerChannelMask> _stop_channels;
-static MixerChannel _channels[8];
+static MixerChannel _channels[MAX_MIXER_CHANNELS];
 static uint32_t _play_rate = 11025;
 static uint32_t _max_size = UINT_MAX;
 static MxStreamCallback _music_stream = nullptr;
@@ -67,15 +73,32 @@ static int RateConversion(T *b, int frac_pos)
 	return ((b[0] * ((1 << 16) - frac_pos)) + (b[1] * frac_pos)) >> 16;
 }
 
+static inline int16_t SoftLimitSample(int32_t sample)
+{
+	/* Bit-transparent below -2.5 dBFS (24576), then C1-continuous rational soft-knee
+	 * compression asymptotically approaching ±MAX_VOLUME so overlapping sounds never
+	 * hard-clip or crackle mid-mix. */
+	static constexpr float KNEE = 24576.0f;
+	static constexpr float HEADROOM = static_cast<float>(MAX_VOLUME) - KNEE;
+
+	if (sample >= -24576 && sample <= 24576) {
+		return static_cast<int16_t>(sample);
+	}
+	float sign = (sample < 0) ? -1.0f : 1.0f;
+	float excess = static_cast<float>(sample < 0 ? -sample : sample) - KNEE;
+	float limited = KNEE + (HEADROOM * excess) / (HEADROOM + excess);
+	return static_cast<int16_t>(Clamp<int>(static_cast<int>(sign * limited), -MAX_VOLUME, MAX_VOLUME));
+}
+
 template <typename T>
-static void mix_int16(MixerChannel *sc, int16_t *buffer, uint samples, uint8_t effect_vol)
+static void mix_accum(MixerChannel *sc, int32_t *accum, uint samples, uint8_t effect_vol)
 {
 	/* Shift required to get sample value into range for the data type. */
 	const uint SHIFT = sizeof(T) * CHAR_BIT;
 
 	if (samples > sc->samples_left) samples = sc->samples_left;
+	if (samples == 0 || sc->memory == nullptr) return;
 	sc->samples_left -= samples;
-	assert(samples > 0);
 
 	const T *b = reinterpret_cast<const T *>(sc->memory->data()) + sc->pos;
 	uint32_t frac_pos = sc->frac_pos;
@@ -86,17 +109,17 @@ static void mix_int16(MixerChannel *sc, int16_t *buffer, uint samples, uint8_t e
 	if (frac_speed == 0x10000) {
 		/* Special case when frac_speed is 0x10000 */
 		do {
-			buffer[0] = Clamp(buffer[0] + (*b * volume_left  >> SHIFT), -MAX_VOLUME, MAX_VOLUME);
-			buffer[1] = Clamp(buffer[1] + (*b * volume_right >> SHIFT), -MAX_VOLUME, MAX_VOLUME);
+			accum[0] += (*b * volume_left)  >> SHIFT;
+			accum[1] += (*b * volume_right) >> SHIFT;
 			b++;
-			buffer += 2;
+			accum += 2;
 		} while (--samples > 0);
 	} else {
 		do {
 			int data = RateConversion(b, frac_pos);
-			buffer[0] = Clamp(buffer[0] + (data * volume_left  >> SHIFT), -MAX_VOLUME, MAX_VOLUME);
-			buffer[1] = Clamp(buffer[1] + (data * volume_right >> SHIFT), -MAX_VOLUME, MAX_VOLUME);
-			buffer += 2;
+			accum[0] += (data * volume_left)  >> SHIFT;
+			accum[1] += (data * volume_right) >> SHIFT;
+			accum += 2;
 			frac_pos += frac_speed;
 			b += frac_pos >> 16;
 			frac_pos &= 0xffff;
@@ -104,12 +127,12 @@ static void mix_int16(MixerChannel *sc, int16_t *buffer, uint samples, uint8_t e
 	}
 
 	sc->frac_pos = frac_pos;
-	sc->pos = b - reinterpret_cast<const T *>(sc->memory->data());
+	sc->pos = static_cast<uint32_t>(b - reinterpret_cast<const T *>(sc->memory->data()));
 }
 
 static void MxCloseChannel(uint8_t channel_index)
 {
-	_active_channels.fetch_and(~(1U << channel_index), std::memory_order_release);
+	_active_channels.fetch_and(~(MixerChannelMask{1} << channel_index), std::memory_order_release);
 }
 
 /**
@@ -119,11 +142,13 @@ static void MxCloseChannel(uint8_t channel_index)
  */
 void MxCloseAllChannels()
 {
-	_stop_channels.fetch_or(~0, std::memory_order_release);
+	_stop_channels.fetch_or(~MixerChannelMask{0}, std::memory_order_release);
 }
 
 void MxMixSamples(void *buffer, uint samples)
 {
+	if (buffer == nullptr || samples == 0) return;
+
 	PerformanceMeasurer framerate(PerformanceElement::Sound);
 	static uint last_samples = 0;
 	if (samples != last_samples) {
@@ -131,17 +156,8 @@ void MxMixSamples(void *buffer, uint samples)
 		last_samples = samples;
 	}
 
-	/* Clear the buffer */
-	std::fill_n(static_cast<int16_t *>(buffer), 2 * samples, 0);
-
-	{
-		std::lock_guard<std::mutex> lock{ _music_stream_mutex };
-		/* Fetch music if a sampled stream is available */
-		if (_music_stream) _music_stream((int16_t*)buffer, samples);
-	}
-
 	/* Check if any channels should be stopped. */
-	MixerChannelMask stop = _stop_channels.load(std::memory_order_acquire);
+	MixerChannelMask stop = _stop_channels.exchange(0, std::memory_order_acq_rel);
 	for (uint8_t idx : SetBitIterator(stop)) {
 		MxCloseChannel(idx);
 	}
@@ -155,16 +171,43 @@ void MxMixSamples(void *buffer, uint samples)
 	                    effect_vol_setting *
 	                    effect_vol_setting) / (127 * 127);
 
-	/* Mix each channel */
-	MixerChannelMask active = _active_channels.load(std::memory_order_acquire);
-	for (uint8_t idx : SetBitIterator(active)) {
-		MixerChannel *mc = &_channels[idx];
-		if (mc->is16bit) {
-			mix_int16<int16_t>(mc, (int16_t*)buffer, samples, effect_vol);
-		} else {
-			mix_int16<int8_t>(mc, (int16_t*)buffer, samples, effect_vol);
+	constexpr uint ACCUM_CHUNK_FRAMES = 1024;
+	std::array<int32_t, ACCUM_CHUNK_FRAMES * 2> accum{};
+	int16_t *out = static_cast<int16_t *>(buffer);
+	uint remaining = samples;
+
+	while (remaining > 0) {
+		uint chunk = std::min(remaining, ACCUM_CHUNK_FRAMES);
+		size_t chunk_samples = static_cast<size_t>(chunk) * 2;
+
+		/* Render music into output chunk first (0-initialized), then promote to 32-bit
+		 * accumulator so music + all SFX channels sum cleanly without mid-mix clipping. */
+		std::fill_n(out, chunk_samples, int16_t{0});
+		{
+			std::lock_guard<std::mutex> lock{ _music_stream_mutex };
+			if (_music_stream) _music_stream(out, chunk);
 		}
-		if (mc->samples_left == 0) MxCloseChannel(idx);
+		for (size_t i = 0; i < chunk_samples; i++) {
+			accum[i] = out[i];
+		}
+
+		MixerChannelMask active = _active_channels.load(std::memory_order_acquire);
+		for (uint8_t idx : SetBitIterator(active)) {
+			MixerChannel *mc = &_channels[idx];
+			if (mc->is16bit) {
+				mix_accum<int16_t>(mc, accum.data(), chunk, effect_vol);
+			} else {
+				mix_accum<int8_t>(mc, accum.data(), chunk, effect_vol);
+			}
+			if (mc->samples_left == 0) MxCloseChannel(idx);
+		}
+
+		for (size_t i = 0; i < chunk_samples; i++) {
+			out[i] = SoftLimitSample(accum[i]);
+		}
+
+		out += chunk_samples;
+		remaining -= chunk;
 	}
 }
 
@@ -178,7 +221,26 @@ MixerChannel *MxAllocateChannel()
 
 	MixerChannel *mc = &_channels[channel_index];
 	mc->memory = nullptr;
+	mc->tag.store(UINT32_MAX, std::memory_order_relaxed);
 	return mc;
+}
+
+void MxSetChannelTag(MixerChannel *mc, uint32_t tag)
+{
+	if (mc == nullptr) return;
+	mc->tag.store(tag, std::memory_order_relaxed);
+}
+
+uint MxCountActiveTag(uint32_t tag)
+{
+	MixerChannelMask active = _active_channels.load(std::memory_order_acquire);
+	uint count = 0;
+	for (uint8_t idx : SetBitIterator(active)) {
+		if (_channels[idx].tag.load(std::memory_order_relaxed) == tag) {
+			count++;
+		}
+	}
+	return count;
 }
 
 void MxSetChannelRawSrc(MixerChannel *mc, const std::shared_ptr<std::vector<std::byte>> &mem, uint rate, bool is16bit)
@@ -187,10 +249,16 @@ void MxSetChannelRawSrc(MixerChannel *mc, const std::shared_ptr<std::vector<std:
 	mc->frac_pos = 0;
 	mc->pos = 0;
 
-	mc->frac_speed = (rate << 16U) / _play_rate;
+	if (rate == 0) rate = _play_rate;
+	mc->frac_speed = static_cast<uint32_t>((static_cast<uint64_t>(rate) << 16U) / _play_rate);
 
 	size_t size = mc->memory->size();
 	if (is16bit) size /= 2;
+	if (size <= 1) {
+		mc->samples_left = 0;
+		mc->is16bit = is16bit;
+		return;
+	}
 	/* Less 1 to allow for padding sample for the resampler. */
 	size -= 1;
 
@@ -222,9 +290,9 @@ void MxSetChannelVolume(MixerChannel *mc, uint volume, float pan)
 
 void MxActivateChannel(MixerChannel *mc)
 {
-	uint8_t channel_index = mc - _channels;
-	_stop_channels.fetch_and(~(1U << channel_index), std::memory_order_release);
-	_active_channels.fetch_or((1U << channel_index), std::memory_order_release);
+	uint8_t channel_index = static_cast<uint8_t>(mc - _channels);
+	_stop_channels.fetch_and(~(MixerChannelMask{1} << channel_index), std::memory_order_release);
+	_active_channels.fetch_or((MixerChannelMask{1} << channel_index), std::memory_order_release);
 }
 
 /**

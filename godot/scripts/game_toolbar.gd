@@ -504,10 +504,13 @@ func _build_status_pill() -> void:
 	status_center_lbl.add_theme_font_size_override("font_size", 14)
 	status_center_lbl.add_theme_color_override("font_color", Color(0.76, 0.84, 0.94, 1.0))
 	status_center_lbl.clip_text = true
-	status_center_lbl.custom_minimum_size = Vector2(140.0, 0.0)
+	status_center_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	status_center_lbl.custom_minimum_size = Vector2(210.0, 0.0)
 	status_center_btn.add_child(status_center_lbl)
-	status_center_btn.custom_minimum_size = Vector2(170.0, 30.0)
+	status_center_btn.custom_minimum_size = Vector2(236.0, 30.0)
 	status_center_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	status_center_lbl.offset_left = 10.0
+	status_center_lbl.offset_right = -10.0
 	status_center_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status_center_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 

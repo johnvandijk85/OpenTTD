@@ -27,6 +27,8 @@ void MxMixSamples(void *buffer, uint samples);
 MixerChannel *MxAllocateChannel();
 void MxSetChannelRawSrc(MixerChannel *mc, const std::shared_ptr<std::vector<std::byte>> &mem, uint rate, bool is16bit);
 void MxSetChannelVolume(MixerChannel *mc, uint volume, float pan);
+void MxSetChannelTag(MixerChannel *mc, uint32_t tag);
+uint MxCountActiveTag(uint32_t tag);
 void MxActivateChannel(MixerChannel*);
 void MxCloseAllChannels();
 

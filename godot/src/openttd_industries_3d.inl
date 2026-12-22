@@ -62,7 +62,8 @@ inline void IndAddStrut(MeshData &b, const Vector3 &p0, const Vector3 &p1, float
 inline void IndAddBeacon(MeshData &b, const Vector3 &pos, float size = 0.042f)
 {
 	b.add_box(pos - Vector3(0, size * 0.45f, 0), Vector3(size * 0.85f, size * 0.45f, size * 0.85f), Color(0.18f, 0.20f, 0.22f), 5.0f, 0.8f);
-	b.add_box(pos + Vector3(0, size * 0.20f, 0), Vector3(size, size, size), Color(1.0f, 0.16f, 0.10f), 6.0f, 0.9f);
+	float r = size * 0.55f;
+	b.add_sphere_tank(pos + Vector3(0, size * 0.20f, 0), r, r, r, 10, Color(1.0f, 0.16f, 0.10f), 6.0f, 0.9f);
 }
 
 inline void IndAddHazardStripe(MeshData &b, const Vector3 &center, const Vector3 &size, bool along_x,

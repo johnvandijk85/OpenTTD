@@ -7,12 +7,15 @@ uniform float season_spring = 0.0;
 uniform float season_summer = 1.0;
 uniform float season_autumn = 0.0;
 uniform float crop_growth = 1.0;
+uniform float use_detail_textures = 0.0;
+uniform sampler2D surface_detail_tex : filter_linear_mipmap, repeat_enable;
 
 varying vec3 v_livery;
 varying vec3 v_world_normal;
 varying vec2 v_uv;
 varying float v_mat_id;
 varying float v_local_y;
+varying vec3 v_world_pos;
 
 vec3 srgb_to_linear(vec3 c) {
 	return pow(max(c, vec3(0.0)), vec3(2.2));
@@ -52,6 +55,7 @@ void vertex() {
 	v_uv = UV;
 	v_mat_id = UV2.x;
 	v_local_y = VERTEX.y;
+	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
@@ -181,6 +185,16 @@ void fragment() {
 		rough = mix(rough, 0.72, frost_top);
 		metal = mix(metal, 0.04, frost_top);
 		clearcoat = mix(clearcoat, 0.0, frost_top);
+	}
+
+	// Real seamless PBR micro-grain + subtle synchronized cloud shadows across moving vehicles
+	if (use_detail_textures > 0.5 && mat_id != 5) {
+		float det_v = texture(surface_detail_tex, v_uv * 2.4).b;
+		albedo *= 0.93 + 0.14 * det_v;
+		vec2 c_uv = v_world_pos.xz * 0.022 + vec2(-TIME * 0.0085, -TIME * 0.0052);
+		float c_d = texture(surface_detail_tex, c_uv).a;
+		float c_sh = smoothstep(0.46, 0.78, c_d) * (1.0 - season_winter * 0.35);
+		albedo *= mix(vec3(1.03, 1.01, 0.97), vec3(0.78, 0.84, 0.94), c_sh * 0.35);
 	}
 
 	vec3 up_ref = abs(w_n.y) > 0.85 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);

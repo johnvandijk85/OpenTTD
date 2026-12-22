@@ -280,7 +280,8 @@ void OpenTTDGame::setup_display_and_audio() {
 	this->audio_player->set_name("OpenTTDAudio");
 	this->audio_generator.instantiate();
 	this->audio_generator->set_mix_rate(static_cast<float>(this->sample_rate));
-	this->audio_generator->set_buffer_length(0.06f);
+	// 200 ms headroom prevents AudioStreamGenerator underruns/stutter during heavy frames
+	this->audio_generator->set_buffer_length(0.20f);
 	this->audio_player->set_stream(this->audio_generator);
 	this->add_child(this->audio_player);
 	this->audio_player->play();
@@ -669,6 +670,11 @@ void OpenTTDGame::update_framebuffer_textures() {
 
 void OpenTTDGame::pump_audio() {
 	if (this->audio_playback.is_null()) return;
+	if (this->audio_player != nullptr && !this->audio_player->is_playing()) {
+		this->audio_player->play();
+		this->audio_playback = this->audio_player->get_stream_playback();
+		if (this->audio_playback.is_null()) return;
+	}
 
 	int available = this->audio_playback->get_frames_available();
 	if (available <= 0) return;

@@ -9,6 +9,7 @@
 #include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/classes/shader.hpp>
 #include <godot_cpp/classes/sky.hpp>
+#include <godot_cpp/classes/style_box_flat.hpp>
 #include <godot_cpp/classes/text_server.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/packed_color_array.hpp>
@@ -879,8 +880,8 @@ void EmitRailAlongPolyline(
 		ballast_col = Color(0.58f, 0.60f, 0.64f, 1.0f);
 		rail_col = Color(0.80f, 0.82f, 0.86f, 1.0f);
 	} else if (rail_type == 3) {
-		ballast_col = Color(0.24f, 0.27f, 0.32f, 1.0f);
-		rail_col = Color(0.22f, 0.85f, 0.98f, 1.0f);
+		ballast_col = Color(0.28f, 0.30f, 0.34f, 1.0f);
+		rail_col = Color(0.58f, 0.67f, 0.76f, 1.0f);
 	}
 
 	if (rail_type <= 1) {
@@ -979,9 +980,9 @@ void EmitRoadSegment3D(
 	std::vector<Vector3> pts = {a0, a1};
 	std::vector<Vector3> sides = {side, side};
 
-	Color asphalt(0.21f, 0.22f, 0.25f, 1.0f);
-	Color curb(0.65f, 0.64f, 0.60f, 1.0f);
-	Color stripe(0.92f, 0.86f, 0.54f, 1.0f);
+	Color asphalt(0.28f, 0.29f, 0.32f, 1.0f);
+	Color curb(0.70f, 0.68f, 0.64f, 1.0f);
+	Color stripe(0.88f, 0.84f, 0.56f, 1.0f);
 
 	AddExtrudedRibbon(terrain, pts, sides, 0.22f, 0.22f, 0.0f, 0.026f, asphalt, ShadeCol(asphalt, 0.90f), 6.0f, 0.0f, false, false);
 
@@ -1206,9 +1207,9 @@ void BuildRoadAndTram(MeshData &terrain, int tx, int ty, const Godot3DTileData &
 	constexpr float kTurfTopY = 0.025f;
 	constexpr float kEdgeTopY = 0.032f;
 
-	Color asphalt(0.21f, 0.22f, 0.25f, 1.0f);
-	Color curb(0.58f, 0.59f, 0.61f, 1.0f);
-	Color stripe(0.92f, 0.86f, 0.54f, 1.0f);
+	Color asphalt(0.28f, 0.29f, 0.32f, 1.0f);
+	Color curb(0.70f, 0.68f, 0.64f, 1.0f);
+	Color stripe(0.88f, 0.84f, 0.56f, 1.0f);
 	Color rail_col(0.72f, 0.76f, 0.80f, 1.0f);
 
 	uint32_t tile_hash = static_cast<uint32_t>(tx * 73856093) ^ static_cast<uint32_t>(ty * 19349663);
@@ -2383,9 +2384,9 @@ void AddDetailedStation(MeshData &buildings, MeshData &terrain, const Godot3DTil
 				buildings.add_box(tile_center + Vector3(0, 0.37f, 0), along_x ? Vector3(0.09f, 0.07f, 0.03f) : Vector3(0.03f, 0.07f, 0.09f), Color(0.18f, 0.20f, 0.24f), 5.0f, 0.8f);
 				buildings.add_box(tile_center + Vector3(0, 0.37f, 0), along_x ? Vector3(0.068f, 0.052f, 0.036f) : Vector3(0.036f, 0.052f, 0.068f), Color(0.98f, 0.96f, 0.88f), 6.0f, 0.85f);
 
-				Color roof_col = own_col.lerp(Color(0.86f, 0.88f, 0.92f), 0.35f);
+				Color roof_col = own_col.lerp(Color(0.32f, 0.36f, 0.42f), 0.55f);
 				buildings.add_pitched_roof(tile_center + Vector3(0, 0.41f, 0), along_x ? 0.96f : 0.88f, along_x ? 0.88f : 0.96f, 0.16f, along_x,
-					Color(0.42f, 0.65f, 0.82f), 6.0f, 0.2f, &roof_col, 5.0f, 0.8f);
+					Color(0.30f, 0.42f, 0.52f), 6.0f, 0.2f, &roof_col, 5.0f, 0.8f);
 				// Ticket kiosk house with awning & warm window on alternating tiles
 				if ((rnd & 1) == 0) {
 					Vector3 kp = tile_center + side * 1.08f + along * 0.14f;
@@ -2953,6 +2954,167 @@ Ref<ImageTexture> MakeSoftBeamTexture(int sz = 64)
 			img->set_pixel(x, y, Color(1.0f, 1.0f, 1.0f, a));
 		}
 	}
+	return ImageTexture::create_from_image(img);
+}
+
+// Fast integer-masked periodic noise for 100% seamless procedural PBR textures
+inline float PeriodicHash(int x, int y, int period, uint32_t seed)
+{
+	int wx = ((x % period) + period) % period;
+	int wy = ((y % period) + period) % period;
+	uint32_t h = static_cast<uint32_t>(wx) * 374761393u + static_cast<uint32_t>(wy) * 668265263u + seed * 1442695041u;
+	h = (h ^ (h >> 13)) * 1274126177u;
+	h = h ^ (h >> 16);
+	return static_cast<float>(h & 0xFFFFu) / 65535.0f;
+}
+
+inline float PeriodicNoise(float u, float v, int period, uint32_t seed)
+{
+	float px = u * static_cast<float>(period);
+	float py = v * static_cast<float>(period);
+	int ix = static_cast<int>(std::floor(px));
+	int iy = static_cast<int>(std::floor(py));
+	float fx = px - static_cast<float>(ix);
+	float fy = py - static_cast<float>(iy);
+	fx = fx * fx * (3.0f - 2.0f * fx);
+	fy = fy * fy * (3.0f - 2.0f * fy);
+	float a = PeriodicHash(ix,     iy,     period, seed);
+	float b = PeriodicHash(ix + 1, iy,     period, seed);
+	float c = PeriodicHash(ix,     iy + 1, period, seed);
+	float d = PeriodicHash(ix + 1, iy + 1, period, seed);
+	return (a + (b - a) * fx) * (1.0f - fy) + (c + (d - c) * fx) * fy;
+}
+
+inline float PeriodicFbm(float u, float v, int base_period, int octaves, uint32_t seed)
+{
+	float sum = 0.0f;
+	float norm = 0.0f;
+	float amp = 1.0f;
+	int p = base_period;
+	for (int o = 0; o < octaves; o++) {
+		sum += PeriodicNoise(u, v, p, seed + static_cast<uint32_t>(o) * 97u) * amp;
+		norm += amp;
+		amp *= 0.5f;
+		p *= 2;
+	}
+	return (norm > 0.0f) ? (sum / norm) : 0.5f;
+}
+
+Ref<ImageTexture> MakeSeamlessDetailAtlas(int sz = 512)
+{
+	// R=grass blades/turf, G=asphalt/concrete aggregate grit, B=brick/stucco/stone grain, A=cumulus cloud density
+	PackedByteArray bytes;
+	bytes.resize(static_cast<int64_t>(sz) * sz * 4);
+	uint8_t *ptr = bytes.ptrw();
+	float inv = 1.0f / static_cast<float>(sz);
+	for (int y = 0; y < sz; y++) {
+		float v = static_cast<float>(y) * inv;
+		for (int x = 0; x < sz; x++) {
+			float u = static_cast<float>(x) * inv;
+			float grass = PeriodicFbm(u, v, 8, 5, 11u) * 0.60f + PeriodicNoise(u * 2.0f, v * 0.5f, 32, 23u) * 0.40f;
+			float agg_b = PeriodicFbm(u, v, 16, 4, 37u);
+			float agg_s = PeriodicHash(x, y, sz, 53u);
+			float asphalt = agg_b * 0.58f + agg_s * 0.42f;
+			float stone = PeriodicFbm(u, v, 8, 5, 71u) * 0.72f + PeriodicNoise(u * 1.5f, v * 1.5f, 32, 89u) * 0.28f;
+			// Warped soft cumulus cloud density shared across sky, terrain, water & buildings
+			float wx = (PeriodicFbm(u, v, 4, 3, 101u) - 0.5f) * 0.09f;
+			float wy = (PeriodicFbm(u, v, 4, 3, 131u) - 0.5f) * 0.09f;
+			float cloud = PeriodicFbm(u + wx, v + wy, 4, 5, 163u);
+			size_t o = (static_cast<size_t>(y) * sz + x) * 4;
+			ptr[o + 0] = static_cast<uint8_t>(std::clamp(grass * 255.0f, 0.0f, 255.0f));
+			ptr[o + 1] = static_cast<uint8_t>(std::clamp(asphalt * 255.0f, 0.0f, 255.0f));
+			ptr[o + 2] = static_cast<uint8_t>(std::clamp(stone * 255.0f, 0.0f, 255.0f));
+			ptr[o + 3] = static_cast<uint8_t>(std::clamp(cloud * 255.0f, 0.0f, 255.0f));
+		}
+	}
+	Ref<Image> img = Image::create_from_data(sz, sz, false, Image::FORMAT_RGBA8, bytes);
+	img->generate_mipmaps();
+	return ImageTexture::create_from_image(img);
+}
+
+Ref<ImageTexture> MakeSeamlessWaterNormalMap(int sz = 512)
+{
+	std::vector<float> h(static_cast<size_t>(sz) * sz);
+	float inv = 1.0f / static_cast<float>(sz);
+	for (int y = 0; y < sz; y++) {
+		float v = static_cast<float>(y) * inv;
+		for (int x = 0; x < sz; x++) {
+			float u = static_cast<float>(x) * inv;
+			float w1 = PeriodicFbm(u, v, 4, 4, 211u);
+			float w2 = PeriodicNoise(u + v * 0.5f, v - u * 0.5f, 16, 239u);
+			float w3 = PeriodicNoise(u * 1.0f, v * 2.0f, 32, 263u);
+			h[static_cast<size_t>(y) * sz + x] = w1 * 0.56f + w2 * 0.28f + w3 * 0.16f;
+		}
+	}
+	PackedByteArray bytes;
+	bytes.resize(static_cast<int64_t>(sz) * sz * 3);
+	uint8_t *ptr = bytes.ptrw();
+	const float strength = 6.2f;
+	for (int y = 0; y < sz; y++) {
+		int ym = (y + sz - 1) % sz;
+		int yp = (y + 1) % sz;
+		for (int x = 0; x < sz; x++) {
+			int xm = (x + sz - 1) % sz;
+			int xp = (x + 1) % sz;
+			float dx = (h[static_cast<size_t>(y) * sz + xp] - h[static_cast<size_t>(y) * sz + xm]) * strength;
+			float dy = (h[static_cast<size_t>(yp) * sz + x] - h[static_cast<size_t>(ym) * sz + x]) * strength;
+			Vector3 n(-dx, -dy, 1.0f);
+			n.normalize();
+			size_t o = (static_cast<size_t>(y) * sz + x) * 3;
+			ptr[o + 0] = static_cast<uint8_t>(std::clamp((n.x * 0.5f + 0.5f) * 255.0f, 0.0f, 255.0f));
+			ptr[o + 1] = static_cast<uint8_t>(std::clamp((n.y * 0.5f + 0.5f) * 255.0f, 0.0f, 255.0f));
+			ptr[o + 2] = static_cast<uint8_t>(std::clamp((n.z * 0.5f + 0.5f) * 255.0f, 0.0f, 255.0f));
+		}
+	}
+	Ref<Image> img = Image::create_from_data(sz, sz, false, Image::FORMAT_RGB8, bytes);
+	img->generate_mipmaps();
+	return ImageTexture::create_from_image(img);
+}
+
+Ref<ImageTexture> MakeSeamlessFoamTexture(int sz = 256)
+{
+	// Cellular lacy seafoam web (bright bubble rims, clear dark water cells)
+	constexpr int kCells = 12;
+	std::vector<Vector2> pts(kCells * kCells);
+	for (int cy = 0; cy < kCells; cy++) {
+		for (int cx = 0; cx < kCells; cx++) {
+			float rx = PeriodicHash(cx, cy, kCells, 307u);
+			float ry = PeriodicHash(cx, cy, kCells, 353u);
+			pts[static_cast<size_t>(cy) * kCells + cx] = Vector2((static_cast<float>(cx) + rx * 0.85f + 0.075f) / kCells,
+				(static_cast<float>(cy) + ry * 0.85f + 0.075f) / kCells);
+		}
+	}
+	PackedByteArray bytes;
+	bytes.resize(static_cast<int64_t>(sz) * sz);
+	uint8_t *ptr = bytes.ptrw();
+	float inv = 1.0f / static_cast<float>(sz);
+	for (int y = 0; y < sz; y++) {
+		float v = static_cast<float>(y) * inv;
+		int gy = static_cast<int>(v * kCells) % kCells;
+		for (int x = 0; x < sz; x++) {
+			float u = static_cast<float>(x) * inv;
+			int gx = static_cast<int>(u * kCells) % kCells;
+			float d1 = 99.0f, d2 = 99.0f;
+			for (int oy = -1; oy <= 1; oy++) {
+				for (int ox = -1; ox <= 1; ox++) {
+					int nx = (gx + ox + kCells) % kCells;
+					int ny = (gy + oy + kCells) % kCells;
+					Vector2 q = pts[static_cast<size_t>(ny) * kCells + nx];
+					float dx = u - q.x; if (dx > 0.5f) dx -= 1.0f; if (dx < -0.5f) dx += 1.0f;
+					float dy = v - q.y; if (dy > 0.5f) dy -= 1.0f; if (dy < -0.5f) dy += 1.0f;
+					float d = std::sqrt(dx * dx + dy * dy);
+					if (d < d1) { d2 = d1; d1 = d; }
+					else if (d < d2) { d2 = d; }
+				}
+			}
+			float web = 1.0f - SmoothStepF(0.0f, 0.032f, d2 - d1);
+			float brk = PeriodicFbm(u, v, 8, 3, 401u);
+			float val = std::clamp(web * (0.55f + 0.65f * brk), 0.0f, 1.0f);
+			ptr[static_cast<size_t>(y) * sz + x] = static_cast<uint8_t>(val * 255.0f);
+		}
+	}
+	Ref<Image> img = Image::create_from_data(sz, sz, false, Image::FORMAT_L8, bytes);
+	img->generate_mipmaps();
 	return ImageTexture::create_from_image(img);
 }
 
@@ -4115,6 +4277,179 @@ void SetWorldLifeVisible(Node3D *owner, bool visible)
 	}
 }
 
+void EmitCompanyHQ2x2(MeshData &buildings, const Vector3 &origin_tile_center, int hq_lvl, const Color &raw_own_col, bool include_plaza)
+{
+	Color own_col = raw_own_col.lerp(Color(0.28f, 0.34f, 0.42f), 0.28f);
+	Color brand_dark = own_col.lerp(Color(0.10f, 0.12f, 0.16f), 0.45f);
+	Color brand_soft = own_col.lerp(Color(0.86f, 0.88f, 0.92f), 0.55f);
+	Color stone_c(0.76f, 0.74f, 0.70f);
+	Color dark_stone(0.46f, 0.46f, 0.48f);
+	Color plaza_c(0.68f, 0.67f, 0.64f);
+	Color metal_c(0.24f, 0.27f, 0.32f);
+	Color chrome_c(0.78f, 0.81f, 0.85f);
+	Color glass_dark(0.18f, 0.32f, 0.46f);
+	Color lobby_glow(0.78f, 0.64f, 0.36f);
+	Color pool_c(0.16f, 0.48f, 0.66f);
+	Color hedge_c(0.18f, 0.45f, 0.17f);
+	Color beacon_c(1.0f, 0.16f, 0.12f);
+
+	if (hq_lvl < 0) hq_lvl = 0;
+	if (hq_lvl > 4) hq_lvl = 4;
+
+	Vector3 c = origin_tile_center + Vector3(0.5f, 0.064f, 0.5f);
+	// Solid deep stone retaining plinth so sloped ground never leaves overhanging HQ corners
+	buildings.add_box(origin_tile_center + Vector3(0.5f, -0.22f, 0.5f), Vector3(1.94f, 0.48f, 1.94f), dark_stone, 7.0f, 0.0f);
+	if (include_plaza) {
+		buildings.add_box(origin_tile_center + Vector3(0.5f, 0.032f, 0.5f), Vector3(1.96f, 0.064f, 1.96f), plaza_c, 7.0f, 0.0f);
+		buildings.add_box(origin_tile_center + Vector3(0.5f, 0.048f, -0.47f), Vector3(1.96f, 0.032f, 0.06f), stone_c, 7.0f, 0.0f);
+		buildings.add_box(origin_tile_center + Vector3(0.5f, 0.048f,  1.47f), Vector3(1.96f, 0.032f, 0.06f), stone_c, 7.0f, 0.0f);
+		buildings.add_box(origin_tile_center + Vector3(-0.47f, 0.048f, 0.5f), Vector3(0.06f, 0.032f, 1.96f), stone_c, 7.0f, 0.0f);
+		buildings.add_box(origin_tile_center + Vector3( 1.47f, 0.048f, 0.5f), Vector3(0.06f, 0.032f, 1.96f), stone_c, 7.0f, 0.0f);
+	}
+
+	auto add_hq_flagpole = [&](float fx, float fz, float fh, const Color &flag_c) {
+		buildings.add_box(c + Vector3(fx, 0.025f, fz), Vector3(0.06f, 0.05f, 0.06f), dark_stone, 7.0f, 0.0f);
+		buildings.add_box(c + Vector3(fx, fh * 0.5f, fz), Vector3(0.020f, fh, 0.020f), chrome_c, 5.0f, 0.8f);
+		buildings.add_box(c + Vector3(fx + 0.075f, fh - 0.05f, fz), Vector3(0.14f, 0.082f, 0.014f), flag_c, 5.0f, 0.1f);
+		buildings.add_box(c + Vector3(fx, fh + 0.018f, fz), Vector3(0.032f, 0.032f, 0.032f), Color(0.90f, 0.78f, 0.34f), 5.0f, 0.8f);
+	};
+	auto add_hq_car = [&](float cx, float cz, const Color &car_c, bool along_z) {
+		Vector3 body_sz = along_z ? Vector3(0.095f, 0.048f, 0.19f) : Vector3(0.19f, 0.048f, 0.095f);
+		Vector3 cab_sz = along_z ? Vector3(0.084f, 0.040f, 0.105f) : Vector3(0.105f, 0.040f, 0.084f);
+		buildings.add_box(c + Vector3(cx, 0.032f, cz), body_sz, car_c, 5.0f, 0.1f);
+		buildings.add_box(c + Vector3(cx, 0.070f, cz), cab_sz, Color(0.18f, 0.28f, 0.38f), 6.0f, 0.2f);
+	};
+	auto add_hq_fountain = [&](float fx, float fz, float fw, float fd) {
+		buildings.add_box(c + Vector3(fx, 0.032f, fz), Vector3(fw, 0.064f, fd), stone_c, 7.0f, 0.0f);
+		buildings.add_box(c + Vector3(fx, 0.060f, fz), Vector3(fw - 0.08f, 0.020f, fd - 0.08f), pool_c, 6.0f, 0.2f);
+		buildings.add_prism_cone(c + Vector3(fx, 0.065f, fz), 0.032f, 0.020f, 0.09f, 8, stone_c, 7.0f, 0.0f);
+		buildings.add_prism_cone(c + Vector3(fx, 0.155f, fz), 0.014f, 0.042f, 0.07f, 8, Color(0.84f, 0.94f, 1.0f), 6.0f, 0.2f);
+	};
+	auto add_hq_helipad = [&](float hx, float hy, float hz, float hs) {
+		buildings.add_box(c + Vector3(hx, hy, hz), Vector3(hs, 0.022f, hs), Color(0.24f, 0.26f, 0.30f), 5.0f, 0.1f);
+		float ring_r = hs * 0.39f;
+		for (int s = 0; s < 12; s++) {
+			float a = s * (6.283185f / 12.0f);
+			buildings.add_box(c + Vector3(hx + std::cos(a) * ring_r, hy + 0.014f, hz + std::sin(a) * ring_r), Vector3(0.055f, 0.008f, 0.055f), Color(0.92f, 0.78f, 0.18f), 5.0f, 0.1f);
+		}
+		float bar = hs * 0.34f;
+		buildings.add_box(c + Vector3(hx - bar * 0.36f, hy + 0.015f, hz), Vector3(0.034f, 0.008f, bar), Color(0.94f, 0.94f, 0.92f), 5.0f, 0.1f);
+		buildings.add_box(c + Vector3(hx + bar * 0.36f, hy + 0.015f, hz), Vector3(0.034f, 0.008f, bar), Color(0.94f, 0.94f, 0.92f), 5.0f, 0.1f);
+		buildings.add_box(c + Vector3(hx, hy + 0.015f, hz), Vector3(bar * 0.72f, 0.008f, 0.034f), Color(0.94f, 0.94f, 0.92f), 5.0f, 0.1f);
+		for (int sx : {-1, 1}) {
+			for (int sz : {-1, 1}) {
+				buildings.add_box(c + Vector3(hx + sx * (hs * 0.44f), hy + 0.022f, hz + sz * (hs * 0.44f)), Vector3(0.024f, 0.020f, 0.024f), Color(0.26f, 0.90f, 0.42f), 6.0f, 0.72f);
+			}
+		}
+	};
+
+	for (int sx : {-1, 1}) {
+		buildings.add_box(c + Vector3(sx * 0.72f, 0.035f, 0.72f), Vector3(0.24f, 0.07f, 0.24f), stone_c, 7.0f, 0.0f);
+		buildings.add_foliage_cluster(c + Vector3(sx * 0.72f, 0.13f, 0.72f), 0.10f, 0.09f, 0.10f, 7, hedge_c, 3.0f);
+		buildings.add_box(c + Vector3(sx * 0.72f, 0.035f, -0.72f), Vector3(0.24f, 0.07f, 0.24f), stone_c, 7.0f, 0.0f);
+		buildings.add_foliage_cluster(c + Vector3(sx * 0.72f, 0.13f, -0.72f), 0.09f, 0.08f, 0.09f, 7, hedge_c, 3.0f);
+	}
+
+	if (hq_lvl == 0) {
+		buildings.add_box(c + Vector3(0, 0.24f, -0.18f), Vector3(1.16f, 0.48f, 0.76f), Color(0.68f, 0.36f, 0.26f), 0.0f, 0.15f);
+		buildings.add_box(c + Vector3(0, 0.05f, -0.18f), Vector3(1.20f, 0.10f, 0.80f), stone_c, 7.0f, 0.0f);
+		buildings.add_pitched_roof(c + Vector3(0, 0.48f, -0.18f), 1.24f, 0.84f, 0.22f, true, Color(0.28f, 0.31f, 0.37f), 2.0f, 0.52f);
+		buildings.add_box(c + Vector3(0, 0.21f, 0.23f), Vector3(0.36f, 0.038f, 0.18f), own_col, 5.0f, 0.1f);
+		buildings.add_box(c + Vector3(0, 0.11f, 0.205f), Vector3(0.26f, 0.20f, 0.024f), lobby_glow, 6.0f, 0.72f);
+		buildings.add_box(c + Vector3(0, 0.11f, 0.22f), Vector3(0.022f, 0.20f, 0.018f), metal_c, 5.0f, 0.1f);
+		buildings.add_box(c + Vector3(-0.42f, 0.62f, -0.26f), Vector3(0.10f, 0.22f, 0.10f), stone_c, 7.0f, 0.0f);
+		buildings.add_box(c + Vector3(-0.45f, 0.008f, 0.48f), Vector3(0.62f, 0.016f, 0.38f), Color(0.26f, 0.27f, 0.30f), 5.0f, 0.1f);
+		add_hq_car(-0.56f, 0.48f, own_col, true);
+		add_hq_car(-0.34f, 0.48f, Color(0.76f, 0.78f, 0.80f), true);
+		add_hq_flagpole(0.56f, 0.44f, 0.68f, own_col);
+	} else if (hq_lvl == 1) {
+		buildings.add_box(c + Vector3(0, 0.36f, -0.28f), Vector3(1.36f, 0.72f, 0.66f), Color(0.82f, 0.79f, 0.72f), 0.0f, 0.45f);
+		buildings.add_box(c + Vector3(-0.42f, 0.30f, 0.22f), Vector3(0.52f, 0.60f, 0.56f), Color(0.80f, 0.77f, 0.70f), 0.0f, 0.45f);
+		buildings.add_box(c + Vector3(0, 0.73f, -0.28f), Vector3(1.42f, 0.05f, 0.72f), stone_c, 7.0f, 0.0f);
+		buildings.add_box(c + Vector3(0, 0.77f, -0.28f), Vector3(1.30f, 0.05f, 0.60f), brand_dark, 5.0f, 0.1f);
+		buildings.add_box(c + Vector3(-0.42f, 0.61f, 0.22f), Vector3(0.57f, 0.045f, 0.61f), stone_c, 7.0f, 0.0f);
+		for (int i = -2; i <= 2; i++) {
+			buildings.add_box(c + Vector3(i * 0.30f, 0.36f, 0.055f), Vector3(0.05f, 0.70f, 0.04f), stone_c, 7.0f, 0.0f);
+		}
+		buildings.add_box(c + Vector3(0.16f, 0.24f, 0.12f), Vector3(0.46f, 0.045f, 0.22f), own_col, 5.0f, 0.1f);
+		buildings.add_box(c + Vector3(0.16f, 0.11f, 0.06f), Vector3(0.36f, 0.22f, 0.025f), lobby_glow, 6.0f, 0.72f);
+		add_hq_fountain(0.24f, 0.48f, 0.46f, 0.36f);
+		add_hq_flagpole(0.62f, 0.48f, 0.82f, own_col);
+		add_hq_car(-0.18f, 0.62f, own_col, false);
+	} else if (hq_lvl == 2) {
+		buildings.add_box(c + Vector3(0, 0.15f, -0.06f), Vector3(1.42f, 0.30f, 1.06f), stone_c, 7.0f, 0.0f);
+		buildings.add_box(c + Vector3(0, 0.74f, -0.18f), Vector3(1.18f, 0.90f, 0.68f), brand_soft, 1.0f, 0.2f);
+		for (int sx : {-1, 1}) {
+			buildings.add_box(c + Vector3(sx * 0.59f, 0.74f, -0.18f), Vector3(0.08f, 0.92f, 0.72f), stone_c, 7.0f, 0.0f);
+		}
+		buildings.add_box(c + Vector3(0, 1.21f, -0.18f), Vector3(1.22f, 0.07f, 0.72f), brand_dark, 5.0f, 0.1f);
+		buildings.add_box(c + Vector3(0, 1.31f, -0.18f), Vector3(0.56f, 0.14f, 0.34f), metal_c, 5.0f, 0.1f);
+		buildings.add_box(c + Vector3(0, 0.32f, 0.36f), Vector3(0.64f, 0.045f, 0.28f), glass_dark, 6.0f, 0.2f);
+		buildings.add_box(c + Vector3(0, 0.14f, 0.475f), Vector3(0.56f, 0.26f, 0.03f), lobby_glow, 6.0f, 0.72f);
+		for (int m = -1; m <= 1; m++) {
+			buildings.add_box(c + Vector3(m * 0.18f, 0.14f, 0.49f), Vector3(0.025f, 0.26f, 0.02f), metal_c, 5.0f, 0.1f);
+		}
+		for (int sx : {-1, 1}) {
+			buildings.add_foliage_cluster(c + Vector3(sx * 0.48f, 0.36f, 0.32f), 0.10f, 0.08f, 0.09f, 6, hedge_c, 3.0f);
+		}
+		add_hq_fountain(0.0f, 0.64f, 0.66f, 0.24f);
+		add_hq_flagpole(-0.48f, 0.66f, 0.90f, own_col);
+		add_hq_flagpole( 0.48f, 0.66f, 0.90f, Color(0.92f, 0.92f, 0.90f));
+	} else if (hq_lvl == 3) {
+		buildings.add_box(c + Vector3(0, 0.16f, -0.02f), Vector3(1.50f, 0.32f, 1.18f), stone_c, 7.0f, 0.0f);
+		buildings.add_box(c + Vector3(0, 0.33f, -0.02f), Vector3(1.54f, 0.045f, 1.22f), dark_stone, 7.0f, 0.0f);
+		buildings.add_box(c + Vector3(-0.18f, 1.06f, -0.16f), Vector3(0.92f, 1.44f, 0.80f), brand_soft, 1.0f, 0.2f);
+		buildings.add_box(c + Vector3(0.46f, 0.72f, -0.10f), Vector3(0.48f, 0.76f, 0.70f), Color(0.66f, 0.72f, 0.80f), 1.0f, 0.2f);
+		buildings.add_box(c + Vector3(-0.18f, 1.12f, -0.16f), Vector3(0.95f, 0.10f, 0.83f), metal_c, 5.0f, 0.1f);
+		for (int sx : {-1, 1}) {
+			buildings.add_box(c + Vector3(-0.18f + sx * 0.46f, 1.06f, 0.24f), Vector3(0.07f, 1.46f, 0.07f), stone_c, 7.0f, 0.0f);
+			buildings.add_box(c + Vector3(-0.18f + sx * 0.46f, 1.06f, -0.56f), Vector3(0.07f, 1.46f, 0.07f), stone_c, 7.0f, 0.0f);
+		}
+		buildings.add_box(c + Vector3(-0.18f, 1.81f, -0.16f), Vector3(0.96f, 0.09f, 0.84f), own_col, 5.0f, 0.1f);
+		buildings.add_box(c + Vector3(-0.18f, 1.93f, -0.16f), Vector3(0.48f, 0.16f, 0.34f), metal_c, 5.0f, 0.1f);
+		add_hq_helipad(0.46f, 1.11f, -0.10f, 0.42f);
+		for (int p = -2; p <= 2; p++) {
+			buildings.add_box(c + Vector3(p * 0.28f, 0.16f, 0.56f), Vector3(0.06f, 0.32f, 0.06f), stone_c, 7.0f, 0.0f);
+		}
+		buildings.add_box(c + Vector3(-0.10f, 0.28f, 0.62f), Vector3(0.68f, 0.045f, 0.24f), own_col, 5.0f, 0.1f);
+		buildings.add_box(c + Vector3(-0.10f, 0.13f, 0.565f), Vector3(0.54f, 0.24f, 0.028f), lobby_glow, 6.0f, 0.72f);
+		add_hq_fountain(0.0f, 0.76f, 0.72f, 0.22f);
+		add_hq_flagpole(-0.56f, 0.74f, 0.96f, own_col);
+		add_hq_flagpole( 0.56f, 0.74f, 0.96f, own_col);
+		buildings.add_box(c + Vector3(-0.18f, 2.06f, -0.16f), Vector3(0.024f, 0.16f, 0.024f), chrome_c, 5.0f, 0.8f);
+		buildings.add_sphere_tank(c + Vector3(-0.18f, 2.15f, -0.16f), 0.028f, 0.028f, 0.028f, 10, beacon_c, 6.0f, 0.92f);
+	} else {
+		buildings.add_box(c + Vector3(0, 0.17f, -0.02f), Vector3(1.56f, 0.34f, 1.24f), stone_c, 7.0f, 0.0f);
+		buildings.add_box(c + Vector3(0, 0.355f, -0.02f), Vector3(1.60f, 0.045f, 1.28f), dark_stone, 7.0f, 0.0f);
+		for (int p = -3; p <= 3; p++) {
+			buildings.add_box(c + Vector3(p * 0.23f, 0.17f, 0.60f), Vector3(0.058f, 0.34f, 0.058f), stone_c, 7.0f, 0.0f);
+		}
+		buildings.add_box(c + Vector3(0, 1.38f, -0.14f), Vector3(0.84f, 2.04f, 0.78f), brand_soft, 1.0f, 0.2f);
+		for (int sx : {-1, 1}) {
+			buildings.add_box(c + Vector3(sx * 0.50f, 1.00f, -0.14f), Vector3(0.30f, 1.28f, 0.62f), Color(0.60f, 0.68f, 0.78f), 1.0f, 0.2f);
+			buildings.add_box(c + Vector3(sx * 0.50f, 1.65f, -0.14f), Vector3(0.33f, 0.06f, 0.65f), own_col, 5.0f, 0.1f);
+			buildings.add_box(c + Vector3(sx * 0.43f, 1.44f, 0.255f), Vector3(0.068f, 2.16f, 0.068f), chrome_c, 5.0f, 0.8f);
+			buildings.add_box(c + Vector3(sx * 0.43f, 1.44f, -0.535f), Vector3(0.068f, 2.16f, 0.068f), chrome_c, 5.0f, 0.8f);
+		}
+		buildings.add_box(c + Vector3(0, 1.08f, -0.14f), Vector3(0.87f, 0.10f, 0.81f), metal_c, 5.0f, 0.1f);
+		buildings.add_box(c + Vector3(0, 1.86f, -0.14f), Vector3(0.87f, 0.10f, 0.81f), metal_c, 5.0f, 0.1f);
+		buildings.add_box(c + Vector3(0, 2.52f, -0.14f), Vector3(0.66f, 0.28f, 0.60f), brand_dark, 1.0f, 0.2f);
+		buildings.add_box(c + Vector3(0, 2.68f, -0.14f), Vector3(0.72f, 0.07f, 0.66f), own_col, 5.0f, 0.1f);
+		buildings.add_box(c + Vector3(0, 2.68f, 0.20f), Vector3(0.46f, 0.045f, 0.02f), Color(0.92f, 0.80f, 0.42f), 6.0f, 0.72f);
+		buildings.add_prism_cone(c + Vector3(0, 2.71f, -0.14f), 0.14f, 0.055f, 0.26f, 8, chrome_c, 5.0f, 0.8f);
+		buildings.add_prism_cone(c + Vector3(0, 2.97f, -0.14f), 0.026f, 0.008f, 0.56f, 8, chrome_c, 5.0f, 0.8f);
+		buildings.add_sphere_tank(c + Vector3(0, 3.55f, -0.14f), 0.032f, 0.032f, 0.032f, 10, beacon_c, 6.0f, 0.92f);
+		add_hq_helipad(0.46f, 0.39f, 0.38f, 0.42f);
+		buildings.add_box(c + Vector3(0, 0.29f, 0.66f), Vector3(0.76f, 0.05f, 0.28f), own_col, 5.0f, 0.1f);
+		buildings.add_box(c + Vector3(0, 0.15f, 0.595f), Vector3(0.62f, 0.26f, 0.03f), lobby_glow, 6.0f, 0.72f);
+		add_hq_fountain(-0.10f, 0.80f, 0.76f, 0.20f);
+		add_hq_flagpole(-0.62f, 0.78f, 1.02f, own_col);
+		add_hq_flagpole( 0.62f, 0.78f, 1.02f, own_col);
+		add_hq_flagpole( 0.42f, 0.78f, 0.92f, Color(0.92f, 0.92f, 0.90f));
+		buildings.add_foliage_cluster(c + Vector3(-0.56f, 0.43f, 0.36f), 0.11f, 0.10f, 0.11f, 7, hedge_c, 3.0f);
+	}
+}
+
 } // namespace
 
 uint64_t OpenTTDWorld3D::MakeChunkKey(int cx, int cy)
@@ -4148,6 +4483,7 @@ void OpenTTDWorld3D::_bind_methods()
 	ClassDB::bind_method(D_METHOD("spawn_aircraft_showcase_at", "tx", "ty"), &OpenTTDWorld3D::spawn_aircraft_showcase_at);
 	ClassDB::bind_method(D_METHOD("spawn_truck_showcase_at", "tx", "ty"), &OpenTTDWorld3D::spawn_truck_showcase_at);
 	ClassDB::bind_method(D_METHOD("spawn_tram_showcase_at", "tx", "ty"), &OpenTTDWorld3D::spawn_tram_showcase_at);
+	ClassDB::bind_method(D_METHOD("spawn_hq_showcase_at", "tx", "ty"), &OpenTTDWorld3D::spawn_hq_showcase_at);
 	ClassDB::bind_method(D_METHOD("setup_urbanist_demo"), &OpenTTDWorld3D::setup_urbanist_demo);
 	ClassDB::bind_method(D_METHOD("open_urbanist_window", "mode", "arg1", "arg2"), &OpenTTDWorld3D::open_urbanist_window);
 	ClassDB::bind_method(D_METHOD("get_tile_info", "tx", "ty"), &OpenTTDWorld3D::get_tile_info);
@@ -4252,21 +4588,37 @@ void OpenTTDWorld3D::SetupMaterials()
 {
 	ResourceLoader *loader = ResourceLoader::get_singleton();
 
+	// Generate seamless procedural PBR micro-detail, wave normal & seafoam maps once
+	if (this->surface_detail_tex.is_null()) this->surface_detail_tex = MakeSeamlessDetailAtlas(512);
+	if (this->water_normal_tex.is_null()) this->water_normal_tex = MakeSeamlessWaterNormalMap(512);
+	if (this->foam_tex.is_null()) this->foam_tex = MakeSeamlessFoamTexture(256);
+
 	Ref<Shader> terrain_shader = loader->load("res://shaders/openttd_terrain_3d.gdshader");
 	this->terrain_mat.instantiate();
 	if (terrain_shader.is_valid()) this->terrain_mat->set_shader(terrain_shader);
+	this->terrain_mat->set_shader_parameter("surface_detail_tex", this->surface_detail_tex);
+	this->terrain_mat->set_shader_parameter("use_detail_textures", 1.0f);
+	this->terrain_mat->set_shader_parameter("sea_level", kWaterSurfaceOffset);
 
 	Ref<Shader> water_shader = loader->load("res://shaders/openttd_water_3d.gdshader");
 	this->water_mat.instantiate();
 	if (water_shader.is_valid()) this->water_mat->set_shader(water_shader);
+	this->water_mat->set_shader_parameter("water_normal_tex", this->water_normal_tex);
+	this->water_mat->set_shader_parameter("foam_tex", this->foam_tex);
+	this->water_mat->set_shader_parameter("surface_detail_tex", this->surface_detail_tex);
+	this->water_mat->set_shader_parameter("use_detail_textures", 1.0f);
 
 	Ref<Shader> building_shader = loader->load("res://shaders/openttd_building_3d.gdshader");
 	this->building_mat.instantiate();
 	if (building_shader.is_valid()) this->building_mat->set_shader(building_shader);
+	this->building_mat->set_shader_parameter("surface_detail_tex", this->surface_detail_tex);
+	this->building_mat->set_shader_parameter("use_detail_textures", 1.0f);
 
 	Ref<Shader> vehicle_shader = loader->load("res://shaders/openttd_vehicle_3d.gdshader");
 	this->vehicle_mat.instantiate();
 	if (vehicle_shader.is_valid()) this->vehicle_mat->set_shader(vehicle_shader);
+	this->vehicle_mat->set_shader_parameter("surface_detail_tex", this->surface_detail_tex);
+	this->vehicle_mat->set_shader_parameter("use_detail_textures", 1.0f);
 
 	this->selection_mat.instantiate();
 	this->selection_mat->set_shading_mode(BaseMaterial3D::SHADING_MODE_UNSHADED);
@@ -4314,6 +4666,8 @@ void OpenTTDWorld3D::SetupMaterials()
 
 	this->metro_active_mat.instantiate();
 	if (building_shader.is_valid()) this->metro_active_mat->set_shader(building_shader);
+	this->metro_active_mat->set_shader_parameter("surface_detail_tex", this->surface_detail_tex);
+	this->metro_active_mat->set_shader_parameter("use_detail_textures", 1.0f);
 
 	this->metro_dim_mat.instantiate();
 	this->metro_dim_mat->set_shading_mode(BaseMaterial3D::SHADING_MODE_UNSHADED);
@@ -4323,15 +4677,19 @@ void OpenTTDWorld3D::SetupMaterials()
 
 void OpenTTDWorld3D::SetupEnvironmentAndLights()
 {
+	ResourceLoader *loader = ResourceLoader::get_singleton();
+	Ref<Shader> sky_shader = loader->load("res://shaders/openttd_sky.gdshader");
 	this->sky_mat.instantiate();
-	this->sky_mat->set_sky_top_color(Color(0.11f, 0.36f, 0.85f));
-	this->sky_mat->set_sky_horizon_color(Color(0.69f, 0.84f, 0.98f));
-	this->sky_mat->set_sky_curve(0.14f);
-	this->sky_mat->set_ground_bottom_color(Color(0.16f, 0.24f, 0.18f));
-	this->sky_mat->set_ground_horizon_color(Color(0.58f, 0.70f, 0.76f));
-	this->sky_mat->set_ground_curve(0.07f);
-	this->sky_mat->set_sun_angle_max(22.0f);
-	this->sky_mat->set_sun_curve(0.08f);
+	if (sky_shader.is_valid()) this->sky_mat->set_shader(sky_shader);
+	this->sky_mat->set_shader_parameter("sky_top_color", Color(0.08f, 0.28f, 0.74f));
+	this->sky_mat->set_shader_parameter("sky_horizon_color", Color(0.66f, 0.82f, 0.97f));
+	this->sky_mat->set_shader_parameter("ground_horizon_color", Color(0.64f, 0.79f, 0.94f));
+	this->sky_mat->set_shader_parameter("ground_bottom_color", Color(0.44f, 0.60f, 0.76f));
+	this->sky_mat->set_shader_parameter("cloud_coverage", 0.48f);
+	if (this->surface_detail_tex.is_valid()) {
+		this->sky_mat->set_shader_parameter("surface_detail_tex", this->surface_detail_tex);
+		this->sky_mat->set_shader_parameter("use_detail_textures", 1.0f);
+	}
 
 	Ref<Sky> sky;
 	sky.instantiate();
@@ -4341,36 +4699,52 @@ void OpenTTDWorld3D::SetupEnvironmentAndLights()
 	this->env_res->set_background(Environment::BG_SKY);
 	this->env_res->set_sky(sky);
 	this->env_res->set_ambient_source(Environment::AMBIENT_SOURCE_SKY);
-	this->env_res->set_ambient_light_energy(0.38f);
-	this->env_res->set_ambient_light_sky_contribution(0.56f);
-	this->env_res->set_tonemapper(Environment::TONE_MAPPER_ACES);
-	this->env_res->set_tonemap_exposure(0.98f);
+	this->env_res->set_ambient_light_energy(0.34f);
+	this->env_res->set_ambient_light_sky_contribution(0.66f);
+	// Film-grade AgX tonemapping with crisp contrast & warm-vs-cool depth!
+	this->env_res->set_tonemapper(Environment::TONE_MAPPER_AGX);
+	this->env_res->set_tonemap_exposure(1.06f);
+	this->env_res->set_tonemap_agx_white(11.5f);
+	this->env_res->set_tonemap_agx_contrast(1.22f);
+	// Rich contact occlusion in corners, under trees, retaining walls & curbs
 	this->env_res->set_ssao_enabled(true);
-	this->env_res->set_ssao_radius(0.72f);
-	this->env_res->set_ssao_intensity(1.55f);
-	this->env_res->set_ssao_power(1.38f);
-	this->env_res->set_ssao_detail(0.78f);
-	// Restrained HDR glow so warm windows, beacons, headlights, flares & water glints softly bloom without washing out snow
+	this->env_res->set_ssao_radius(0.85f);
+	this->env_res->set_ssao_intensity(1.95f);
+	this->env_res->set_ssao_power(1.45f);
+	this->env_res->set_ssao_detail(0.85f);
+	// Real Screen-Space Indirect Lighting: sunlit brick, meadows & timber bounce soft color into shadows!
+	this->env_res->set_ssil_enabled(true);
+	this->env_res->set_ssil_radius(3.4f);
+	this->env_res->set_ssil_intensity(0.75f);
+	this->env_res->set_ssil_sharpness(0.88f);
+	this->env_res->set_ssil_normal_rejection(1.0f);
+	// Subtle Screen-Space Reflections on skyscraper glass & calm coastal harbors
+	this->env_res->set_ssr_enabled(true);
+	this->env_res->set_ssr_max_steps(40);
+	this->env_res->set_ssr_fade_in(0.18f);
+	this->env_res->set_ssr_fade_out(2.0f);
+	this->env_res->set_ssr_depth_tolerance(0.28f);
+	// Restrained HDR glow so warm windows, beacons, headlights & flares softly bloom without washing out snow
 	this->env_res->set_glow_enabled(true);
-	this->env_res->set_glow_intensity(0.34f);
-	this->env_res->set_glow_strength(0.74f);
+	this->env_res->set_glow_intensity(0.32f);
+	this->env_res->set_glow_strength(0.72f);
 	this->env_res->set_glow_bloom(0.03f);
-	this->env_res->set_glow_hdr_bleed_threshold(1.12f);
+	this->env_res->set_glow_hdr_bleed_threshold(1.15f);
 	this->env_res->set_glow_blend_mode(Environment::GLOW_BLEND_MODE_SOFTLIGHT);
 	this->env_res->set_glow_normalized(true);
-	// Crisp sunlit atmospheric aerial haze for depth separation
+	// Crisp sunlit atmospheric aerial haze (keeps sky clouds crisp!)
 	this->env_res->set_fog_enabled(true);
 	this->env_res->set_fog_mode(Environment::FOG_MODE_EXPONENTIAL);
-	this->env_res->set_fog_density(0.0014f);
-	this->env_res->set_fog_aerial_perspective(0.48f);
-	this->env_res->set_fog_sun_scatter(0.24f);
-	this->env_res->set_fog_sky_affect(0.32f);
-	this->env_res->set_fog_light_color(Color(0.70f, 0.83f, 0.96f));
-	// Crisp balanced color grading
+	this->env_res->set_fog_density(0.00105f);
+	this->env_res->set_fog_aerial_perspective(0.42f);
+	this->env_res->set_fog_sun_scatter(0.28f);
+	this->env_res->set_fog_sky_affect(0.08f);
+	this->env_res->set_fog_light_color(Color(0.68f, 0.82f, 0.97f));
+	// Balanced cinematic finish (vibrant sunlit meadows without oversaturating snow!)
 	this->env_res->set_adjustment_enabled(true);
-	this->env_res->set_adjustment_brightness(1.00f);
-	this->env_res->set_adjustment_contrast(1.05f);
-	this->env_res->set_adjustment_saturation(1.10f);
+	this->env_res->set_adjustment_brightness(1.01f);
+	this->env_res->set_adjustment_contrast(1.09f);
+	this->env_res->set_adjustment_saturation(1.15f);
 
 	this->world_env = memnew(WorldEnvironment);
 	this->world_env->set_name("WorldEnvironment");
@@ -4379,28 +4753,61 @@ void OpenTTDWorld3D::SetupEnvironmentAndLights()
 
 	this->sun_light = memnew(DirectionalLight3D);
 	this->sun_light->set_name("SunLight");
-	this->sun_light->set_rotation_degrees(Vector3(-36.0f, 42.0f, 0.0f));
-	this->sun_light->set_color(Color(1.0f, 0.94f, 0.84f));
-	this->sun_light->set_param(Light3D::PARAM_ENERGY, 1.56f);
+	this->sun_light->set_rotation_degrees(Vector3(-33.0f, 44.0f, 0.0f));
+	this->sun_light->set_color(Color(1.0f, 0.92f, 0.78f));
+	this->sun_light->set_param(Light3D::PARAM_ENERGY, 1.92f);
 	this->sun_light->set_shadow(true);
 	this->sun_light->set_shadow_mode(DirectionalLight3D::SHADOW_PARALLEL_4_SPLITS);
 	this->sun_light->set_blend_splits(true);
-	this->sun_light->set_param(Light3D::PARAM_SHADOW_MAX_DISTANCE, 135.0f);
-	this->sun_light->set_param(Light3D::PARAM_SHADOW_SPLIT_1_OFFSET, 0.07f);
-	this->sun_light->set_param(Light3D::PARAM_SHADOW_SPLIT_2_OFFSET, 0.20f);
-	this->sun_light->set_param(Light3D::PARAM_SHADOW_SPLIT_3_OFFSET, 0.48f);
+	this->sun_light->set_param(Light3D::PARAM_SHADOW_MAX_DISTANCE, 125.0f);
+	this->sun_light->set_param(Light3D::PARAM_SHADOW_SPLIT_1_OFFSET, 0.065f);
+	this->sun_light->set_param(Light3D::PARAM_SHADOW_SPLIT_2_OFFSET, 0.19f);
+	this->sun_light->set_param(Light3D::PARAM_SHADOW_SPLIT_3_OFFSET, 0.46f);
 	this->sun_light->set_param(Light3D::PARAM_SHADOW_BLUR, 1.65f);
-	this->sun_light->set_param(Light3D::PARAM_SHADOW_BIAS, 0.028f);
-	this->sun_light->set_param(Light3D::PARAM_SHADOW_NORMAL_BIAS, 1.05f);
+	this->sun_light->set_param(Light3D::PARAM_SHADOW_BIAS, 0.085f);
+	this->sun_light->set_param(Light3D::PARAM_SHADOW_NORMAL_BIAS, 1.85f);
 	this->add_child(this->sun_light);
 
 	this->fill_light = memnew(DirectionalLight3D);
 	this->fill_light->set_name("FillLight");
-	this->fill_light->set_rotation_degrees(Vector3(-30.0f, -138.0f, 0.0f));
-	this->fill_light->set_color(Color(0.64f, 0.80f, 1.0f));
+	this->fill_light->set_rotation_degrees(Vector3(-30.0f, -136.0f, 0.0f));
+	this->fill_light->set_color(Color(0.58f, 0.76f, 1.0f));
 	this->fill_light->set_param(Light3D::PARAM_ENERGY, 0.30f);
 	this->fill_light->set_shadow(false);
 	this->add_child(this->fill_light);
+}
+
+void OpenTTDWorld3D::RebuildOceanSkirt()
+{
+	if (!this->meta.has_valid_map || this->meta.size_x == 0 || this->meta.size_y == 0) return;
+	if (this->ocean_skirt_mesh == nullptr) {
+		this->ocean_skirt_mesh = memnew(MeshInstance3D);
+		this->ocean_skirt_mesh->set_name("HorizonOceanSkirt");
+		this->ocean_skirt_mesh->set_layer_mask(1u);
+		this->ocean_skirt_mesh->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
+		if (this->water_mat.is_valid()) {
+			this->ocean_skirt_mesh->set_material_override(this->water_mat);
+		}
+		this->add_child(this->ocean_skirt_mesh);
+	}
+	float mx = static_cast<float>(this->meta.size_x) - 1.0f;
+	float mz = static_cast<float>(this->meta.size_y) - 1.0f;
+	float y = kWaterSurfaceOffset - 0.002f;
+	float ext = 280.0f;
+	Color deep_c(0.11f, 0.44f, 0.68f);
+	MeshData md;
+	auto add_skirt = [&](float ax, float az, float bx, float bz) {
+		Vector3 p0(ax, y, az), p1(bx, y, az), p2(bx, y, bz), p3(ax, y, bz);
+		md.add_quad_facing(p0, p1, p2, p3, Vector3(0, 1, 0), deep_c,
+			Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), 0.0f, 0.0f);
+	};
+	// OpenTTD keeps a 1-tile MP_VOID border on all 4 edges (tx==0, ty==0, max_x, max_y): tile flush to [1..mx] x [1..mz]
+	add_skirt(-ext, -ext, mx + ext + 1.0f, 1.0f);
+	add_skirt(-ext, mz,   mx + ext + 1.0f, mz + ext + 1.0f);
+	add_skirt(-ext, 1.0f, 1.0f,            mz);
+	add_skirt(mx,   1.0f, mx + ext + 1.0f, mz);
+	this->ocean_skirt_mesh->set_mesh(md.build_mesh());
+	this->ocean_skirt_mesh->set_visible(!this->underground_view_enabled);
 }
 
 void OpenTTDWorld3D::UpdateClimateVisuals(Godot3DClimate climate)
@@ -4491,33 +4898,45 @@ void OpenTTDWorld3D::UpdateSeasonVisuals(double delta)
 		.lerp(Color(0.86f, 0.68f, 0.52f), sw.autumn * 0.85f)
 		.lerp(Color(0.72f, 0.82f, 0.93f), sw.winter * 0.65f)
 		.lerp(Color(0.62f, 0.78f, 0.91f), sw.spring * 0.45f);
-	float fog_dens = std::max(0.0008f, base.fog_density + 0.00050f * sw.winter - 0.00025f * sw.spring + 0.00038f * sw.autumn);
+		float fog_dens = std::max(0.0007f, base.fog_density * 0.78f + 0.00042f * sw.winter - 0.00020f * sw.spring + 0.00032f * sw.autumn);
 
-	this->sky_mat->set_sky_top_color(sky_top);
-	this->sky_mat->set_sky_horizon_color(sky_hor);
-	this->sky_mat->set_ground_horizon_color(gnd_hor);
-	this->sky_mat->set_ground_bottom_color(gnd_bot);
+	this->sky_mat->set_shader_parameter("sky_top_color", sky_top);
+	this->sky_mat->set_shader_parameter("sky_horizon_color", sky_hor);
+	this->sky_mat->set_shader_parameter("ground_horizon_color", gnd_hor);
+	this->sky_mat->set_shader_parameter("ground_bottom_color", gnd_bot);
+	this->sky_mat->set_shader_parameter("cloud_coverage", std::clamp(0.48f + 0.14f * sw.winter + 0.06f * sw.autumn - 0.04f * sw.summer, 0.34f, 0.68f));
+	Color cloud_lit = Color(1.00f, 0.98f, 0.94f)
+		.lerp(Color(0.95f, 0.97f, 1.00f), sw.winter * 0.70f)
+		.lerp(Color(1.00f, 0.89f, 0.76f), sw.autumn * 0.72f);
+	Color cloud_shd = Color(0.54f, 0.63f, 0.78f)
+		.lerp(Color(0.62f, 0.69f, 0.82f), sw.winter * 0.60f)
+		.lerp(Color(0.64f, 0.56f, 0.56f), sw.autumn * 0.65f);
+	this->sky_mat->set_shader_parameter("cloud_lit_color", cloud_lit);
+	this->sky_mat->set_shader_parameter("cloud_shadow_color", cloud_shd);
 	this->env_res->set_fog_light_color(fog_col);
 	this->env_res->set_fog_density(fog_dens);
-	this->env_res->set_fog_sun_scatter(0.24f + 0.20f * sw.autumn);
+	this->env_res->set_fog_sun_scatter(0.26f + 0.20f * sw.autumn);
 
-	// Crisp matte snow in Winter; bright golden warmth in Autumn; airy clarity in Spring/Summer
-	this->env_res->set_tonemap_exposure(0.98f - 0.06f * sw.winter + 0.02f * sw.spring + 0.05f * sw.autumn);
-	this->env_res->set_glow_intensity(0.34f - 0.08f * sw.winter + 0.04f * sw.autumn);
-	this->env_res->set_glow_hdr_bleed_threshold(1.12f + 0.16f * sw.winter);
+	// Crisp matte snow in Winter; bright golden warmth in Autumn; airy clarity in Spring/Summer (AgX tuned)
+	this->env_res->set_tonemap_exposure(1.06f - 0.09f * sw.winter + 0.02f * sw.spring + 0.06f * sw.autumn);
+	this->env_res->set_glow_intensity(0.32f - 0.08f * sw.winter + 0.04f * sw.autumn);
+	this->env_res->set_glow_hdr_bleed_threshold(1.15f + 0.16f * sw.winter);
 
 	if (this->sun_light != nullptr) {
-		// Distinct season lighting: Summer high vivid, Spring morning, Autumn warm golden-hour (-32/58, luminous amber), Winter crisp Nordic
-		float sun_pitch = -42.0f + sw.winter * 13.0f + sw.spring * 8.0f + sw.autumn * 10.0f;
+		// Distinct season lighting: Summer crisp afternoon, Spring morning, Autumn golden-hour, Winter Nordic
+		float sun_pitch = -34.0f + sw.winter * 8.0f + sw.spring * 3.0f + sw.autumn * 6.0f;
 		float sun_yaw   =  44.0f - sw.winter * 16.0f - sw.spring * 8.0f + sw.autumn * 14.0f;
 		this->sun_light->set_rotation_degrees(Vector3(sun_pitch, sun_yaw, 0.0f));
 		Color sun_col = base.sun_color
 			.lerp(Color(0.92f, 0.96f, 1.00f), sw.winter * 0.64f)
 			.lerp(Color(1.00f, 0.96f, 0.88f), sw.spring * 0.42f)
 			.lerp(Color(1.00f, 0.80f, 0.50f), sw.autumn * 0.82f);
-		float sun_en = base.sun_energy * (1.0f - 0.16f * sw.winter + 0.10f * sw.autumn + 0.02f * sw.spring);
+		float sun_en = base.sun_energy * 1.18f * (1.0f - 0.14f * sw.winter + 0.12f * sw.autumn + 0.04f * sw.spring);
 		this->sun_light->set_color(sun_col);
 		this->sun_light->set_param(Light3D::PARAM_ENERGY, sun_en);
+		Vector3 sun_dir = this->sun_light->get_global_transform().basis.get_column(2).normalized();
+		this->sky_mat->set_shader_parameter("sun_dir", sun_dir);
+		this->sky_mat->set_shader_parameter("sun_color", sun_col);
 	}
 	if (this->fill_light != nullptr) {
 		Color fill_col = base.fill_color
@@ -4767,6 +5186,7 @@ void OpenTTDWorld3D::sync_from_openttd(double delta)
 	if (map_reset) {
 		this->last_map_generation = new_meta.map_generation;
 		this->ClearAllChunks();
+		this->RebuildOceanSkirt();
 		Vector3 j(new_meta.jump_target_gx, new_meta.jump_target_gy, new_meta.jump_target_gz);
 		this->cam_target = j;
 		this->cam_target_goal = j;
@@ -5394,10 +5814,29 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 					const Vector3 &c0 = c_corners[be.c0];
 					const Vector3 &c1 = c_corners[be.c1];
 					if (c0.y < g0.y - 1e-4f || c1.y < g1.y - 1e-4f) {
-						terrain.add_quad_facing(g0, g1, c1, c0, be.inward, sand, uvA, uvB, uvC, uvD, t_mat, t_det);
+						float max_drop = std::max(g0.y - c0.y, g1.y - c1.y);
+						if (max_drop > 0.32f) {
+							terrain.add_quad_facing(g0, g1, c1, c0, be.inward, Color(0.44f, 0.43f, 0.41f), uvA, uvB, uvC, uvD, 2.0f, 0.25f);
+						} else {
+							terrain.add_quad_facing(g0, g1, c1, c0, be.inward, sand, uvA, uvB, uvC, uvD, t_mat, t_det);
+						}
 					}
 				}
 				emit_water_surface(lx, ly, td, x0, x1, z0, z1, Color(0.18f, 0.56f, 0.72f));
+				// Natural scattered coastal granite boulders tucked along wet/dry shoreline slopes
+				if ((rnd % 3u) == 0u && td.ground_kind != 3) {
+					float bu = 0.22f + static_cast<float>((rnd >> 6) % 57) * 0.01f;
+					float bv = 0.22f + static_cast<float>((rnd >> 12) % 57) * 0.01f;
+					float by_c = (ca + cb + cc + cd) * 0.25f;
+					float b_rad = 0.085f + static_cast<float>((rnd >> 18) % 10) * 0.010f;
+					Color rock_c(0.46f, 0.45f, 0.43f);
+					buildings.add_foliage_cluster(Vector3(x0 + bu, by_c - 0.01f, z0 + bv), b_rad * 1.35f, b_rad * 0.62f, b_rad * 1.05f, 7, rock_c, 7.0f, 0.0f);
+					if ((rnd & 1u) != 0u) {
+						float bu2 = std::clamp(bu + 0.18f, 0.14f, 0.86f);
+						float bv2 = std::clamp(bv - 0.14f, 0.14f, 0.86f);
+						buildings.add_foliage_cluster(Vector3(x0 + bu2, by_c - 0.02f, z0 + bv2), b_rad * 0.85f, b_rad * 0.45f, b_rad * 0.75f, 6, ShadeCol(rock_c, 0.86f), 7.0f, 0.0f);
+					}
+				}
 			} else {
 				Color surf_col = g_col;
 				float t_mat = 0.0f, t_det = 0.0f;
@@ -5909,7 +6348,7 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 					buildings.add_box(tile_center + Vector3(0, 0.74f, 0), Vector3(0.22f, 0.025f, 0.22f), Color(0.32f, 0.34f, 0.38f), 5.0f, 0.8f);
 					buildings.add_cylinder_h(tile_center + Vector3(0.08f, 0.84f, 0.0f), tile_center + Vector3(0.16f, 0.84f, 0.0f), 0.065f, 10, white_c, 5.0f, 0.8f);
 					buildings.add_cylinder_h(tile_center + Vector3(0.0f, 1.00f, -0.06f), tile_center + Vector3(0.0f, 1.00f, -0.14f), 0.055f, 10, white_c, 5.0f, 0.8f);
-					buildings.add_box(tile_center + Vector3(0, 1.68f, 0), Vector3(0.052f, 0.056f, 0.052f), Color(1.0f, 0.16f, 0.12f), 6.0f, 0.95f);
+					buildings.add_sphere_tank(tile_center + Vector3(0, 1.68f, 0), 0.032f, 0.032f, 0.032f, 10, Color(1.0f, 0.16f, 0.12f), 6.0f, 0.95f);
 				} else if (td.extra_id == 1) { // Lighthouse: stepped plinth + keeper's cottage + banded tower + iron gallery + Fresnel lantern + copper cupola
 					Color stone_c(0.56f, 0.54f, 0.50f);
 					Color white_c(0.95f, 0.94f, 0.92f);
@@ -5958,200 +6397,18 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 					buildings.add_box(tile_center + Vector3(0, 0.21f, 0.018f), Vector3(0.18f, 0.05f, 0.008f), Color(0.92f, 0.92f, 0.90f), 5.0f, 0.1f);
 				} else if (td.extra_id == 4) { // Unified 2x2 Company HQ (5 upgrade levels 0..4!)
 					Color own_col = RgbToColor(td.owner_rgb);
-					Color brand_dark = own_col.lerp(Color(0.10f, 0.12f, 0.16f), 0.45f);
-					Color brand_soft = own_col.lerp(Color(0.86f, 0.88f, 0.92f), 0.55f);
 					Color stone_c(0.76f, 0.74f, 0.70f);
-					Color dark_stone(0.46f, 0.46f, 0.48f);
 					Color plaza_c(0.68f, 0.67f, 0.64f);
-					Color metal_c(0.24f, 0.27f, 0.32f);
-					Color chrome_c(0.78f, 0.81f, 0.85f);
-					Color glass_dark(0.18f, 0.32f, 0.46f);
-					Color lobby_glow(0.78f, 0.64f, 0.36f);
-					Color pool_c(0.16f, 0.48f, 0.66f);
-					Color hedge_c(0.18f, 0.45f, 0.17f);
-					Color beacon_c(1.0f, 0.16f, 0.12f);
-
 					uint32_t qx = td.variant & 1u;
 					uint32_t qy = (td.variant >> 1) & 1u;
 					int hq_lvl = static_cast<int>((td.variant >> 2) & 0x7u);
-					if (hq_lvl > 4) hq_lvl = 4;
-
-					// Continuous paved granite plaza slab emitted per quadrant so foundation & seams sit flush
 					buildings.add_box(tile_center + Vector3(0, 0.032f, 0), Vector3(0.98f, 0.064f, 0.98f), plaza_c, 7.0f, 0.0f);
 					if (qx == 0) buildings.add_box(tile_center + Vector3(-0.47f, 0.048f, 0), Vector3(0.05f, 0.032f, 0.98f), stone_c, 7.0f, 0.0f);
 					else buildings.add_box(tile_center + Vector3(0.47f, 0.048f, 0), Vector3(0.05f, 0.032f, 0.98f), stone_c, 7.0f, 0.0f);
 					if (qy == 0) buildings.add_box(tile_center + Vector3(0, 0.048f, -0.47f), Vector3(0.98f, 0.032f, 0.05f), stone_c, 7.0f, 0.0f);
 					else buildings.add_box(tile_center + Vector3(0, 0.048f, 0.47f), Vector3(0.98f, 0.032f, 0.05f), stone_c, 7.0f, 0.0f);
-
-					// Build unified 2x2 HQ landmark once from the northern origin tile (qx=0, qy=0)
 					if (qx == 0 && qy == 0) {
-						Vector3 c = tile_center + Vector3(0.5f, 0.064f, 0.5f); // Center of the 2x2 campus on top of plaza
-						auto add_hq_flagpole = [&](float fx, float fz, float fh, const Color &flag_c) {
-							buildings.add_box(c + Vector3(fx, 0.025f, fz), Vector3(0.06f, 0.05f, 0.06f), dark_stone, 7.0f, 0.0f);
-							buildings.add_box(c + Vector3(fx, fh * 0.5f, fz), Vector3(0.020f, fh, 0.020f), chrome_c, 5.0f, 0.8f);
-							buildings.add_box(c + Vector3(fx + 0.075f, fh - 0.05f, fz), Vector3(0.14f, 0.082f, 0.014f), flag_c, 5.0f, 0.1f);
-							buildings.add_box(c + Vector3(fx, fh + 0.018f, fz), Vector3(0.032f, 0.032f, 0.032f), Color(0.90f, 0.78f, 0.34f), 5.0f, 0.8f);
-						};
-						auto add_hq_car = [&](float cx, float cz, const Color &car_c, bool along_z) {
-							Vector3 body_sz = along_z ? Vector3(0.095f, 0.048f, 0.19f) : Vector3(0.19f, 0.048f, 0.095f);
-							Vector3 cab_sz = along_z ? Vector3(0.084f, 0.040f, 0.105f) : Vector3(0.105f, 0.040f, 0.084f);
-							buildings.add_box(c + Vector3(cx, 0.032f, cz), body_sz, car_c, 5.0f, 0.1f);
-							buildings.add_box(c + Vector3(cx, 0.070f, cz), cab_sz, Color(0.18f, 0.28f, 0.38f), 6.0f, 0.2f);
-						};
-						auto add_hq_fountain = [&](float fx, float fz, float fw, float fd) {
-							buildings.add_box(c + Vector3(fx, 0.032f, fz), Vector3(fw, 0.064f, fd), stone_c, 7.0f, 0.0f);
-							buildings.add_box(c + Vector3(fx, 0.060f, fz), Vector3(fw - 0.08f, 0.020f, fd - 0.08f), pool_c, 6.0f, 0.2f);
-							buildings.add_prism_cone(c + Vector3(fx, 0.065f, fz), 0.032f, 0.020f, 0.09f, 8, stone_c, 7.0f, 0.0f);
-							buildings.add_prism_cone(c + Vector3(fx, 0.155f, fz), 0.014f, 0.042f, 0.07f, 8, Color(0.84f, 0.94f, 1.0f), 6.0f, 0.2f);
-						};
-						auto add_hq_helipad = [&](float hx, float hy, float hz, float hs) {
-							buildings.add_box(c + Vector3(hx, hy, hz), Vector3(hs, 0.022f, hs), Color(0.24f, 0.26f, 0.30f), 5.0f, 0.1f);
-							float ring_r = hs * 0.39f;
-							for (int s = 0; s < 12; s++) {
-								float a = s * (6.283185f / 12.0f);
-								buildings.add_box(c + Vector3(hx + std::cos(a) * ring_r, hy + 0.014f, hz + std::sin(a) * ring_r), Vector3(0.055f, 0.008f, 0.055f), Color(0.92f, 0.78f, 0.18f), 5.0f, 0.1f);
-							}
-							float bar = hs * 0.34f;
-							buildings.add_box(c + Vector3(hx - bar * 0.36f, hy + 0.015f, hz), Vector3(0.034f, 0.008f, bar), Color(0.94f, 0.94f, 0.92f), 5.0f, 0.1f);
-							buildings.add_box(c + Vector3(hx + bar * 0.36f, hy + 0.015f, hz), Vector3(0.034f, 0.008f, bar), Color(0.94f, 0.94f, 0.92f), 5.0f, 0.1f);
-							buildings.add_box(c + Vector3(hx, hy + 0.015f, hz), Vector3(bar * 0.72f, 0.008f, 0.034f), Color(0.94f, 0.94f, 0.92f), 5.0f, 0.1f);
-							for (int sx : {-1, 1}) {
-								for (int sz : {-1, 1}) {
-									buildings.add_box(c + Vector3(hx + sx * (hs * 0.44f), hy + 0.022f, hz + sz * (hs * 0.44f)), Vector3(0.024f, 0.020f, 0.024f), Color(0.26f, 0.90f, 0.42f), 6.0f, 0.72f);
-								}
-							}
-						};
-
-						// Perimeter planter beds & corner shrubs shared across all HQ tiers
-						for (int sx : {-1, 1}) {
-							buildings.add_box(c + Vector3(sx * 0.72f, 0.035f, 0.72f), Vector3(0.24f, 0.07f, 0.24f), stone_c, 7.0f, 0.0f);
-							buildings.add_foliage_cluster(c + Vector3(sx * 0.72f, 0.13f, 0.72f), 0.10f, 0.09f, 0.10f, 7, hedge_c, 3.0f);
-							buildings.add_box(c + Vector3(sx * 0.72f, 0.035f, -0.72f), Vector3(0.24f, 0.07f, 0.24f), stone_c, 7.0f, 0.0f);
-							buildings.add_foliage_cluster(c + Vector3(sx * 0.72f, 0.13f, -0.72f), 0.09f, 0.08f, 0.09f, 7, hedge_c, 3.0f);
-						}
-
-						if (hq_lvl == 0) {
-							// Level 0: Charming brick 2-story founder pavilion + parking bay + flag
-							buildings.add_box(c + Vector3(0, 0.24f, -0.18f), Vector3(1.16f, 0.48f, 0.76f), Color(0.68f, 0.36f, 0.26f), 0.0f, 0.15f);
-							buildings.add_box(c + Vector3(0, 0.05f, -0.18f), Vector3(1.20f, 0.10f, 0.80f), stone_c, 7.0f, 0.0f);
-							buildings.add_pitched_roof(c + Vector3(0, 0.48f, -0.18f), 1.24f, 0.84f, 0.22f, true, Color(0.28f, 0.31f, 0.37f), 2.0f, 0.52f);
-							buildings.add_box(c + Vector3(0, 0.21f, 0.23f), Vector3(0.36f, 0.038f, 0.18f), own_col, 5.0f, 0.1f);
-							buildings.add_box(c + Vector3(0, 0.11f, 0.205f), Vector3(0.26f, 0.20f, 0.024f), lobby_glow, 6.0f, 0.72f);
-							buildings.add_box(c + Vector3(0, 0.11f, 0.22f), Vector3(0.022f, 0.20f, 0.018f), metal_c, 5.0f, 0.1f);
-							// Chimneys, company parking pad & executive cars
-							buildings.add_box(c + Vector3(-0.42f, 0.62f, -0.26f), Vector3(0.10f, 0.22f, 0.10f), stone_c, 7.0f, 0.0f);
-							buildings.add_box(c + Vector3(-0.45f, 0.008f, 0.48f), Vector3(0.62f, 0.016f, 0.38f), Color(0.24f, 0.25f, 0.28f), 5.0f, 0.1f);
-							add_hq_car(-0.56f, 0.48f, own_col, true);
-							add_hq_car(-0.34f, 0.48f, Color(0.76f, 0.78f, 0.80f), true);
-							add_hq_flagpole(0.56f, 0.44f, 0.68f, own_col);
-						} else if (hq_lvl == 1) {
-							// Level 1: Classical 3-story L-shaped regional HQ + forecourt fountain + parking
-							buildings.add_box(c + Vector3(0, 0.36f, -0.28f), Vector3(1.36f, 0.72f, 0.66f), Color(0.82f, 0.79f, 0.72f), 0.0f, 0.45f);
-							buildings.add_box(c + Vector3(-0.42f, 0.30f, 0.22f), Vector3(0.52f, 0.60f, 0.56f), Color(0.80f, 0.77f, 0.70f), 0.0f, 0.45f);
-							// Cornice & parapet trim + pilasters
-							buildings.add_box(c + Vector3(0, 0.73f, -0.28f), Vector3(1.42f, 0.05f, 0.72f), stone_c, 7.0f, 0.0f);
-							buildings.add_box(c + Vector3(0, 0.77f, -0.28f), Vector3(1.30f, 0.05f, 0.60f), brand_dark, 5.0f, 0.1f);
-							buildings.add_box(c + Vector3(-0.42f, 0.61f, 0.22f), Vector3(0.57f, 0.045f, 0.61f), stone_c, 7.0f, 0.0f);
-							for (int i = -2; i <= 2; i++) {
-								buildings.add_box(c + Vector3(i * 0.30f, 0.36f, 0.055f), Vector3(0.05f, 0.70f, 0.04f), stone_c, 7.0f, 0.0f);
-							}
-							// Branded entrance canopy + warm mullioned lobby
-							buildings.add_box(c + Vector3(0.16f, 0.24f, 0.12f), Vector3(0.46f, 0.045f, 0.22f), own_col, 5.0f, 0.1f);
-							buildings.add_box(c + Vector3(0.16f, 0.11f, 0.06f), Vector3(0.36f, 0.22f, 0.025f), lobby_glow, 6.0f, 0.72f);
-							add_hq_fountain(0.24f, 0.48f, 0.46f, 0.36f);
-							add_hq_flagpole(0.62f, 0.48f, 0.82f, own_col);
-							add_hq_car(-0.18f, 0.62f, own_col, false);
-						} else if (hq_lvl == 2) {
-							// Level 2: Sleek 5-story modern glass-and-limestone corporate headquarters campus
-							buildings.add_box(c + Vector3(0, 0.15f, -0.06f), Vector3(1.42f, 0.30f, 1.06f), stone_c, 7.0f, 0.0f);
-							buildings.add_box(c + Vector3(0, 0.74f, -0.18f), Vector3(1.18f, 0.90f, 0.68f), brand_soft, 1.0f, 0.2f);
-							// Corner limestone piers & central mechanical cap
-							for (int sx : {-1, 1}) {
-								buildings.add_box(c + Vector3(sx * 0.59f, 0.74f, -0.18f), Vector3(0.08f, 0.92f, 0.72f), stone_c, 7.0f, 0.0f);
-							}
-							buildings.add_box(c + Vector3(0, 1.21f, -0.18f), Vector3(1.22f, 0.07f, 0.72f), brand_dark, 5.0f, 0.1f);
-							buildings.add_box(c + Vector3(0, 1.31f, -0.18f), Vector3(0.56f, 0.14f, 0.34f), metal_c, 5.0f, 0.1f);
-							// Glass sky-canopy atrium & glowing lobby
-							buildings.add_box(c + Vector3(0, 0.32f, 0.36f), Vector3(0.64f, 0.045f, 0.28f), glass_dark, 6.0f, 0.2f);
-							buildings.add_box(c + Vector3(0, 0.14f, 0.475f), Vector3(0.56f, 0.26f, 0.03f), lobby_glow, 6.0f, 0.72f);
-							for (int m = -1; m <= 1; m++) {
-								buildings.add_box(c + Vector3(m * 0.18f, 0.14f, 0.49f), Vector3(0.025f, 0.26f, 0.02f), metal_c, 5.0f, 0.1f);
-							}
-							// Rooftop terrace planters & front reflecting fountain + twin flags
-							for (int sx : {-1, 1}) {
-								buildings.add_foliage_cluster(c + Vector3(sx * 0.48f, 0.36f, 0.32f), 0.10f, 0.08f, 0.09f, 6, hedge_c, 3.0f);
-							}
-							add_hq_fountain(0.0f, 0.64f, 0.66f, 0.24f);
-							add_hq_flagpole(-0.48f, 0.66f, 0.90f, own_col);
-							add_hq_flagpole( 0.48f, 0.66f, 0.90f, Color(0.92f, 0.92f, 0.90f));
-						} else if (hq_lvl == 3) {
-							// Level 3: Prestigious 7-story stepped executive tower w/ colonnade podium & rooftop helipad
-							buildings.add_box(c + Vector3(0, 0.16f, -0.02f), Vector3(1.50f, 0.32f, 1.18f), stone_c, 7.0f, 0.0f);
-							buildings.add_box(c + Vector3(0, 0.33f, -0.02f), Vector3(1.54f, 0.045f, 1.22f), dark_stone, 7.0f, 0.0f);
-							// Main glass curtain-wall tower + lower executive side wing
-							buildings.add_box(c + Vector3(-0.18f, 1.06f, -0.16f), Vector3(0.92f, 1.44f, 0.80f), brand_soft, 1.0f, 0.2f);
-							buildings.add_box(c + Vector3(0.46f, 0.72f, -0.10f), Vector3(0.48f, 0.76f, 0.70f), Color(0.66f, 0.72f, 0.80f), 1.0f, 0.2f);
-							// Mechanical louver band & corner pilasters
-							buildings.add_box(c + Vector3(-0.18f, 1.12f, -0.16f), Vector3(0.95f, 0.10f, 0.83f), metal_c, 5.0f, 0.1f);
-							for (int sx : {-1, 1}) {
-								buildings.add_box(c + Vector3(-0.18f + sx * 0.46f, 1.06f, 0.24f), Vector3(0.07f, 1.46f, 0.07f), stone_c, 7.0f, 0.0f);
-								buildings.add_box(c + Vector3(-0.18f + sx * 0.46f, 1.06f, -0.56f), Vector3(0.07f, 1.46f, 0.07f), stone_c, 7.0f, 0.0f);
-							}
-							// Branded illuminated parapet crown + rooftop helipad on side wing
-							buildings.add_box(c + Vector3(-0.18f, 1.81f, -0.16f), Vector3(0.96f, 0.09f, 0.84f), own_col, 5.0f, 0.1f);
-							buildings.add_box(c + Vector3(-0.18f, 1.93f, -0.16f), Vector3(0.48f, 0.16f, 0.34f), metal_c, 5.0f, 0.1f);
-							add_hq_helipad(0.46f, 1.11f, -0.10f, 0.42f);
-							// Grand entrance colonnade, porte-cochere & reflecting pool
-							for (int p = -2; p <= 2; p++) {
-								buildings.add_box(c + Vector3(p * 0.28f, 0.16f, 0.56f), Vector3(0.06f, 0.32f, 0.06f), stone_c, 7.0f, 0.0f);
-							}
-							buildings.add_box(c + Vector3(-0.10f, 0.28f, 0.62f), Vector3(0.68f, 0.045f, 0.24f), own_col, 5.0f, 0.1f);
-							buildings.add_box(c + Vector3(-0.10f, 0.13f, 0.565f), Vector3(0.54f, 0.24f, 0.028f), lobby_glow, 6.0f, 0.72f);
-							add_hq_fountain(0.0f, 0.76f, 0.72f, 0.22f);
-							add_hq_flagpole(-0.56f, 0.74f, 0.96f, own_col);
-							add_hq_flagpole( 0.56f, 0.74f, 0.96f, own_col);
-							buildings.add_box(c + Vector3(-0.18f, 2.06f, -0.16f), Vector3(0.024f, 0.16f, 0.024f), chrome_c, 5.0f, 0.8f);
-							buildings.add_box(c + Vector3(-0.18f, 2.15f, -0.16f), Vector3(0.048f, 0.048f, 0.048f), beacon_c, 6.0f, 0.92f);
-						} else {
-							// Level 4: Iconic flagship 10-story tiered glass skyscraper HQ + spire + helipad + grand reflecting plaza
-							// Double-height grand stone podium & side wing
-							buildings.add_box(c + Vector3(0, 0.17f, -0.02f), Vector3(1.56f, 0.34f, 1.24f), stone_c, 7.0f, 0.0f);
-							buildings.add_box(c + Vector3(0, 0.355f, -0.02f), Vector3(1.60f, 0.045f, 1.28f), dark_stone, 7.0f, 0.0f);
-							// Colonnade pillars along podium front
-							for (int p = -3; p <= 3; p++) {
-								buildings.add_box(c + Vector3(p * 0.23f, 0.17f, 0.60f), Vector3(0.058f, 0.34f, 0.058f), stone_c, 7.0f, 0.0f);
-							}
-							// Core soaring skyscraper + symmetrical chamfered setback wings
-							buildings.add_box(c + Vector3(0, 1.38f, -0.14f), Vector3(0.84f, 2.04f, 0.78f), brand_soft, 1.0f, 0.2f);
-							for (int sx : {-1, 1}) {
-								buildings.add_box(c + Vector3(sx * 0.50f, 1.00f, -0.14f), Vector3(0.30f, 1.28f, 0.62f), Color(0.60f, 0.68f, 0.78f), 1.0f, 0.2f);
-								buildings.add_box(c + Vector3(sx * 0.50f, 1.65f, -0.14f), Vector3(0.33f, 0.06f, 0.65f), own_col, 5.0f, 0.1f);
-								// Tall vertical architectural chamfer fins framing core
-								buildings.add_box(c + Vector3(sx * 0.43f, 1.44f, 0.255f), Vector3(0.068f, 2.16f, 0.068f), chrome_c, 5.0f, 0.8f);
-								buildings.add_box(c + Vector3(sx * 0.43f, 1.44f, -0.535f), Vector3(0.068f, 2.16f, 0.068f), chrome_c, 5.0f, 0.8f);
-							}
-							// Mechanical louver bands breaking up tower silhouette
-							buildings.add_box(c + Vector3(0, 1.08f, -0.14f), Vector3(0.87f, 0.10f, 0.81f), metal_c, 5.0f, 0.1f);
-							buildings.add_box(c + Vector3(0, 1.86f, -0.14f), Vector3(0.87f, 0.10f, 0.81f), metal_c, 5.0f, 0.1f);
-							// Crown tier, glowing company emblem band & tapered spire with red aviation beacon
-							buildings.add_box(c + Vector3(0, 2.52f, -0.14f), Vector3(0.66f, 0.28f, 0.60f), brand_dark, 1.0f, 0.2f);
-							buildings.add_box(c + Vector3(0, 2.68f, -0.14f), Vector3(0.72f, 0.07f, 0.66f), own_col, 5.0f, 0.1f);
-							buildings.add_box(c + Vector3(0, 2.68f, 0.20f), Vector3(0.46f, 0.045f, 0.02f), Color(0.92f, 0.80f, 0.42f), 6.0f, 0.72f);
-							buildings.add_prism_cone(c + Vector3(0, 2.71f, -0.14f), 0.14f, 0.055f, 0.26f, 8, chrome_c, 5.0f, 0.8f);
-							buildings.add_prism_cone(c + Vector3(0, 2.97f, -0.14f), 0.026f, 0.008f, 0.56f, 8, chrome_c, 5.0f, 0.8f);
-							buildings.add_box(c + Vector3(0, 3.55f, -0.14f), Vector3(0.056f, 0.056f, 0.056f), beacon_c, 6.0f, 0.92f);
-							// Executive rooftop helipad on podium terrace
-							add_hq_helipad(0.46f, 0.39f, 0.38f, 0.42f);
-							// Grand porte-cochere, glowing atrium, reflecting pool & triple flagpole forecourt
-							buildings.add_box(c + Vector3(0, 0.29f, 0.66f), Vector3(0.76f, 0.05f, 0.28f), own_col, 5.0f, 0.1f);
-							buildings.add_box(c + Vector3(0, 0.15f, 0.595f), Vector3(0.62f, 0.26f, 0.03f), lobby_glow, 6.0f, 0.72f);
-							add_hq_fountain(-0.10f, 0.80f, 0.76f, 0.20f);
-							add_hq_flagpole(-0.62f, 0.78f, 1.02f, own_col);
-							add_hq_flagpole( 0.62f, 0.78f, 1.02f, own_col);
-							add_hq_flagpole( 0.42f, 0.78f, 0.92f, Color(0.92f, 0.92f, 0.90f));
-							// Terrace cypress greenery
-							buildings.add_foliage_cluster(c + Vector3(-0.56f, 0.43f, 0.36f), 0.11f, 0.10f, 0.11f, 7, hedge_c, 3.0f);
-						}
+						EmitCompanyHQ2x2(buildings, tile_center, hq_lvl, own_col, false);
 					}
 				}
 			}
@@ -6655,17 +6912,29 @@ void OpenTTDWorld3D::UpdateFloatingLabels()
 	}
 	float vp_h = vp_rect.size.y;
 	int label_px = std::clamp(static_cast<int>(std::round(13.0f * vp_h / 800.0f)), 13, 34);
-	int outline_px = std::clamp(static_cast<int>(std::round(3.0f * vp_h / 800.0f)), 3, 7);
 
 	auto acquire_label = [&](size_t idx) -> Label * {
 		while (this->label_pool.size() <= idx) {
 			Label *lbl = memnew(Label);
 			lbl->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
 			lbl->add_theme_font_override("font", this->label_font);
-			lbl->add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85f));
-			lbl->add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9f));
-			lbl->add_theme_constant_override("outline_size", outline_px);
+			lbl->add_theme_color_override("font_shadow_color", Color(0.0f, 0.0f, 0.0f, 0.55f));
+			lbl->add_theme_constant_override("shadow_offset_y", 1);
+			lbl->add_theme_constant_override("outline_size", 0);
 			lbl->add_theme_font_size_override("font_size", label_px);
+			Ref<StyleBoxFlat> pill;
+			pill.instantiate();
+			pill->set_bg_color(Color(0.055f, 0.082f, 0.125f, 0.72f));
+			pill->set_border_color(Color(0.85f, 0.92f, 1.0f, 0.24f));
+			pill->set_border_width_all(1);
+			pill->set_corner_radius_all(6);
+			pill->set_content_margin(SIDE_LEFT, 7.0f);
+			pill->set_content_margin(SIDE_TOP, 2.0f);
+			pill->set_content_margin(SIDE_RIGHT, 7.0f);
+			pill->set_content_margin(SIDE_BOTTOM, 2.0f);
+			pill->set_shadow_color(Color(0.0f, 0.0f, 0.0f, 0.28f));
+			pill->set_shadow_size(3);
+			lbl->add_theme_stylebox_override("normal", pill);
 			this->labels_layer->add_child(lbl);
 			this->label_pool.push_back(lbl);
 		}
@@ -6674,16 +6943,37 @@ void OpenTTDWorld3D::UpdateFloatingLabels()
 
 	size_t pool_idx = 0;
 	if (this->cam_distance <= 85.0f) {
+		// Prioritize Towns first, then closest Stations, then Signs/Industries so overlapping clusters declutter cleanly!
+		std::vector<const Godot3DLabelData *> ordered;
+		ordered.reserve(this->latest_labels.size());
 		for (const Godot3DLabelData &ld : this->latest_labels) {
+			ordered.push_back(&ld);
+		}
+		std::sort(ordered.begin(), ordered.end(), [&](const Godot3DLabelData *a, const Godot3DLabelData *b) {
+			int pa = (a->kind == Godot3DLabelData::Kind::Town) ? 0 : (a->kind == Godot3DLabelData::Kind::Station ? 1 : 2);
+			int pb = (b->kind == Godot3DLabelData::Kind::Town) ? 0 : (b->kind == Godot3DLabelData::Kind::Station ? 1 : 2);
+			if (pa != pb) return pa < pb;
+			float da = Vector3(a->gx, a->gy, a->gz).distance_squared_to(this->cam_target);
+			float db = Vector3(b->gx, b->gy, b->gz).distance_squared_to(this->cam_target);
+			return da < db;
+		});
+		std::vector<Rect2> placed_rects;
+		placed_rects.reserve(64);
+		for (const Godot3DLabelData *ldp : ordered) {
+			const Godot3DLabelData &ld = *ldp;
 			Vector3 wpos(ld.gx, ld.gy, ld.gz);
 			if (this->camera->is_position_behind(wpos)) continue;
 			float dist_sq = wpos.distance_squared_to(this->cam_target);
 			if (dist_sq > 3600.0f) continue;
+			bool is_hovered = this->hovered_label_valid && ld.kind == this->hovered_label_kind && ld.entity_id == this->hovered_label_id;
+			// At wide vistas, suppress very distant minor station/buoy labels while preserving town headers
+			if (!is_hovered && ld.kind != Godot3DLabelData::Kind::Town && dist_sq > 1444.0f) continue;
 
 			Vector2 spos = this->camera->unproject_position(wpos);
 			Label *lbl = acquire_label(pool_idx);
-			lbl->add_theme_constant_override("outline_size", outline_px);
-			lbl->add_theme_font_size_override("font_size", label_px);
+			lbl->add_theme_constant_override("outline_size", 0);
+			int px = (ld.kind == Godot3DLabelData::Kind::Town) ? (label_px + 1) : std::max(label_px - 1, 12);
+			lbl->add_theme_font_size_override("font_size", px);
 			lbl->set_text(String::utf8(ld.text.c_str()));
 			Vector2 min_sz = lbl->get_minimum_size();
 			Vector2 pos = spos - Vector2(min_sz.x * 0.5f, min_sz.y * 0.5f);
@@ -6691,13 +6981,37 @@ void OpenTTDWorld3D::UpdateFloatingLabels()
 			if (!vp_rect.intersects(label_rect.grow(12.0f))) {
 				continue;
 			}
+			// Screen-space overlap decluttering (never hides hovered badge; major town names take priority)
+			if (!is_hovered) {
+				bool overlaps = false;
+				Rect2 padded = label_rect.grow(3.0f);
+				for (const Rect2 &pr : placed_rects) {
+					if (pr.intersects(padded)) {
+						overlaps = true;
+						break;
+					}
+				}
+				if (overlaps) continue;
+			}
+			placed_rects.push_back(label_rect);
 
-			Color c = (ld.kind == Godot3DLabelData::Kind::Town) ? Color(1.0f, 0.98f, 0.85f) : RgbToColor(ld.colour_rgb);
-			bool is_hovered = this->hovered_label_valid && ld.kind == this->hovered_label_kind && ld.entity_id == this->hovered_label_id;
+			Color c = (ld.kind == Godot3DLabelData::Kind::Town) ? Color(0.99f, 0.96f, 0.86f) : RgbToColor(ld.colour_rgb).lerp(Color(0.95f, 0.97f, 1.0f), 0.35f);
 			if (is_hovered) {
-				c = (ld.kind == Godot3DLabelData::Kind::Town)
-					? Color(1.0f, 0.92f, 0.45f)
-					: c.lerp(Color(1.0f, 0.96f, 0.65f), 0.55f);
+				c = Color(1.0f, 0.93f, 0.52f);
+			}
+			Ref<StyleBoxFlat> pill = lbl->get_theme_stylebox("normal");
+			if (pill.is_valid()) {
+				float alpha_fade = std::clamp(1.15f - std::sqrt(dist_sq) / 72.0f, 0.45f, 0.92f);
+				Color bg = (ld.kind == Godot3DLabelData::Kind::Town)
+					? Color(0.055f, 0.075f, 0.115f, (is_hovered ? 0.88f : 0.68f) * alpha_fade)
+					: Color(0.045f, 0.068f, 0.105f, (is_hovered ? 0.90f : 0.72f) * alpha_fade);
+				Color bc = is_hovered
+					? Color(1.0f, 0.86f, 0.38f, 0.65f)
+					: ((ld.kind == Godot3DLabelData::Kind::Town)
+						? Color(0.98f, 0.93f, 0.76f, 0.24f * alpha_fade)
+						: RgbToColor(ld.colour_rgb).lerp(Color(1.0f, 1.0f, 1.0f), 0.25f) * Color(1, 1, 1, 0.46f * alpha_fade));
+				pill->set_bg_color(bg);
+				pill->set_border_color(bc);
 			}
 			lbl->add_theme_color_override("font_color", c);
 			lbl->set_position(pos);
@@ -7636,6 +7950,36 @@ void OpenTTDWorld3D::spawn_tram_showcase_at(int tx, int ty)
 	}
 }
 
+void OpenTTDWorld3D::spawn_hq_showcase_at(int tx, int ty)
+{
+	if (this->hq_showcase_root != nullptr) {
+		this->hq_showcase_root->queue_free();
+		this->hq_showcase_root = nullptr;
+	}
+	this->hq_showcase_root = memnew(Node3D);
+	this->hq_showcase_root->set_name("HQShowcase");
+	this->add_child(this->hq_showcase_root);
+
+	MeshData md;
+	const Color kColors[5] = {
+		Color(0.20f, 0.44f, 0.78f),
+		Color(0.76f, 0.24f, 0.20f),
+		Color(0.18f, 0.56f, 0.36f),
+		Color(0.16f, 0.42f, 0.74f),
+		Color(0.82f, 0.62f, 0.18f),
+	};
+	for (int lvl = 0; lvl < 5; lvl++) {
+		float px = static_cast<float>(tx + lvl * 3) + 0.5f;
+		float pz = static_cast<float>(ty) + 0.5f;
+		float py = this->SampleHeightAt(px + 0.5f, pz + 0.5f);
+		EmitCompanyHQ2x2(md, Vector3(px, py, pz), lvl, kColors[lvl], true);
+	}
+	MeshInstance3D *inst = memnew(MeshInstance3D);
+	inst->set_mesh(md.build_mesh());
+	inst->set_material_override(this->building_mat);
+	this->hq_showcase_root->add_child(inst);
+}
+
 Dictionary OpenTTDWorld3D::setup_urbanist_demo()
 {
 	Godot3DUrbanistDemoInfo info{};
@@ -7766,6 +8110,9 @@ void OpenTTDWorld3D::set_underground_view(bool enabled, int active_level)
 	SetWorldLifeVisible(this, !enabled);
 	if (this->mm_effect != nullptr && enabled) {
 		this->mm_effect->set_visible(false);
+	}
+	if (this->ocean_skirt_mesh != nullptr) {
+		this->ocean_skirt_mesh->set_visible(!enabled);
 	}
 	for (auto &kv : this->chunks) {
 		this->ApplyChunkUndergroundState(kv.second);

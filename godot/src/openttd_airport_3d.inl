@@ -64,7 +64,8 @@ void AddDetailedAirportTile(
 	int ty,
 	const NeighborFn &get_neighbor)
 {
-	Color own_col = RgbToColor(td.owner_rgb);
+	// Blend company color subtly with anodized titanium-slate so airports look architectural rather than toy cobalt blue
+	Color own_col = RgbToColor(td.owner_rgb).lerp(Color(0.30f, 0.34f, 0.39f), 0.56f);
 	uint32_t rnd = HashTileCoord(tx, ty, td.variant);
 	uint8_t agfx = td.variant;
 
@@ -73,10 +74,10 @@ void AddDetailedAirportTile(
 	Color concrete_light(0.47f, 0.48f, 0.51f);
 	Color gravel_verge(0.42f, 0.41f, 0.37f);
 	Color oil_stain(0.22f, 0.22f, 0.24f);
-	Color dark_asphalt(0.13f, 0.14f, 0.17f);
-	Color paint_black(0.08f, 0.08f, 0.10f);
-	Color paint_white(0.94f, 0.94f, 0.96f);
-	Color paint_yellow(0.96f, 0.78f, 0.12f);
+	Color dark_asphalt(0.24f, 0.25f, 0.28f);
+	Color paint_black(0.11f, 0.11f, 0.13f);
+	Color paint_white(0.86f, 0.86f, 0.84f);
+	Color paint_yellow(0.88f, 0.72f, 0.18f);
 	Color paint_amber(1.0f, 0.62f, 0.10f);
 	Color paint_red(0.86f, 0.18f, 0.14f);
 	Color steel_col(0.56f, 0.60f, 0.66f);

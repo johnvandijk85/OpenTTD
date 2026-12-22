@@ -108,6 +108,10 @@ static void StartSound(SoundID sound_id, float pan, uint volume)
 		if (sound->file == nullptr) return;
 	}
 
+	/* Cap simultaneous overlapping copies of the exact same sound effect to prevent
+	 * robotic comb-filtering and excessive headroom loss during busy bursts. */
+	if (MxCountActiveTag(static_cast<uint32_t>(sound_id)) >= 4) return;
+
 	MixerChannel *mc = MxAllocateChannel();
 	if (mc == nullptr) return;
 
@@ -116,6 +120,7 @@ static void StartSound(SoundID sound_id, float pan, uint volume)
 	/* Apply the sound effect's own volume. */
 	volume = sound->volume * volume;
 
+	MxSetChannelTag(mc, static_cast<uint32_t>(sound_id));
 	MxSetChannelVolume(mc, volume, pan);
 	MxActivateChannel(mc);
 }

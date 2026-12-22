@@ -415,7 +415,8 @@ inline void AddCrowdDots(MeshData &b, const Vector3 &p0, const Vector3 &p1, floa
 
 inline void AddAviationBeacon(MeshData &b, const Vector3 &pos, float size = 0.032f)
 {
-	b.add_box(pos, Vector3(size, size, size), Color(1.00f, 0.16f, 0.12f), 6.0f, 0.92f);
+	float r = size * 0.58f;
+	b.add_sphere_tank(pos, r, r, r, 10, Color(1.00f, 0.16f, 0.12f), 6.0f, 0.92f);
 }
 
 inline void AddParapetCoping(MeshData &b, const Vector3 &center_top, int rot,

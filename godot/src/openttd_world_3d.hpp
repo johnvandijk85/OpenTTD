@@ -7,6 +7,7 @@
 #include <godot_cpp/classes/control.hpp>
 #include <godot_cpp/classes/directional_light3d.hpp>
 #include <godot_cpp/classes/environment.hpp>
+#include <godot_cpp/classes/image_texture.hpp>
 #include <godot_cpp/classes/label.hpp>
 #include <godot_cpp/classes/mesh_instance3d.hpp>
 #include <godot_cpp/classes/multi_mesh.hpp>
@@ -71,6 +72,7 @@ public:
 	void spawn_aircraft_showcase_at(int tx, int ty);
 	void spawn_truck_showcase_at(int tx, int ty);
 	void spawn_tram_showcase_at(int tx, int ty);
+	void spawn_hq_showcase_at(int tx, int ty);
 	godot::Dictionary setup_urbanist_demo();
 	int open_urbanist_window(int mode, int arg1, int arg2);
 	godot::Dictionary get_tile_info(int tx, int ty) const;
@@ -180,6 +182,7 @@ private:
 	void SetupSelectionHighlight();
 	void UpdateClimateVisuals(Godot3DClimate climate);
 	void UpdateSeasonVisuals(double delta);
+	void RebuildOceanSkirt();
 
 	void ClearAllChunks();
 	void UpdateChunksAroundCamera();
@@ -197,11 +200,15 @@ private:
 
 	godot::WorldEnvironment *world_env = nullptr;
 	godot::Ref<godot::Environment> env_res;
-	godot::Ref<godot::ProceduralSkyMaterial> sky_mat;
+	godot::Ref<godot::ShaderMaterial> sky_mat;
+	godot::Ref<godot::ImageTexture> surface_detail_tex;
+	godot::Ref<godot::ImageTexture> water_normal_tex;
+	godot::Ref<godot::ImageTexture> foam_tex;
 	godot::DirectionalLight3D *sun_light = nullptr;
 	godot::DirectionalLight3D *fill_light = nullptr;
 	godot::Camera3D *camera = nullptr;
 	godot::Node3D *chunks_root = nullptr;
+	godot::MeshInstance3D *ocean_skirt_mesh = nullptr;
 	godot::Control *labels_layer = nullptr;
 
 	godot::Ref<godot::ShaderMaterial> terrain_mat;
@@ -232,6 +239,7 @@ private:
 	std::array<godot::MultiMeshInstance3D *, static_cast<size_t>(Godot3DTramKind::Count)> mm_road_trams{};
 	std::array<godot::Ref<godot::ArrayMesh>, static_cast<size_t>(Godot3DTramKind::Count)> tram_meshes{};
 	godot::Node3D *tram_showcase_root = nullptr;
+	godot::Node3D *hq_showcase_root = nullptr;
 	godot::MultiMeshInstance3D *mm_ship = nullptr;
 	std::array<godot::MultiMeshInstance3D *, static_cast<size_t>(Godot3DAircraftKind::Count)> mm_aircraft{};
 	std::array<godot::Ref<godot::ArrayMesh>, static_cast<size_t>(Godot3DAircraftKind::Count)> aircraft_meshes{};
