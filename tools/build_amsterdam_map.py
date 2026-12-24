@@ -110,6 +110,12 @@ SQ_ROKIN               = 17
 SQ_DAMRAK              = 18
 SQ_OUDEKERKSPLEIN      = 19
 SQ_MUNTPLEIN           = 20
+SQ_VONDELPARK          = 21
+SQ_ALBERT_CUYPMARKT    = 22
+SQ_BEGIJNHOF           = 23
+SQ_NDSM_WERF           = 24
+SQ_OOSTERPARK          = 25
+SQ_WESTERPARK          = 26
 
 SQUARE_NAMES = {
     SQ_DAM: "Dam Square",
@@ -132,6 +138,12 @@ SQUARE_NAMES = {
     SQ_DAMRAK: "Damrak",
     SQ_OUDEKERKSPLEIN: "Oudekerksplein",
     SQ_MUNTPLEIN: "Muntplein",
+    SQ_VONDELPARK: "Vondelpark",
+    SQ_ALBERT_CUYPMARKT: "Albert Cuypmarkt",
+    SQ_BEGIJNHOF: "Begijnhof",
+    SQ_NDSM_WERF: "NDSM Werf",
+    SQ_OOSTERPARK: "Oosterpark",
+    SQ_WESTERPARK: "Westerpark",
 }
 
 # Real OSM Damrak connector (Beursplein <-> Dam Square), Damrak boulevard (Stationsplein <-> Beursplein), and Rokin corridor
@@ -178,6 +190,12 @@ SQUARES = [
     (SQ_DAMRAK,              DAMRAK_RECTS,                                    (536, 486), [],                                                [],                                                True),
     (SQ_OUDEKERKSPLEIN,      [(539, 498, 543, 498), (539, 502, 543, 502), (539, 499, 539, 501), (543, 499, 543, 501)], (539, 500), [], [], True),
     (SQ_MUNTPLEIN,           [(516, 565, 516, 568), (517, 567, 522, 568), (519, 565, 522, 566)], (520, 567), [], [], True),
+    (SQ_VONDELPARK,          [(392, 620, 414, 628), (415, 616, 430, 623)], (404, 624), [(393, 621, 413, 627), (416, 617, 429, 622)], [(397, 623, 402, 625), (418, 619, 424, 620)], True),
+    (SQ_ALBERT_CUYPMARKT,    [(510, 644, 535, 646)], (522, 645), [], [], True),
+    (SQ_BEGIJNHOF,           [(494, 542, 499, 546)], (496, 544), [(495, 543, 498, 545)], [], True),
+    (SQ_NDSM_WERF,           [(512, 318, 524, 326)], (518, 322), [], [], True),
+    (SQ_OOSTERPARK,          [(630, 600, 646, 612)], (638, 606), [(631, 601, 645, 611)], [(634, 604, 639, 607)], True),
+    (SQ_WESTERPARK,          [(410, 405, 438, 415)], (424, 410), [(411, 406, 437, 414)], [(419, 409, 426, 411)], True),
 ]
 
 # Godot3DArchStyle enum (matches src/godot_3d_bridge.h)
@@ -248,6 +266,131 @@ LM_THE_EDGE          = 73
 LM_BEETHOVEN_400     = 74
 LM_STATION_ZUID      = 75
 LM_MOCO_MUSEUM       = 76
+# 77 reserved for Muntplein square
+LM_ANNE_FRANK        = 78
+LM_DE_BIJENKORF      = 79
+LM_MAGNA_PLAZA       = 80
+LM_PATHE_TUSCHINSKI  = 81
+LM_HERMITAGE         = 82
+LM_AMSTEL_HOTEL      = 83
+LM_MONTELBAANSTOREN  = 84
+LM_SCHREIERSTOREN    = 85
+LM_NOORDERKERK       = 86
+LM_MOLEN_DE_GOOYER   = 87
+LM_TROPENMUSEUM      = 88
+LM_HET_SCHIP         = 89
+LM_OBA_LIBRARY       = 90
+LM_DE_HALLEN         = 91
+LM_GASHOUDER         = 92
+LM_RAI_AMSTERDAM     = 93
+LM_PONTSTEIGER       = 94
+LM_BIMHUIS           = 95
+LM_DNB               = 96
+LM_HOTEL_OKURA       = 97
+LM_SILODAM           = 98
+LM_ARTIS_AQUARIUM    = 99
+# 100..105 reserved for squares/parks (Vondelpark..Westerpark)
+# 106..205: Extended 100 well-known Amsterdam buildings (v16)
+LM_PORTUGESE_SYNAGOGE = 106
+LM_RONDE_LUTHERSE     = 107
+LM_MOZES_AARON        = 108
+LM_VONDELKERK         = 109
+LM_DE_KRIJTBERG       = 110
+LM_POSTHOORNKERK      = 111
+LM_DE_DUIF            = 112
+LM_WAALSE_KERK        = 113
+LM_DOMINICUSKERK      = 114
+LM_OBRECHTKERK        = 115
+LM_CHASSEKERK         = 116
+LM_ORGELPARK          = 117
+LM_ONS_LIEVE_HEER     = 118
+LM_JOODS_MUSEUM       = 119
+LM_UILENBURGERSJOEL   = 120
+LM_REMBRANDTHUIS      = 121
+LM_DE_BAZEL           = 122
+LM_TRIPPENHUIS        = 123
+LM_HUIS_BARTOLOTTI    = 124
+LM_HUIS_HOOFDEN       = 125
+LM_FELIX_MERITIS      = 126
+LM_MUSEUM_VAN_LOON    = 127
+LM_WILLET_HOLTHUYSEN  = 128
+LM_HUIS_MARSEILLE     = 129
+LM_FOAM_MUSEUM        = 130
+LM_ALLARD_PIERSON     = 131
+LM_KATTENKABINET      = 132
+LM_GRACHTENMUSEUM     = 133
+LM_CROMHOUTHUIS       = 134
+LM_OOST_INDISCH_HUIS  = 135
+LM_KRASNAPOLSKY       = 136
+LM_HOTEL_DE_LEUROPE   = 137
+LM_SOFITEL_THE_GRAND  = 138
+LM_AMERICAN_HOTEL     = 139
+LM_VICTORIA_HOTEL     = 140
+LM_WALDORF_ASTORIA    = 141
+LM_HOTEL_PULITZER     = 142
+LM_CONSERVATORIUM     = 143
+LM_SCHEEPVAARTHUIS    = 144
+LM_HILTON_AMSTERDAM   = 145
+LM_BARBIZON_PALACE    = 146
+LM_LLOYD_HOTEL        = 147
+LM_HOTEL_JAKARTA      = 148
+LM_DOUBLETREE_CENTRAAL = 149
+LM_HOTEL_ARENA        = 150
+LM_STADSSCHOUWBURG    = 151
+LM_PARADISO           = 152
+LM_MELKWEG            = 153
+LM_DELAMAR_THEATER    = 154
+LM_DE_BALIE           = 155
+LM_KLEINE_KOMEDIE     = 156
+LM_RODE_HOED          = 157
+LM_DE_KRAKELING       = 158
+LM_KRITERION          = 159
+LM_THE_MOVIES         = 160
+LM_AFAS_LIVE          = 161
+LM_MEERVAART          = 162
+LM_PAKHUIS_ZWIJGER    = 163
+LM_TOLHUISTUIN        = 164
+LM_Q_FACTORY          = 165
+LM_HAARLEMMERPOORT    = 166
+LM_MUIDERPOORT        = 167
+LM_MOLEN_VAN_SLOTEN   = 168
+LM_DE_OTTER           = 169
+LM_HORTUS_BOTANICUS   = 170
+LM_MAAGDENHUIS        = 171
+LM_OUDEMANHUISPOORT   = 172
+LM_AGNIETENKAPEL      = 173
+LM_UVA_ROETERSEILAND  = 174
+LM_VU_MAIN            = 175
+LM_VUMC_HOSPITAL      = 176
+LM_OLVG_OOST          = 177
+LM_VERZETSMUSEUM      = 178
+LM_ENTREPOTDOK        = 179
+LM_KALVERPASSAGE      = 180
+LM_PTA_TERMINAL       = 181
+LM_THE_WHALE          = 182
+LM_SLUISHUIS          = 183
+LM_PALEIS_JUSTITIE    = 184
+LM_OVERHOEKS_SHELL    = 185
+LM_FARALDA_CRANE      = 186
+LM_PLLEK_NDSM         = 187
+LM_AMSTEL_STATION     = 188
+LM_STATION_SLOTERDIJK = 189
+LM_STATION_MUIDERPOORT = 190
+LM_STATION_BIJLMER    = 191
+LM_STATION_LELYLAAN   = 192
+LM_STATION_SCIENCE_PARK = 193
+LM_NDSM_LOODS         = 194
+LM_HYPERION_LYCEUM    = 195
+LM_WOLKENKRABBER      = 196
+LM_DE_DAGERAAD        = 197
+LM_OLYMPISCH_KWARTIER = 198
+LM_HOURGLASS_ZUIDAS   = 199
+LM_TRIPOLIS_PARK      = 200
+LM_2AMSTERDAM         = 201
+LM_BAJESKWARTIER      = 202
+LM_MILLENNIUM_TOWER   = 203
+LM_CRYSTAL_TOWER      = 204
+LM_ING_CEDAR          = 205
 
 # Temperate IndustryTypes (verified from src/table/build_industry.h)
 IT_POWER_STATION = 1
@@ -333,6 +476,137 @@ LANDMARKS = [
     ("Olympic Stadium",     52.3434, 4.8542, 2, 2, LM_OLYMPIC_STADIUM,   0, ARCH_AMSTERDAM_SCH),
     ("Ziggo Dome",          52.3134, 4.9369, 2, 2, LM_ZIGGO_DOME,        0, ARCH_ZUIDAS_MODERN),
     ("Muziekgebouw",        52.3783, 4.9130, 2, 1, LM_MUZIEKGEBOUW,      2, ARCH_ZUIDAS_MODERN),
+    # 22 Iconic Amsterdam Buildings completing the 100-item catalog (78..99)
+    ("Anne Frank House",    52.3752, 4.8840, 1, 1, LM_ANNE_FRANK,        1, ARCH_CANAL_HOUSE),
+    ("De Bijenkorf",        52.3731, 4.8938, 2, 2, LM_DE_BIJENKORF,      1, ARCH_DUTCH_TOWN),
+    ("Magna Plaza",         52.3733, 4.8900, 2, 2, LM_MAGNA_PLAZA,       3, ARCH_DUTCH_TOWN),
+    ("Pathe Tuschinski",    52.3662, 4.8946, 2, 1, LM_PATHE_TUSCHINSKI,  2, ARCH_AMSTERDAM_SCH),
+    ("Hermitage H'ART",     52.3652, 4.9024, 3, 2, LM_HERMITAGE,         1, ARCH_DUTCH_TOWN),
+    ("Amstel Hotel",        52.3600, 4.9056, 2, 2, LM_AMSTEL_HOTEL,      1, ARCH_DUTCH_TOWN),
+    ("Montelbaanstoren",    52.3722, 4.9061, 1, 1, LM_MONTELBAANSTOREN,  1, ARCH_CANAL_HOUSE),
+    ("Schreierstoren",      52.3765, 4.9023, 1, 1, LM_SCHREIERSTOREN,    2, ARCH_CANAL_HOUSE),
+    ("Noorderkerk",         52.3796, 4.8865, 2, 2, LM_NOORDERKERK,       0, ARCH_CANAL_HOUSE),
+    ("Molen de Gooyer",     52.3667, 4.9261, 1, 1, LM_MOLEN_DE_GOOYER,   0, ARCH_ZAAN_TIMBER),
+    ("Tropenmuseum",        52.3627, 4.9224, 3, 2, LM_TROPENMUSEUM,      0, ARCH_DUTCH_TOWN),
+    ("Het Schip",           52.3886, 4.8758, 2, 2, LM_HET_SCHIP,         0, ARCH_AMSTERDAM_SCH),
+    ("OBA Library",         52.3758, 4.9080, 2, 2, LM_OBA_LIBRARY,       0, ARCH_ZUIDAS_MODERN),
+    ("De Hallen",           52.3670, 4.8680, 3, 2, LM_DE_HALLEN,         0, ARCH_AMSTERDAM_SCH),
+    ("Gashouder Westergas", 52.3863, 4.8698, 2, 2, LM_GASHOUDER,         0, ARCH_AMSTERDAM_SCH),
+    ("RAI Amsterdam",       52.3422, 4.8886, 4, 2, LM_RAI_AMSTERDAM,     2, ARCH_ZUIDAS_MODERN),
+    ("Pontsteiger",         52.3932, 4.8869, 3, 2, LM_PONTSTEIGER,       0, ARCH_ZUIDAS_MODERN),
+    ("Bimhuis",             52.3782, 4.9135, 2, 1, LM_BIMHUIS,           2, ARCH_ZUIDAS_MODERN),
+    ("De Nederlandsche Bank", 52.3590, 4.9001, 2, 2, LM_DNB,             2, ARCH_ZUIDAS_MODERN),
+    ("Hotel Okura",         52.3489, 4.8937, 2, 2, LM_HOTEL_OKURA,       0, ARCH_ZUIDAS_MODERN),
+    ("SiloDam",             52.39009, 4.89051, 3, 1, LM_SILODAM,          0, ARCH_ZUIDAS_MODERN),
+    ("Artis Aquarium",      52.3660, 4.9165, 3, 2, LM_ARTIS_AQUARIUM,    0, ARCH_DUTCH_TOWN),
+    # 100 Additional Well-Known Amsterdam Buildings (106..205, v16)
+    # Group A — Historic Churches, Synagogues & Religious Landmarks (106..120)
+    ("Portugese Synagoge",      52.3676, 4.9041, 2, 2, LM_PORTUGESE_SYNAGOGE,  0, ARCH_DUTCH_TOWN),
+    ("Ronde Lutherse Kerk",     52.3782, 4.8933, 2, 2, LM_RONDE_LUTHERSE,      2, ARCH_CANAL_HOUSE),
+    ("Mozes en Aaronkerk",      52.3683, 4.9022, 2, 2, LM_MOZES_AARON,         2, ARCH_DUTCH_TOWN),
+    ("Vondelkerk",              52.3607, 4.8724, 2, 2, LM_VONDELKERK,          0, ARCH_DUTCH_TOWN),
+    ("De Krijtberg",            52.3680, 4.8886, 1, 2, LM_DE_KRIJTBERG,        0, ARCH_CANAL_HOUSE),
+    ("Posthoornkerk",           52.3821, 4.8878, 2, 1, LM_POSTHOORNKERK,       0, ARCH_CANAL_HOUSE),
+    ("De Duif",                 52.3637, 4.8979, 2, 1, LM_DE_DUIF,             0, ARCH_CANAL_HOUSE),
+    ("Waalse Kerk",             52.3712, 4.8968, 1, 2, LM_WAALSE_KERK,         0, ARCH_CANAL_HOUSE),
+    ("Dominicuskerk",           52.3772, 4.8906, 2, 1, LM_DOMINICUSKERK,       0, ARCH_CANAL_HOUSE),
+    ("Obrechtkerk",             52.3547, 4.8758, 2, 2, LM_OBRECHTKERK,         0, ARCH_DUTCH_TOWN),
+    ("Chassekerk",              52.3685, 4.8594, 2, 1, LM_CHASSEKERK,          0, ARCH_AMSTERDAM_SCH),
+    ("Orgelpark",               52.3600, 4.8680, 2, 1, LM_ORGELPARK,           0, ARCH_DUTCH_TOWN),
+    ("Ons Lieve Heer op Solder",52.3750, 4.8994, 1, 1, LM_ONS_LIEVE_HEER,      0, ARCH_CANAL_HOUSE),
+    ("Joods Museum",            52.3672, 4.9039, 2, 2, LM_JOODS_MUSEUM,        0, ARCH_DUTCH_TOWN),
+    ("Uilenburgersjoel",        52.3705, 4.9047, 1, 1, LM_UILENBURGERSJOEL,    0, ARCH_CANAL_HOUSE),
+    # Group B — Canal Mansions, Museums & Civic Palaces (121..135)
+    ("Rembrandthuis",           52.3694, 4.9013, 1, 1, LM_REMBRANDTHUIS,       0, ARCH_CANAL_HOUSE),
+    ("De Bazel Stadsarchief",   52.3647, 4.8924, 2, 2, LM_DE_BAZEL,            0, ARCH_AMSTERDAM_SCH),
+    ("Trippenhuis",             52.3714, 4.9001, 2, 1, LM_TRIPPENHUIS,         0, ARCH_CANAL_HOUSE),
+    ("Huis Bartolotti",         52.3728, 4.8882, 1, 1, LM_HUIS_BARTOLOTTI,     0, ARCH_CANAL_HOUSE),
+    ("Huis met de Hoofden",     52.3761, 4.8870, 1, 1, LM_HUIS_HOOFDEN,        0, ARCH_CANAL_HOUSE),
+    ("Felix Meritis",           52.3692, 4.8842, 2, 1, LM_FELIX_MERITIS,       0, ARCH_CANAL_HOUSE),
+    ("Museum Van Loon",         52.3635, 4.8933, 1, 1, LM_MUSEUM_VAN_LOON,     0, ARCH_CANAL_HOUSE),
+    ("Museum Willet-Holthuysen",52.3658, 4.8989, 1, 1, LM_WILLET_HOLTHUYSEN,   0, ARCH_CANAL_HOUSE),
+    ("Huis Marseille",          52.3688, 4.8842, 1, 1, LM_HUIS_MARSEILLE,      0, ARCH_CANAL_HOUSE),
+    ("Foam Fotografiemuseum",   52.3639, 4.8935, 1, 1, LM_FOAM_MUSEUM,         0, ARCH_CANAL_HOUSE),
+    ("Allard Pierson Museum",   52.3686, 4.8930, 2, 1, LM_ALLARD_PIERSON,      0, ARCH_DUTCH_TOWN),
+    ("Kattenkabinet",           52.3657, 4.8919, 1, 1, LM_KATTENKABINET,       0, ARCH_CANAL_HOUSE),
+    ("Grachtenmuseum",          52.3670, 4.8878, 1, 1, LM_GRACHTENMUSEUM,      0, ARCH_CANAL_HOUSE),
+    ("Cromhouthuis",            52.3675, 4.8869, 1, 1, LM_CROMHOUTHUIS,        0, ARCH_CANAL_HOUSE),
+    ("Oost-Indisch Huis",       52.3707, 4.8977, 2, 1, LM_OOST_INDISCH_HUIS,   0, ARCH_CANAL_HOUSE),
+    # Group C — Grand Historic & Contemporary Hotels (136..150)
+    ("Hotel Krasnapolsky",      52.3727, 4.8944, 2, 2, LM_KRASNAPOLSKY,        2, ARCH_DUTCH_TOWN),
+    ("Hotel De L'Europe",       52.3680, 4.8947, 2, 2, LM_HOTEL_DE_LEUROPE,    0, ARCH_DUTCH_TOWN),
+    ("Sofitel The Grand",       52.3712, 4.8955, 2, 2, LM_SOFITEL_THE_GRAND,   0, ARCH_DUTCH_TOWN),
+    ("American Hotel",          52.3639, 4.8814, 2, 1, LM_AMERICAN_HOTEL,      0, ARCH_DUTCH_TOWN),
+    ("Victoria Hotel",          52.3772, 4.8977, 2, 1, LM_VICTORIA_HOTEL,      0, ARCH_DUTCH_TOWN),
+    ("Waldorf Astoria",         52.3647, 4.8964, 2, 1, LM_WALDORF_ASTORIA,     0, ARCH_CANAL_HOUSE),
+    ("Hotel Pulitzer",          52.3726, 4.8834, 2, 1, LM_HOTEL_PULITZER,      0, ARCH_CANAL_HOUSE),
+    ("Conservatorium Hotel",    52.3578, 4.8788, 2, 2, LM_CONSERVATORIUM,      0, ARCH_DUTCH_TOWN),
+    ("Grand Hotel Amrath",      52.3744, 4.9041, 2, 2, LM_SCHEEPVAARTHUIS,     0, ARCH_AMSTERDAM_SCH),
+    ("Hilton Amsterdam",        52.3510, 4.8712, 2, 2, LM_HILTON_AMSTERDAM,    0, ARCH_ZUIDAS_MODERN),
+    ("NH Barbizon Palace",      52.3766, 4.9001, 2, 1, LM_BARBIZON_PALACE,     0, ARCH_CANAL_HOUSE),
+    ("Lloyd Hotel",             52.3738, 4.9372, 2, 2, LM_LLOYD_HOTEL,         0, ARCH_AMSTERDAM_SCH),
+    ("Hotel Jakarta",           52.3788, 4.9225, 2, 2, LM_HOTEL_JAKARTA,       0, ARCH_ZUIDAS_MODERN),
+    ("DoubleTree Centraal",     52.3765, 4.9056, 2, 2, LM_DOUBLETREE_CENTRAAL, 0, ARCH_ZUIDAS_MODERN),
+    ("Hotel Arena",             52.3619, 4.9242, 2, 1, LM_HOTEL_ARENA,         0, ARCH_DUTCH_TOWN),
+    # Group D — Theatres, Cinemas, Music Venues & Cultural Houses (151..165)
+    ("ITA Stadsschouwburg",     52.3643, 4.8819, 2, 2, LM_STADSSCHOUWBURG,     0, ARCH_DUTCH_TOWN),
+    ("Paradiso",                52.3622, 4.8839, 2, 1, LM_PARADISO,            0, ARCH_DUTCH_TOWN),
+    ("Melkweg",                 52.3649, 4.8812, 2, 1, LM_MELKWEG,             0, ARCH_DUTCH_TOWN),
+    ("DeLaMar Theater",         52.3649, 4.8803, 2, 1, LM_DELAMAR_THEATER,     0, ARCH_DUTCH_TOWN),
+    ("De Balie",                52.3631, 4.8831, 1, 1, LM_DE_BALIE,            0, ARCH_DUTCH_TOWN),
+    ("De Kleine Komedie",       52.3666, 4.8977, 1, 1, LM_KLEINE_KOMEDIE,      0, ARCH_CANAL_HOUSE),
+    ("Rode Hoed",               52.3746, 4.8869, 1, 1, LM_RODE_HOED,           0, ARCH_CANAL_HOUSE),
+    ("De Krakeling",            52.3858, 4.8707, 1, 1, LM_DE_KRAKELING,        0, ARCH_AMSTERDAM_SCH),
+    ("Kriterion Cinema",        52.3638, 4.9102, 1, 1, LM_KRITERION,           0, ARCH_AMSTERDAM_SCH),
+    ("The Movies Cinema",       52.3812, 4.8878, 1, 1, LM_THE_MOVIES,          0, ARCH_CANAL_HOUSE),
+    ("AFAS Live",               52.3118, 4.9438, 2, 2, LM_AFAS_LIVE,           0, ARCH_ZUIDAS_MODERN),
+    ("Meervaart Theater",       52.3596, 4.8054, 2, 2, LM_MEERVAART,           0, ARCH_ZUIDAS_MODERN),
+    ("Pakhuis de Zwijger",      52.3767, 4.9221, 2, 1, LM_PAKHUIS_ZWIJGER,     0, ARCH_AMSTERDAM_SCH),
+    ("Tolhuistuin",             52.3842, 4.9035, 2, 1, LM_TOLHUISTUIN,         0, ARCH_DUTCH_TOWN),
+    ("Q-Factory Oost",          52.3574, 4.9301, 2, 1, LM_Q_FACTORY,           0, ARCH_ZUIDAS_MODERN),
+    # Group E — Historic Gateways, Mills, Warehouses, Science & Universities (166..180)
+    ("Haarlemmerpoort",         52.3846, 4.8838, 2, 1, LM_HAARLEMMERPOORT,     0, ARCH_DUTCH_TOWN),
+    ("Muiderpoort",             52.3652, 4.9204, 2, 1, LM_MUIDERPOORT,         0, ARCH_DUTCH_TOWN),
+    ("Molen van Sloten",        52.3418, 4.7924, 1, 1, LM_MOLEN_VAN_SLOTEN,    0, ARCH_ZAAN_TIMBER),
+    ("De Otter Windmill",       52.3752, 4.8705, 1, 1, LM_DE_OTTER,            0, ARCH_ZAAN_TIMBER),
+    ("Hortus Botanicus",        52.3669, 4.9082, 2, 1, LM_HORTUS_BOTANICUS,    0, ARCH_DUTCH_TOWN),
+    ("Maagdenhuis UvA",         52.3688, 4.8891, 2, 1, LM_MAAGDENHUIS,         0, ARCH_CANAL_HOUSE),
+    ("Oudemanhuispoort",        52.3700, 4.8965, 2, 1, LM_OUDEMANHUISPOORT,    0, ARCH_CANAL_HOUSE),
+    ("Agnietenkapel",           52.3707, 4.8961, 1, 1, LM_AGNIETENKAPEL,       0, ARCH_CANAL_HOUSE),
+    ("UvA Roeterseiland",       52.3632, 4.9114, 3, 2, LM_UVA_ROETERSEILAND,   0, ARCH_ZUIDAS_MODERN),
+    ("VU Amsterdam Main",       52.3339, 4.8657, 3, 2, LM_VU_MAIN,             0, ARCH_ZUIDAS_MODERN),
+    ("Amsterdam UMC VUmc",      52.3347, 4.8602, 3, 2, LM_VUMC_HOSPITAL,       0, ARCH_ZUIDAS_MODERN),
+    ("OLVG Oost Hospital",      52.3591, 4.9234, 3, 2, LM_OLVG_OOST,           0, ARCH_DUTCH_TOWN),
+    ("Verzetsmuseum",           52.3676, 4.9128, 2, 1, LM_VERZETSMUSEUM,       0, ARCH_DUTCH_TOWN),
+    ("Entrepotdok Warehouses",  52.3683, 4.9182, 3, 1, LM_ENTREPOTDOK,         0, ARCH_CANAL_HOUSE),
+    ("Kalverpassage",           52.3678, 4.8907, 2, 1, LM_KALVERPASSAGE,       0, ARCH_DUTCH_TOWN),
+    # Group F — Modern Waterfront, IJ & Station Landmarks (181..195)
+    ("Passenger Terminal PTA",  52.3778, 4.9144, 3, 1, LM_PTA_TERMINAL,        0, ARCH_ZUIDAS_MODERN),
+    ("The Whale Borneo",        52.3746, 4.9396, 2, 2, LM_THE_WHALE,           0, ARCH_ZUIDAS_MODERN),
+    ("Sluishuis IJburg",        52.3652, 4.9794, 2, 2, LM_SLUISHUIS,           0, ARCH_ZUIDAS_MODERN),
+    ("Paleis van Justitie",     52.3823, 4.8938, 2, 2, LM_PALEIS_JUSTITIE,     0, ARCH_ZUIDAS_MODERN),
+    ("Overhoeks Campus Shell",  52.3849, 4.9016, 2, 2, LM_OVERHOEKS_SHELL,     0, ARCH_ZUIDAS_MODERN),
+    ("Faralda Crane Hotel",     52.4002, 4.8947, 1, 1, LM_FARALDA_CRANE,       0, ARCH_ZUIDAS_MODERN),
+    ("Pllek NDSM",              52.3992, 4.8915, 2, 1, LM_PLLEK_NDSM,          0, ARCH_ZUIDAS_MODERN),
+    ("Amstel Station",          52.3466, 4.9178, 3, 1, LM_AMSTEL_STATION,      0, ARCH_AMSTERDAM_SCH),
+    ("Station Sloterdijk",      52.3889, 4.8378, 3, 1, LM_STATION_SLOTERDIJK,  0, ARCH_ZUIDAS_MODERN),
+    ("Station Muiderpoort",     52.3606, 4.9315, 2, 1, LM_STATION_MUIDERPOORT, 0, ARCH_AMSTERDAM_SCH),
+    ("Station Bijlmer ArenA",   52.3123, 4.9469, 3, 1, LM_STATION_BIJLMER,     0, ARCH_ZUIDAS_MODERN),
+    ("Station Lelylaan",        52.3578, 4.8339, 2, 1, LM_STATION_LELYLAAN,    0, ARCH_ZUIDAS_MODERN),
+    ("Station Science Park",    52.3552, 4.9465, 2, 1, LM_STATION_SCIENCE_PARK,0, ARCH_ZUIDAS_MODERN),
+    ("NDSM Loods",              52.4005, 4.8932, 3, 2, LM_NDSM_LOODS,          0, ARCH_ZUIDAS_MODERN),
+    ("Hyperion Lyceum",         52.3860, 4.9012, 2, 1, LM_HYPERION_LYCEUM,     0, ARCH_ZUIDAS_MODERN),
+    # Group G — Highrises, Civic & Amsterdam School Icons (196..205)
+    ("Wolkenkrabber",           52.3468, 4.9036, 2, 1, LM_WOLKENKRABBER,       0, ARCH_AMSTERDAM_SCH),
+    ("De Dageraad",             52.3502, 4.9025, 2, 2, LM_DE_DAGERAAD,         0, ARCH_AMSTERDAM_SCH),
+    ("Olympisch Kwartier",      52.3452, 4.8535, 2, 2, LM_OLYMPISCH_KWARTIER,  0, ARCH_ZUIDAS_MODERN),
+    ("Hourglass Zuidas",        52.3372, 4.8698, 2, 2, LM_HOURGLASS_ZUIDAS,    0, ARCH_ZUIDAS_MODERN),
+    ("Tripolis Park",           52.3396, 4.8592, 2, 2, LM_TRIPOLIS_PARK,       0, ARCH_ZUIDAS_MODERN),
+    ("2Amsterdam Towers",       52.3388, 4.8806, 2, 2, LM_2AMSTERDAM,          0, ARCH_ZUIDAS_MODERN),
+    ("Bajeskwartier",           52.3418, 4.9225, 2, 2, LM_BAJESKWARTIER,       0, ARCH_ZUIDAS_MODERN),
+    ("Millennium Tower",        52.3886, 4.8414, 2, 2, LM_MILLENNIUM_TOWER,    0, ARCH_ZUIDAS_MODERN),
+    ("Crystal Tower",           52.3878, 4.8398, 2, 2, LM_CRYSTAL_TOWER,       0, ARCH_ZUIDAS_MODERN),
+    ("ING Cedar Bijlmer",       52.3156, 4.9488, 3, 2, LM_ING_CEDAR,           0, ARCH_ZUIDAS_MODERN),
 ]
 
 MAGERE_BRUG_LATLON = (52.3636, 4.9024)
@@ -757,20 +1031,26 @@ def district_style_at(lat, lon):
     # Historic Zaandam core
     if 52.435 <= lat <= 52.448 and 4.820 <= lon <= 4.838:
         return ARCH_CANAL_HOUSE
-    # Zuidas, Sloterdijk, Overhoeks, ArenA/Bijlmer, Almere Centrum
+    # Zuidas, Sloterdijk, Overhoeks, ArenA/Bijlmer, Oostelijk Havengebied, Houthavens, Almere Centrum
     if 52.330 <= lat <= 52.345 and 4.860 <= lon <= 4.892:
         return ARCH_ZUIDAS_MODERN  # Zuidas
     if 52.383 <= lat <= 52.393 and 4.832 <= lon <= 4.855:
         return ARCH_ZUIDAS_MODERN  # Sloterdijk
     if 52.382 <= lat <= 52.390 and 4.895 <= lon <= 4.914:
         return ARCH_ZUIDAS_MODERN  # Overhoeks
+    if 52.371 <= lat <= 52.381 and 4.922 <= lon <= 4.955:
+        return ARCH_ZUIDAS_MODERN  # Oostelijk Havengebied
+    if 52.390 <= lat <= 52.398 and 4.878 <= lon <= 4.896:
+        return ARCH_ZUIDAS_MODERN  # Houthavens
     if 52.307 <= lat <= 52.323 and 4.930 <= lon <= 4.960:
         return ARCH_ZUIDAS_MODERN  # ArenA / Bijlmer
     if 52.338 <= lat <= 52.352 and 4.908 <= lon <= 4.928:
         return ARCH_ZUIDAS_MODERN  # Amstel Business Park
     if 52.365 <= lat <= 52.376 and 5.205 <= lon <= 5.228:
         return ARCH_ZUIDAS_MODERN  # Almere Centrum
-    # Amsterdam School: De Pijp, Oud-West, Rivierenbuurt, Mercatorplein, Indische Buurt
+    # Amsterdam School: De Pijp, Oud-West, Spaarndammerbuurt, Rivierenbuurt, Indische Buurt
+    if 52.385 <= lat <= 52.392 and 4.868 <= lon <= 4.882:
+        return ARCH_AMSTERDAM_SCH  # Spaarndammerbuurt
     if 52.346 <= lat <= 52.358 and 4.882 <= lon <= 4.910:
         return ARCH_AMSTERDAM_SCH  # De Pijp
     if 52.358 <= lat <= 52.372 and 4.854 <= lon <= 4.877:
@@ -2793,6 +3073,38 @@ def do_verify(omap_path, debug_png):
     d_munt = _min_manhattan(_lm_coords(lm_by_id[LM_MUNTTOREN]), munt_tiles)
     print(f"  Muntplein adjacency Munttoren       : dist={d_munt}")
     assert d_munt == 1, f"Munttoren is not directly adjacent to Muntplein (dist={d_munt})!"
+
+    # Verify all 6 new parks/areas and all 22 new Amsterdam buildings (78..99) are within <= 12 tiles of GPS target
+    assert sq_counts.get(SQ_VONDELPARK, 0) >= 200, f"Vondelpark too small: {sq_counts.get(SQ_VONDELPARK, 0)}"
+    assert sq_counts.get(SQ_OOSTERPARK, 0) >= 120, f"Oosterpark too small: {sq_counts.get(SQ_OOSTERPARK, 0)}"
+    assert sq_counts.get(SQ_WESTERPARK, 0) >= 120, f"Westerpark too small: {sq_counts.get(SQ_WESTERPARK, 0)}"
+    assert sq_counts.get(SQ_NDSM_WERF, 0) >= 50, f"NDSM Werf too small: {sq_counts.get(SQ_NDSM_WERF, 0)}"
+    assert sq_counts.get(SQ_ALBERT_CUYPMARKT, 0) >= 25, f"Albert Cuypmarkt too small: {sq_counts.get(SQ_ALBERT_CUYPMARKT, 0)}"
+    assert sq_counts.get(SQ_BEGIJNHOF, 0) >= 16, f"Begijnhof too small: {sq_counts.get(SQ_BEGIJNHOF, 0)}"
+    new_spec = {rec[5]: rec for rec in LANDMARKS if 78 <= rec[5] <= 99}
+    assert len(new_spec) == 22, f"Expected 22 new landmark specs, got {len(new_spec)}"
+    for lid, rec in sorted(new_spec.items()):
+        assert lid in lm_by_id, f"Missing landmark {rec[0]} (id={lid})!"
+        tx, ty = project_tile(rec[1], rec[2])
+        lx, ly, lw, lh, _, _, _ = lm_by_id[lid]
+        assert (lw, lh) == (rec[3], rec[4]), f"Size mismatch for {rec[0]}: {(lw, lh)} != {(rec[3], rec[4])}"
+        mdist = abs(lx - tx) + abs(ly - ty)
+        assert mdist <= 12, f"{rec[0]} displaced too far from GPS ({tx},{ty}) -> ({lx},{ly}), dist={mdist}!"
+    print(f"All 22 new Amsterdam buildings (78..99) verified within <= 12 tiles of exact GPS target!")
+
+    ext100_spec = {rec[5]: rec for rec in LANDMARKS if 106 <= rec[5] <= 205}
+    assert len(ext100_spec) == 100, f"Expected 100 extended landmark specs, got {len(ext100_spec)}"
+    max_ext_disp = 0
+    for lid, rec in sorted(ext100_spec.items()):
+        assert lid in lm_by_id, f"Missing landmark {rec[0]} (id={lid})!"
+        tx, ty = project_tile(rec[1], rec[2])
+        lx, ly, lw, lh, _, _, _ = lm_by_id[lid]
+        assert (lw, lh) == (rec[3], rec[4]), f"Size mismatch for {rec[0]}: {(lw, lh)} != {(rec[3], rec[4])}"
+        mdist = abs(lx - tx) + abs(ly - ty)
+        if mdist > max_ext_disp:
+            max_ext_disp = mdist
+        assert mdist <= 12, f"{rec[0]} displaced too far from GPS ({tx},{ty}) -> ({lx},{ly}), dist={mdist}!"
+    print(f"All 100 new Amsterdam buildings (106..205) verified within <= 12 tiles of exact GPS target (max={max_ext_disp})!")
 
     # Check House:Road balance across key inner-city districts
     districts = [

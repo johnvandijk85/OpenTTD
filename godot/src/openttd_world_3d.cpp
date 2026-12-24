@@ -789,7 +789,7 @@ inline bool IsSquarePlazaTile(const Godot3DTileData &td)
 {
 	return td.tile_class == Godot3DTileClass::Clear &&
 	       (td.arch_facing & 0x10U) != 0 &&
-	       ((td.landmark_id >= 33 && td.landmark_id <= 48) || (td.landmark_id >= 67 && td.landmark_id <= 69) || td.landmark_id == 77);
+	       ((td.landmark_id >= 33 && td.landmark_id <= 48) || (td.landmark_id >= 67 && td.landmark_id <= 69) || td.landmark_id == 77 || (td.landmark_id >= 100 && td.landmark_id <= 105));
 }
 
 bool IsNaturalBlendTile(const Godot3DTileData &td)

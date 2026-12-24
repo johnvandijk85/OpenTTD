@@ -20,6 +20,7 @@
 #include "map_func.h"
 #include "road_map.h"
 #include "settings_type.h"
+#include "signs_base.h"
 #include "tile_map.h"
 #include "timer/timer_game_calendar.h"
 #include "town.h"
@@ -558,7 +559,8 @@ bool GeneratePresetWorldById(const std::string &preset_id)
 				uint8_t sq_id = omap.arch_style[i];
 				uint8_t lm_code = (sq_id >= 1 && sq_id <= 16) ? static_cast<uint8_t>(32u + sq_id)
 				                : ((sq_id >= 17 && sq_id <= 19) ? static_cast<uint8_t>(50u + sq_id)
-				                : ((sq_id == 20) ? uint8_t{77} : uint8_t{33}));
+				                : ((sq_id == 20) ? uint8_t{77}
+				                : ((sq_id >= 21 && sq_id <= 26) ? static_cast<uint8_t>(79u + sq_id) : uint8_t{33})));
 				PresetTileMeta pm{ 0, lm_code, static_cast<uint8_t>(omap.arch_facing[i] | 0x10U) };
 				ov.SetTileMeta(tile, pm);
 			} else {
@@ -725,7 +727,14 @@ bool GeneratePresetWorldById(const std::string &preset_id)
 		                     lm.landmark_id == 10 || lm.landmark_id == 18 ||
 		                     (lm.landmark_id >= 49 && lm.landmark_id <= 57) ||
 		                     lm.landmark_id == 62 || lm.landmark_id == 65 || lm.landmark_id == 66 ||
-		                     (lm.landmark_id >= 70 && lm.landmark_id <= 75));
+		                     (lm.landmark_id >= 70 && lm.landmark_id <= 75) ||
+		                     lm.landmark_id == 90 || (lm.landmark_id >= 93 && lm.landmark_id <= 98) ||
+		                     lm.landmark_id == 145 || lm.landmark_id == 148 || lm.landmark_id == 149 ||
+		                     lm.landmark_id == 161 || lm.landmark_id == 162 || lm.landmark_id == 164 || lm.landmark_id == 165 ||
+		                     (lm.landmark_id >= 174 && lm.landmark_id <= 177) ||
+		                     (lm.landmark_id >= 180 && lm.landmark_id <= 189) ||
+		                     (lm.landmark_id >= 191 && lm.landmark_id <= 195) ||
+		                     (lm.landmark_id >= 198 && lm.landmark_id <= 205));
 		uint8_t age_y = is_modern_lm ? 5 : 85;
 		bool placed = false;
 		if ((lm.w == 2 && lm.h == 2) || (lm.w == 1 && lm.h == 2) || (lm.w == 1 && lm.h == 1)) {
@@ -787,6 +796,39 @@ bool GeneratePresetWorldById(const std::string &preset_id)
 		for (const auto &ir : omap.industries) {
 			if (!HasAdjacentLandCornerOk(ir.tx, ir.ty, W, H)) continue;
 			PlacePresetIndustry(TileXY(ir.tx, ir.ty), static_cast<IndustryType>(ir.industry_type));
+		}
+	}
+
+	/* 7b. Place clean OWNER_NONE neighborhood signs across Greater Amsterdam */
+	if (W == 1024 && H == 1024) {
+		struct NeighborhoodSign {
+			const char *name;
+			uint32_t tx;
+			uint32_t ty;
+		};
+		static constexpr NeighborhoodSign kNeighborhoods[] = {
+			{ "De Wallen",             538, 508 },
+			{ "Grachtengordel",        474, 552 },
+			{ "Jordaan",               448, 491 },
+			{ "De Negen Straatjes",    467, 541 },
+			{ "De Pijp",               519, 654 },
+			{ "Oud-Zuid",              432, 646 },
+			{ "Oud-West",              388, 563 },
+			{ "Plantage",              615, 565 },
+			{ "Zuidas",                442, 731 },
+			{ "Amsterdam-Noord",       563, 412 },
+			{ "Rivierenbuurt",         549, 699 },
+			{ "Indische Buurt",        694, 577 },
+			{ "Oostelijk Havengebied", 708, 503 },
+			{ "Houthavens",            477, 364 },
+			{ "Spaarndammerbuurt",     428, 395 },
+		};
+		for (const auto &nb : kNeighborhoods) {
+			if (!Sign::CanAllocateItem()) break;
+			int sx = static_cast<int>(nb.tx * TILE_SIZE + 8);
+			int sy = static_cast<int>(nb.ty * TILE_SIZE + 8);
+			Sign *si = Sign::Create(OWNER_NONE, sx, sy, GetSlopePixelZ(sx, sy), nb.name);
+			si->UpdateVirtCoord();
 		}
 	}
 

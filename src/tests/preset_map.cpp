@@ -156,6 +156,42 @@ TEST_CASE("PresetMapOverlay tile metadata and district fallback round-trip")
 	CHECK(munt_got.landmark_id == 77);
 	CHECK(munt_got.arch_facing == 0x12);
 
+	/* New Amsterdam landmarks (78..99) and parks/areas (100..105) round-trip verbatim. */
+	TileIndex afh{494u * 1024u + 466u};
+	ov.SetTileMeta(afh, PresetTileMeta{1, 78, 0x81});
+	PresetTileMeta afh_got = ov.GetTileMeta(afh);
+	CHECK(afh_got.landmark_id == 78);
+	CHECK(afh_got.arch_facing == 0x81);
+
+	TileIndex artis{568u * 1024u + 627u};
+	ov.SetTileMeta(artis, PresetTileMeta{3, 99, 0x80});
+	CHECK(ov.GetTileMeta(artis).landmark_id == 99);
+
+	TileIndex vpark{624u * 1024u + 404u};
+	ov.SetTileMeta(vpark, PresetTileMeta{0, 100, 0x12});
+	CHECK(ov.GetTileMeta(vpark).landmark_id == 100);
+
+	TileIndex wpark{410u * 1024u + 424u};
+	ov.SetTileMeta(wpark, PresetTileMeta{0, 105, 0x12});
+	CHECK(ov.GetTileMeta(wpark).landmark_id == 105);
+
+	/* Extended 100 Amsterdam buildings (106..205) round-trip verbatim. */
+	TileIndex psyn{558u * 1024u + 585u};
+	ov.SetTileMeta(psyn, PresetTileMeta{3, 106, 0x80});
+	CHECK(ov.GetTileMeta(psyn).landmark_id == 106);
+
+	TileIndex amrath{496u * 1024u + 585u};
+	ov.SetTileMeta(amrath, PresetTileMeta{2, 144, 0x80});
+	CHECK(ov.GetTileMeta(amrath).landmark_id == 144);
+
+	TileIndex sluis{576u * 1024u + 920u};
+	ov.SetTileMeta(sluis, PresetTileMeta{4, 183, 0x80});
+	CHECK(ov.GetTileMeta(sluis).landmark_id == 183);
+
+	TileIndex cedar{820u * 1024u + 760u};
+	ov.SetTileMeta(cedar, PresetTileMeta{4, 205, 0x80});
+	CHECK(ov.GetTileMeta(cedar).landmark_id == 205);
+
 	ov.Reset();
 	CHECK(!ov.IsActive());
 }

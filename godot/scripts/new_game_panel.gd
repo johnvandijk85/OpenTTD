@@ -287,7 +287,7 @@ func _build_amsterdam_card() -> PanelContainer:
 	vb.add_child(chips)
 	chips.add_child(_build_badge("1024×1024", Color(0.14, 0.22, 0.32, 0.9), Color(0.84, 0.92, 1.0, 1.0)))
 	chips.add_child(_build_badge("OSM Streets", Color(0.14, 0.22, 0.32, 0.9), Color(0.84, 0.92, 1.0, 1.0)))
-	chips.add_child(_build_badge("45 Landmarks", Color(0.14, 0.22, 0.32, 0.9), Color(0.84, 0.92, 1.0, 1.0)))
+	chips.add_child(_build_badge("167 Landmarks", Color(0.14, 0.22, 0.32, 0.9), Color(0.84, 0.92, 1.0, 1.0)))
 	chips.add_child(_build_badge("15 Towns", Color(0.14, 0.22, 0.32, 0.9), Color(0.84, 0.92, 1.0, 1.0)))
 
 	var desc := Label.new()

@@ -217,6 +217,92 @@ func _process(_delta: float) -> bool:
 		sf = 0
 	elif stage == 22 and sf >= 24:
 		_save_shot("21_muntplein_munttoren.png")
+		# 22..29: Full 100-item Amsterdam catalog Metal 4.0 GPU audit shots
+		world_3d.jump_to_tile(510, 511)
+		world_3d.set_camera_angles(35.0, 28.0, 22.0)
+		stage = 23
+		sf = 0
+	elif stage == 23 and sf >= 24:
+		_save_shot("22_dam_bijenkorf_magna_plaza.png")
+		world_3d.jump_to_tile(555, 585)
+		world_3d.set_camera_angles(35.0, 28.0, 28.0)
+		stage = 24
+		sf = 0
+	elif stage == 24 and sf >= 24:
+		_save_shot("23_tuschinski_hermitage_amstel.png")
+		world_3d.jump_to_tile(472, 476)
+		world_3d.set_camera_angles(35.0, 28.0, 26.0)
+		stage = 25
+		sf = 0
+	elif stage == 25 and sf >= 24:
+		_save_shot("24_jordaan_anne_frank_noorderkerk.png")
+		world_3d.jump_to_tile(406, 622)
+		world_3d.set_camera_angles(35.0, 30.0, 26.0)
+		stage = 26
+		sf = 0
+	elif stage == 26 and sf >= 24:
+		_save_shot("25_vondelpark_de_hallen.png")
+		world_3d.jump_to_tile(640, 585)
+		world_3d.set_camera_angles(35.0, 28.0, 28.0)
+		stage = 27
+		sf = 0
+	elif stage == 27 and sf >= 24:
+		_save_shot("26_oost_tropenmuseum_artis_gooyer.png")
+		world_3d.jump_to_tile(420, 406)
+		world_3d.set_camera_angles(35.0, 28.0, 24.0)
+		stage = 28
+		sf = 0
+	elif stage == 28 and sf >= 24:
+		_save_shot("27_west_westerpark_gashouder_schip.png")
+		world_3d.jump_to_tile(495, 368)
+		world_3d.set_camera_angles(35.0, 26.0, 26.0)
+		stage = 29
+		sf = 0
+	elif stage == 29 and sf >= 24:
+		_save_shot("28_ij_pontsteiger_silodam_ndsm.png")
+		world_3d.jump_to_tile(516, 668)
+		world_3d.set_camera_angles(35.0, 26.0, 28.0)
+		stage = 30
+		sf = 0
+	elif stage == 30 and sf >= 24:
+		_save_shot("29_pijp_cuyp_okura_rai_dnb.png")
+		# 30..35: Audit shots covering the 100 additional famous Amsterdam buildings (v16, id=106..205)
+		world_3d.jump_to_tile(458, 588)
+		world_3d.set_camera_angles(35.0, 28.0, 22.0)
+		stage = 31
+		sf = 0
+	elif stage == 31 and sf >= 24:
+		_save_shot("30_leidseplein_ita_paradiso_american.png")
+		world_3d.jump_to_tile(569, 557)
+		world_3d.set_camera_angles(35.0, 28.0, 22.0)
+		stage = 32
+		sf = 0
+	elif stage == 32 and sf >= 24:
+		_save_shot("31_waterlooplein_synagoge_joods_rembrandt.png")
+		world_3d.jump_to_tile(565, 482)
+		world_3d.set_camera_angles(35.0, 28.0, 26.0)
+		stage = 33
+		sf = 0
+	elif stage == 33 and sf >= 24:
+		_save_shot("32_centraal_lutherse_scheepvaarthuis_pta.png")
+		world_3d.jump_to_tile(678, 492)
+		world_3d.set_camera_angles(35.0, 26.0, 28.0)
+		stage = 34
+		sf = 0
+	elif stage == 34 and sf >= 24:
+		_save_shot("33_eastern_docklands_jakarta_whale_lloyd.png")
+		world_3d.jump_to_tile(310, 417)
+		world_3d.set_camera_angles(35.0, 26.0, 18.0)
+		stage = 35
+		sf = 0
+	elif stage == 35 and sf >= 24:
+		_save_shot("34_sloterdijk_millennium_crystal_station.png")
+		world_3d.jump_to_tile(418, 730)
+		world_3d.set_camera_angles(35.0, 26.0, 26.0)
+		stage = 36
+		sf = 0
+	elif stage == 36 and sf >= 24:
+		_save_shot("35_south_vu_vumc_hourglass_bijlmer.png")
 		# Verify world pick works cleanly on Amsterdam
 		var pick: Dictionary = world_3d.raycast_screen(Vector2(subvp.size) * 0.5)
 		print("AMS_PICK:", pick)
