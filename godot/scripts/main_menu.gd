@@ -1,6 +1,14 @@
 extends Control
 
+signal new_game_requested
+
 const MenuIconScript = preload("res://scripts/menu_icon.gd")
+
+var _suppressed: bool = false
+
+func set_suppressed(val: bool) -> void:
+	_suppressed = val
+	_sync_menu_visibility(true)
 
 var openttd: OpenTTDGame = null
 var world_3d: OpenTTDWorld3D = null
@@ -479,6 +487,8 @@ func _make_action_button(btn_name: String, label_text: String, icon_id: String, 
 			return
 		if action_name == "new_game" and Input.is_key_pressed(KEY_CTRL):
 			openttd.trigger_main_menu_action("quick_new_game")
+		elif action_name == "new_game":
+			new_game_requested.emit()
 		else:
 			openttd.trigger_main_menu_action(action_name)
 	)
@@ -549,8 +559,8 @@ func _sync_menu_visibility(force: bool) -> void:
 	var st: Dictionary = openttd.get_menu_state()
 	var in_menu := bool(st.get("in_title_menu", false))
 	var modern_enabled := bool(st.get("modern_menu_enabled", true))
-	var show_menu := bool(st.get("show_modern_menu", false))
-	var show_back := in_menu and modern_enabled and bool(st.get("has_modal_window", false))
+	var show_menu := bool(st.get("show_modern_menu", false)) and not _suppressed
+	var show_back := in_menu and modern_enabled and bool(st.get("has_modal_window", false)) and not _suppressed
 
 	visible = in_menu and modern_enabled
 	if force or show_menu != _last_show_menu or show_back != _last_show_back:

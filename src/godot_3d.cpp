@@ -44,6 +44,7 @@
 #include "object_map.h"
 #include "openttd.h"
 #include "palette_func.h"
+#include "preset_map.h"
 #include "rail_gui.h"
 #include "rail_map.h"
 #include "rev.h"
@@ -618,6 +619,14 @@ void PopulateTileData(uint32_t tx, uint32_t ty, Godot3DTileData &out)
 			break;
 	}
 
+	const PresetMapOverlay &pov = GetPresetMapOverlay();
+	if (pov.IsActive()) {
+		PresetTileMeta pm = pov.GetTileMeta(tile);
+		out.arch_style = pm.arch_style;
+		out.landmark_id = pm.landmark_id;
+		out.arch_facing = pm.arch_facing;
+	}
+
 	const MetroSystem &ms = GetMetroSystem();
 	if (ms.IsInitialized()) {
 		bool interchange = ms.HasInterchangeShaft(tile);
@@ -641,6 +650,11 @@ uint64_t HashTile(uint32_t tx, uint32_t ty)
 	TileType tt = GetTileType(tile);
 	h = Fnv1aMix(h, static_cast<uint64_t>(tt));
 	h = Fnv1aMix(h, tile.height());
+	const PresetMapOverlay &pov = GetPresetMapOverlay();
+	if (pov.IsActive()) {
+		PresetTileMeta pm = pov.GetRawTileMeta(tile);
+		h = Fnv1aMix(h, (static_cast<uint64_t>(pm.arch_style) << 16) | (static_cast<uint64_t>(pm.landmark_id) << 8) | static_cast<uint64_t>(pm.arch_facing));
+	}
 	if (tx + 1 < Map::SizeX()) h = Fnv1aMix(h, TileHeight(TileXY(tx + 1, ty)));
 	if (ty + 1 < Map::SizeY()) h = Fnv1aMix(h, TileHeight(TileXY(tx, ty + 1)));
 	if (tx + 1 < Map::SizeX() && ty + 1 < Map::SizeY()) h = Fnv1aMix(h, TileHeight(TileXY(tx + 1, ty + 1)));
@@ -1506,6 +1520,10 @@ uint64_t Godot3DGetChunkHash(int cx, int cy, int chunk_size)
 		if (y1 < static_cast<int>(sy)) {
 			for (int x = x0; x < x1; x++) hash = Fnv1aMix(hash, HashTile(static_cast<uint32_t>(x), static_cast<uint32_t>(y1)));
 		}
+		if (x0 > 0 && y0 > 0) hash = Fnv1aMix(hash, HashTile(static_cast<uint32_t>(x0 - 1), static_cast<uint32_t>(y0 - 1)));
+		if (x1 < static_cast<int>(sx) && y0 > 0) hash = Fnv1aMix(hash, HashTile(static_cast<uint32_t>(x1), static_cast<uint32_t>(y0 - 1)));
+		if (x0 > 0 && y1 < static_cast<int>(sy)) hash = Fnv1aMix(hash, HashTile(static_cast<uint32_t>(x0 - 1), static_cast<uint32_t>(y1)));
+		if (x1 < static_cast<int>(sx) && y1 < static_cast<int>(sy)) hash = Fnv1aMix(hash, HashTile(static_cast<uint32_t>(x1), static_cast<uint32_t>(y1)));
 		hash = Fnv1aMix(hash, static_cast<uint64_t>(_settings_game.game_creation.landscape));
 	});
 	return hash;
@@ -2556,12 +2574,62 @@ void Godot3DCollectHouseSamples(std::vector<Godot3DHouseSample> &out)
 bool Godot3DStartNewGame(int climate, uint32_t seed)
 {
 	GodotVideoWithStateLock([&]() {
+		ClearPendingPresetMapNewGame();
 		int c = std::clamp(climate, 0, 3);
 		_settings_newgame.game_creation.landscape = static_cast<LandscapeType>(c);
 		_settings_newgame.game_creation.map_x = 8; // 256
 		_settings_newgame.game_creation.map_y = 8; // 256
 		_settings_newgame.difficulty.industry_density = IndustryDensity::Normal;
 		StartNewGameWithoutGUI(seed);
+	});
+	return true;
+}
+
+void Godot3DGetPresetMaps(std::vector<Godot3DPresetMapInfo> &out)
+{
+	out.clear();
+	for (const PresetMapDescriptor &d : GetPresetMapCatalog()) {
+		Godot3DPresetMapInfo info;
+		info.id = d.id;
+		info.name = d.name;
+		info.subtitle = d.subtitle;
+		info.description = d.description;
+		info.size_x = static_cast<int32_t>(d.size_x);
+		info.size_y = static_cast<int32_t>(d.size_y);
+		info.default_year = static_cast<int32_t>(d.default_year);
+		info.available = d.available;
+		out.push_back(std::move(info));
+	}
+}
+
+bool Godot3DGetPresetMapPreviewRGBA(const std::string &preset_id, int32_t &out_w, int32_t &out_h, std::vector<uint8_t> &rgba)
+{
+	return LoadPresetMapPreviewRGBA(preset_id, out_w, out_h, rgba);
+}
+
+bool Godot3DStartPresetMap(const std::string &preset_id, int32_t start_year, int32_t industry_density)
+{
+	bool ok = false;
+	GodotVideoWithStateLock([&]() {
+		if (!RequestPresetMapNewGame(preset_id, start_year, industry_density)) return;
+		_is_network_server = false;
+		StartNewGameWithoutGUI(1990);
+		ok = true;
+	});
+	return ok;
+}
+
+bool Godot3DStartCustomNewGame(int32_t climate, int32_t size_x_pow, int32_t size_y_pow, int32_t start_year, int32_t industry_density, uint32_t seed)
+{
+	GodotVideoWithStateLock([&]() {
+		ClearPendingPresetMapNewGame();
+		_settings_newgame.game_creation.landscape = static_cast<LandscapeType>(std::clamp(climate, 0, 3));
+		_settings_newgame.game_creation.map_x = static_cast<uint8_t>(std::clamp(size_x_pow, 6, 11));
+		_settings_newgame.game_creation.map_y = static_cast<uint8_t>(std::clamp(size_y_pow, 6, 11));
+		_settings_newgame.game_creation.starting_year = TimerGameCalendar::Year{std::clamp(start_year, 1950, 2050)};
+		_settings_newgame.difficulty.industry_density = static_cast<IndustryDensity>(std::clamp(industry_density, 0, 5));
+		_is_network_server = false;
+		StartNewGameWithoutGUI(seed == 0 ? GENERATE_NEW_SEED : seed);
 	});
 	return true;
 }

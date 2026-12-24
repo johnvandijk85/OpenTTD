@@ -280,6 +280,8 @@ add_files(
     metro.h
     metro_cmd.cpp
     metro_type.h
+    preset_map.cpp
+    preset_map.h
     misc.cpp
     misc_cmd.cpp
     misc_cmd.h

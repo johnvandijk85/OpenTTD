@@ -71,6 +71,10 @@ public:
 	void add_ui_overlay_control(godot::Control *ctrl);
 	bool open_first_vehicle_window();
 	bool start_new_game(int climate, int seed = 12345);
+	godot::Array get_preset_maps() const;
+	godot::Ref<godot::Image> get_preset_map_preview(const godot::String &preset_id) const;
+	bool start_preset_map(const godot::String &preset_id, int start_year = 1990, int industry_density = 3);
+	bool start_custom_new_game(int climate, int map_x_pow, int map_y_pow, int start_year, int industry_density, int seed = 0);
 	godot::Dictionary get_menu_state() const;
 	bool trigger_main_menu_action(const godot::String &action);
 	void set_modern_menu_enabled(bool enabled);

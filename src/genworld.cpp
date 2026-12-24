@@ -37,6 +37,7 @@
 #include "game/game_instance.hpp"
 #include "newgrf_railtype.h"
 #include "newgrf_roadtype.h"
+#include "preset_map.h"
 #include "tgp.h"
 
 #include "table/strings.h"
@@ -118,11 +119,22 @@ static void _GenerateWorld()
 		bool landscape_generated = false;
 
 		/* Don't generate landscape items when in the scenario editor. */
-		if (GenWorldInfo::mode != GWM_EMPTY) {
+		if (GenWorldInfo::mode == GWM_PRESET) {
+			SetGeneratingWorldProgress(GenWorldProgress::Landscape, 1);
+			if (!GeneratePresetWorld()) {
+				HandleGeneratingWorldAbortion();
+				return;
+			}
+			IncreaseGeneratingWorldProgress(GenWorldProgress::Landscape);
+			landscape_generated = true;
+		} else if (GenWorldInfo::mode != GWM_EMPTY) {
 			landscape_generated = GenerateLandscape(GenWorldInfo::mode);
 		}
 
-		if (!landscape_generated) {
+		if (GenWorldInfo::mode == GWM_PRESET) {
+			/* Preset world already populated terrain, towns, roads, bridges, landmarks, houses & industries. */
+			_settings_game.game_creation.snow_line_height = DEF_SNOWLINE_HEIGHT;
+		} else if (!landscape_generated) {
 			SetGeneratingWorldProgress(GenWorldProgress::Objects, 1);
 
 			/* Make sure the tiles at the north border are void tiles if needed. */

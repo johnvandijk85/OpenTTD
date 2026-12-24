@@ -2586,6 +2586,70 @@ Town *TryGenerateNamedTownAroundTile(TileIndex target_tile, TownSize size, bool 
 }
 
 /**
+ * Create a named town at an exact tile for preset real-world maps without random road/house sprawl.
+ */
+Town *CreatePresetTown(TileIndex tile, std::string_view name, bool city, TownLayout layout)
+{
+	if (!Town::CanAllocateItem() || name.empty() || !IsValidTile(tile)) return nullptr;
+	Town *t = Town::Create(tile);
+	t->name = std::string(name);
+	t->xy = tile;
+	t->cache.num_houses = 0;
+	t->cache.population = 0;
+	t->time_until_rebuild = 10;
+	t->flags.Reset();
+	t->grow_counter = t->index % Ticks::TOWN_GROWTH_TICKS;
+	t->growth_rate = TownTicksToGameTicks(250);
+	t->show_zone = false;
+	t->fund_buildings_months = 0;
+	t->ratings.fill(RATING_INITIAL);
+	t->have_ratings = {};
+	t->exclusivity = CompanyID::Invalid();
+	t->exclusive_counter = 0;
+	t->statues = {};
+	InitializeBuildingCounts(t);
+	{
+		TownNameParams tnp(_settings_game.game_creation.town_name);
+		t->townnamegrfid = tnp.grfid;
+		t->townnametype = tnp.type;
+	}
+	t->townnameparts = 0;
+	t->InitializeLayout(layout);
+	t->larger_town = city;
+	_town_kdtree.Insert(t->index);
+	UpdateTownRadius(t);
+	UpdateTownGrowthRate(t);
+	UpdateTownMaxPass(t);
+	t->UpdateVirtCoord();
+	return t;
+}
+
+static void MakeTownHouse(TileIndex tile, Town *t, uint8_t counter, uint8_t stage, HouseID type, uint8_t random_bits, bool is_protected);
+
+/**
+ * Place a completed house (including multi-tile 1x2 / 2x2 Temperate buildings) directly onto a preset map.
+ */
+bool PlacePresetHouse(Town *t, TileIndex tile, HouseID house, uint8_t random_bits, uint8_t age_years, bool is_protected)
+{
+	if (t == nullptr || !IsValidTile(tile) || static_cast<size_t>(house) >= HouseSpec::Specs().size()) return false;
+	const HouseSpec *hs = HouseSpec::Get(house);
+	if (!hs->enabled) return false;
+
+	BuildingFlags size = hs->building_flags;
+	int w = size.Any(BUILDING_2_TILES_X) ? 2 : 1;
+	int h = size.Any(BUILDING_2_TILES_Y) ? 2 : 1;
+	if (TileX(tile) + w >= Map::SizeX() || TileY(tile) + h >= Map::SizeY()) return false;
+
+	t->cache.num_houses++;
+	ChangePopulation(t, hs->population);
+	MakeTownHouse(tile, t, 0, TOWN_HOUSE_COMPLETED, house, random_bits, is_protected);
+	for (uint8_t i = 0; i < age_years; i++) {
+		IncrementHouseAge(tile);
+	}
+	return true;
+}
+
+/**
  * Returns the bit corresponding to the town zone of the specified tile.
  * @param t Town on which town zone is to be found.
  * @param tile TileIndex where town zone needs to be found.

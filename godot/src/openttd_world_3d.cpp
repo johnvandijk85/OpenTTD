@@ -965,7 +965,8 @@ void EmitRoadSegment3D(
 	bool has_tram,
 	bool with_curbs = true,
 	bool with_stripes = true,
-	float y_base_off = 0.0f)
+	float y_base_off = 0.0f,
+	bool is_brick = false)
 {
 	Vector3 delta = p1 - p0;
 	float len = delta.length();
@@ -980,11 +981,12 @@ void EmitRoadSegment3D(
 	std::vector<Vector3> pts = {a0, a1};
 	std::vector<Vector3> sides = {side, side};
 
-	Color asphalt(0.28f, 0.29f, 0.32f, 1.0f);
-	Color curb(0.70f, 0.68f, 0.64f, 1.0f);
+	Color asphalt = is_brick ? Color(0.62f, 0.28f, 0.19f, 1.0f) : Color(0.28f, 0.29f, 0.32f, 1.0f);
+	float road_det = is_brick ? 0.75f : 0.0f;
+	Color curb = is_brick ? Color(0.56f, 0.54f, 0.51f, 1.0f) : Color(0.70f, 0.68f, 0.64f, 1.0f);
 	Color stripe(0.88f, 0.84f, 0.56f, 1.0f);
 
-	AddExtrudedRibbon(terrain, pts, sides, 0.22f, 0.22f, 0.0f, 0.026f, asphalt, ShadeCol(asphalt, 0.90f), 6.0f, 0.0f, false, false);
+	AddExtrudedRibbon(terrain, pts, sides, 0.22f, 0.22f, 0.0f, 0.026f, asphalt, ShadeCol(asphalt, 0.90f), 6.0f, road_det, false, false);
 
 	if (with_curbs) {
 		std::vector<Vector3> c_left = {a0 - side * 0.252f, a1 - side * 0.252f};
@@ -993,7 +995,7 @@ void EmitRoadSegment3D(
 		AddExtrudedRibbon(terrain, c_right, sides, 0.032f, 0.032f, 0.0f, 0.048f, curb, ShadeCol(curb, 0.80f), 5.0f, 0.0f, false, false);
 	}
 
-	if (with_stripes) {
+	if (with_stripes && !is_brick) {
 		std::vector<Vector3> d0 = {a0.lerp(a1, 0.12f), a0.lerp(a1, 0.38f)};
 		std::vector<Vector3> d1 = {a0.lerp(a1, 0.62f), a0.lerp(a1, 0.88f)};
 		AddExtrudedRibbon(terrain, d0, sides, 0.013f, 0.013f, 0.026f, 0.030f, stripe, stripe, 9.0f, 0.0f, true, true);
@@ -1174,7 +1176,8 @@ void BuildRailTracks(MeshData &terrain, MeshData &buildings, int tx, int ty, con
 	}
 }
 
-void BuildRoadAndTram(MeshData &terrain, int tx, int ty, const Godot3DTileData &td)
+template <typename GetNeighborFn>
+void BuildRoadAndTram(MeshData &terrain, int tx, int ty, const Godot3DTileData &td, GetNeighborFn &&get_neighbor)
 {
 	auto pt = [&](float u, float v, float y_off) {
 		return Vector3(static_cast<float>(tx) + u, TerrainSurfaceHeight(td, u, v, true) + y_off, static_cast<float>(ty) + v);
@@ -1207,8 +1210,11 @@ void BuildRoadAndTram(MeshData &terrain, int tx, int ty, const Godot3DTileData &
 	constexpr float kTurfTopY = 0.025f;
 	constexpr float kEdgeTopY = 0.032f;
 
-	Color asphalt(0.28f, 0.29f, 0.32f, 1.0f);
-	Color curb(0.70f, 0.68f, 0.64f, 1.0f);
+	bool is_brick_road = (td.arch_facing & 0x20U) != 0;
+	Color asphalt = is_brick_road ? Color(0.62f, 0.28f, 0.19f, 1.0f) : Color(0.28f, 0.29f, 0.32f, 1.0f);
+	float road_det = is_brick_road ? 0.75f : 0.0f;
+	Color curb = is_brick_road ? Color(0.56f, 0.54f, 0.51f, 1.0f) : Color(0.70f, 0.68f, 0.64f, 1.0f);
+	bool draw_stripes = !is_brick_road;
 	Color stripe(0.88f, 0.84f, 0.56f, 1.0f);
 	Color rail_col(0.72f, 0.76f, 0.80f, 1.0f);
 
@@ -1279,16 +1285,16 @@ void BuildRoadAndTram(MeshData &terrain, int tx, int ty, const Godot3DTileData &
 		bool road_x = (td.dir == 0);
 		if (td.has_road) {
 			if (road_x) {
-				emit_rect(0.0f, 0.5f, kH1, kH2, kRoadY + 0.002f, kBaseY, 1 | 4, asphalt, 6.0f, 0.0f);
-				emit_rect(0.5f, 1.0f, kH1, kH2, kRoadY + 0.002f, kBaseY, 1 | 4, asphalt, 6.0f, 0.0f);
+				emit_rect(0.0f, 0.5f, kH1, kH2, kRoadY + 0.002f, kBaseY, 1 | 4, asphalt, 6.0f, road_det);
+				emit_rect(0.5f, 1.0f, kH1, kH2, kRoadY + 0.002f, kBaseY, 1 | 4, asphalt, 6.0f, road_det);
 				for (float xa : {0.0f, 0.72f}) {
 					float xb = (xa < 0.5f) ? 0.28f : 1.0f;
 					emit_rect(xa, xb, kC1, kH1, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
 					emit_rect(xa, xb, kH2, kC2, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
 				}
 			} else {
-				emit_rect(kH1, kH2, 0.0f, 0.5f, kRoadY + 0.002f, kBaseY, 2 | 8, asphalt, 6.0f, 0.0f);
-				emit_rect(kH1, kH2, 0.5f, 1.0f, kRoadY + 0.002f, kBaseY, 2 | 8, asphalt, 6.0f, 0.0f);
+				emit_rect(kH1, kH2, 0.0f, 0.5f, kRoadY + 0.002f, kBaseY, 2 | 8, asphalt, 6.0f, road_det);
+				emit_rect(kH1, kH2, 0.5f, 1.0f, kRoadY + 0.002f, kBaseY, 2 | 8, asphalt, 6.0f, road_det);
 				for (float za : {0.0f, 0.72f}) {
 					float zb = (za < 0.5f) ? 0.28f : 1.0f;
 					emit_rect(kC1, kH1, za, zb, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
@@ -1324,6 +1330,128 @@ void BuildRoadAndTram(MeshData &terrain, int tx, int ty, const Godot3DTileData &
 		return;
 	}
 
+	struct DiagCornerSpec {
+		uint8_t bits;
+		int e0_dx, e0_dy;
+		int e1_dx, e1_dy;
+		uint8_t opp_bits;
+		float p0u, p0v, v0u, v0v, t0u, t0v;
+		float p1u, p1v, v1u, v1v, t1u, t1v;
+		float du, dv;
+	};
+	constexpr float kSqrt2 = 1.41421356f;
+	constexpr float kInvSqrt2 = 0.70710678f;
+	static const DiagCornerSpec kDiagCorners[4] = {
+		{3U,  0, -1,  1, 0, 12U, 0.5f, 0.0f, -1.0f,  0.0f,  0.0f, 1.0f, 1.0f, 0.5f,  0.0f,  1.0f,  1.0f, 0.0f,  kInvSqrt2, kInvSqrt2}, // NW->SW
+		{12U, -1, 0,  0, 1,  3U, 0.0f, 0.5f,  0.0f,  1.0f,  1.0f, 0.0f, 0.5f, 1.0f, -1.0f,  0.0f,  0.0f, 1.0f,  kInvSqrt2, kInvSqrt2}, // NE->SE
+		{9U,  0, -1, -1, 0,  6U, 0.5f, 0.0f, -1.0f,  0.0f,  0.0f, 1.0f, 0.0f, 0.5f,  0.0f, -1.0f, -1.0f, 0.0f, -kInvSqrt2, kInvSqrt2}, // NW->NE
+		{6U,  1,  0,  0, 1,  9U, 1.0f, 0.5f,  0.0f, -1.0f, -1.0f, 0.0f, 0.5f, 1.0f, -1.0f,  0.0f,  0.0f, 1.0f, -kInvSqrt2, kInvSqrt2}, // SW->SE
+	};
+	auto find_diag_corner = [&](uint8_t bits) -> const DiagCornerSpec * {
+		for (int i = 0; i < 4; i++) {
+			if (kDiagCorners[i].bits == bits) return &kDiagCorners[i];
+		}
+		return nullptr;
+	};
+	auto pop_count4 = [](uint8_t b) -> int {
+		b &= 0x0FU;
+		return ((b & 1U) ? 1 : 0) + ((b & 2U) ? 1 : 0) + ((b & 4U) ? 1 : 0) + ((b & 8U) ? 1 : 0);
+	};
+	auto is_pure_diag_corner = [&](const Godot3DTileData &t, uint8_t bits) -> bool {
+		return t.has_road &&
+		       t.tile_class != Godot3DTileClass::RoadRailCrossing &&
+		       t.tile_class != Godot3DTileClass::BridgeRamp &&
+		       t.road_bits == bits &&
+		       (t.tram_bits & static_cast<uint8_t>(~t.road_bits)) == 0;
+	};
+	auto is_diag_tjunc_tile = [&](const Godot3DTileData &t, uint8_t diag_bits) -> bool {
+		return t.has_road &&
+		       !t.has_tram &&
+		       t.tile_class != Godot3DTileClass::RoadRailCrossing &&
+		       t.tile_class != Godot3DTileClass::BridgeRamp &&
+		       pop_count4(t.road_bits) == 3 &&
+		       ((t.road_bits & diag_bits) == diag_bits);
+	};
+	auto is_road_diag_match = [&](int dx, int dy, uint8_t my_bits, uint8_t opp_bits) -> bool {
+		const Godot3DTileData &nbr = get_neighbor(dx, dy);
+		if (is_pure_diag_corner(nbr, opp_bits)) return true;
+		if (tbits == 0 && !td.has_tram && is_diag_tjunc_tile(nbr, opp_bits)) {
+			const DiagCornerSpec *opp_sp = find_diag_corner(opp_bits);
+			if (opp_sp == nullptr) return false;
+			int odx = 0, ody = 0;
+			if (dx + opp_sp->e0_dx == 0 && dy + opp_sp->e0_dy == 0) {
+				odx = opp_sp->e1_dx; ody = opp_sp->e1_dy;
+			} else if (dx + opp_sp->e1_dx == 0 && dy + opp_sp->e1_dy == 0) {
+				odx = opp_sp->e0_dx; ody = opp_sp->e0_dy;
+			} else {
+				return false;
+			}
+			const Godot3DTileData &other_nbr = get_neighbor(dx + odx, dy + ody);
+			return is_pure_diag_corner(other_nbr, my_bits) && !other_nbr.has_tram;
+		}
+		return false;
+	};
+	auto is_tram_only_diag_match = [&](int dx, int dy, uint8_t opp_bits) -> bool {
+		const Godot3DTileData &nbr = get_neighbor(dx, dy);
+		return !nbr.has_road && nbr.has_tram && nbr.tram_bits == opp_bits;
+	};
+	auto eval_diag_fiber = [&](const DiagCornerSpec &sp, bool d0, bool d1, float s, float t) -> Vector2 {
+		float sc0 = d0 ? kSqrt2 : 1.0f;
+		float sc1 = d1 ? kSqrt2 : 1.0f;
+		Vector2 q0(sp.p0u + s * sc0 * sp.v0u, sp.p0v + s * sc0 * sp.v0v);
+		Vector2 q1(sp.p1u + s * sc1 * sp.v1u, sp.p1v + s * sc1 * sp.v1v);
+		if (d0 && d1) {
+			return q0.lerp(q1, t);
+		}
+		float chord = (q1 - q0).length();
+		float k_tan = 0.62f * chord;
+		Vector2 t_start = d0 ? Vector2(sp.du, sp.dv) : Vector2(sp.t0u, sp.t0v);
+		Vector2 t_end = d1 ? Vector2(sp.du, sp.dv) : Vector2(sp.t1u, sp.t1v);
+		Vector2 m0 = t_start * k_tan;
+		Vector2 m1 = t_end * k_tan;
+		float t2 = t * t;
+		float t3 = t2 * t;
+		float h00 = 2.0f * t3 - 3.0f * t2 + 1.0f;
+		float h10 = t3 - 2.0f * t2 + t;
+		float h01 = -2.0f * t3 + 3.0f * t2;
+		float h11 = t3 - t2;
+		return q0 * h00 + m0 * h10 + q1 * h01 + m1 * h11;
+	};
+	auto emit_diag_strip = [&](const DiagCornerSpec &sp, bool d0, bool d1, float s_in, float s_out,
+		float t_start, float t_end, int segs, float y_top, float y_bot, bool add_walls,
+		const Color &col, float mat_id, float det) {
+		for (int i = 0; i < segs; i++) {
+			float f0 = static_cast<float>(i) / static_cast<float>(segs);
+			float f1 = static_cast<float>(i + 1) / static_cast<float>(segs);
+			float ta = t_start + (t_end - t_start) * f0;
+			float tb = t_start + (t_end - t_start) * f1;
+			Vector2 p00 = eval_diag_fiber(sp, d0, d1, s_in, ta);
+			Vector2 p01 = eval_diag_fiber(sp, d0, d1, s_out, ta);
+			Vector2 p11 = eval_diag_fiber(sp, d0, d1, s_out, tb);
+			Vector2 p10 = eval_diag_fiber(sp, d0, d1, s_in, tb);
+			emit_patch(p00.x, p00.y, p01.x, p01.y, p11.x, p11.y, p10.x, p10.y, y_top, y_bot, 0, col, mat_id, det);
+			if (add_walls) {
+				Vector2 seg_d = p10 - p00;
+				Vector3 out_r(-seg_d.y, 0.0f, seg_d.x);
+				if (out_r.length_squared() < 1e-8f) continue;
+				out_r.normalize();
+				Vector3 b01 = pt(p01.x, p01.y, y_bot), b11 = pt(p11.x, p11.y, y_bot);
+				Vector3 t01 = pt(p01.x, p01.y, y_top), t11 = pt(p11.x, p11.y, y_top);
+				terrain.add_quad_facing(b01, b11, t11, t01, out_r, ShadeCol(col, 0.90f),
+					Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), mat_id, det);
+				Vector3 b10 = pt(p10.x, p10.y, y_bot), b00 = pt(p00.x, p00.y, y_bot);
+				Vector3 t10 = pt(p10.x, p10.y, y_top), t00 = pt(p00.x, p00.y, y_top);
+				terrain.add_quad_facing(b10, b00, t00, t10, -out_r, ShadeCol(col, 0.86f),
+					Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), mat_id, det);
+			}
+		}
+	};
+
+	const DiagCornerSpec *road_diag_sp = nullptr;
+	bool road_d0 = false;
+	bool road_d1 = false;
+	bool road_diag_active = false;
+
 	// OpenTTD RoadBits: 0=NW(v=0), 1=SW(u=1), 2=SE(v=1), 3=NE(u=0)
 	// Pass 1: Existing road surfaces ALWAYS render strictly as asphalt roads along rbits (never grass).
 	if (rbits != 0) {
@@ -1336,8 +1464,8 @@ void BuildRoadAndTram(MeshData &terrain, int tx, int ty, const Godot3DTileData &
 		if (r_cnt == 2 && ((r_ne && r_sw) || (r_nw && r_se))) {
 			// 1a. Straight asphalt road
 			if (r_ne && r_sw) {
-				emit_rect(0.0f, 0.5f, kH1, kH2, kRoadY, kBaseY, 1 | 4, asphalt, 6.0f, 0.0f);
-				emit_rect(0.5f, 1.0f, kH1, kH2, kRoadY, kBaseY, 1 | 4, asphalt, 6.0f, 0.0f);
+				emit_rect(0.0f, 0.5f, kH1, kH2, kRoadY, kBaseY, 1 | 4, asphalt, 6.0f, road_det);
+				emit_rect(0.5f, 1.0f, kH1, kH2, kRoadY, kBaseY, 1 | 4, asphalt, 6.0f, road_det);
 				if ((t_only & 1U) != 0) {
 					emit_rect(0.0f, kTE1, kC1, kH1, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
 					emit_rect(kTE2, 1.0f, kC1, kH1, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
@@ -1352,13 +1480,13 @@ void BuildRoadAndTram(MeshData &terrain, int tx, int ty, const Godot3DTileData &
 					emit_rect(0.0f, 0.5f, kH2, kC2, kCurbY, kBaseY, 1 | 4, curb, 5.0f, 0.0f);
 					emit_rect(0.5f, 1.0f, kH2, kC2, kCurbY, kBaseY, 1 | 4, curb, 5.0f, 0.0f);
 				}
-				if ((tbits & rbits) == 0) {
+				if (draw_stripes && (tbits & rbits) == 0) {
 					emit_rect(0.12f, 0.38f, 0.487f, 0.513f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
 					emit_rect(0.62f, 0.88f, 0.487f, 0.513f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
 				}
 			} else {
-				emit_rect(kH1, kH2, 0.0f, 0.5f, kRoadY, kBaseY, 2 | 8, asphalt, 6.0f, 0.0f);
-				emit_rect(kH1, kH2, 0.5f, 1.0f, kRoadY, kBaseY, 2 | 8, asphalt, 6.0f, 0.0f);
+				emit_rect(kH1, kH2, 0.0f, 0.5f, kRoadY, kBaseY, 2 | 8, asphalt, 6.0f, road_det);
+				emit_rect(kH1, kH2, 0.5f, 1.0f, kRoadY, kBaseY, 2 | 8, asphalt, 6.0f, road_det);
 				if ((t_only & 8U) != 0) {
 					emit_rect(kC1, kH1, 0.0f, kTE1, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
 					emit_rect(kC1, kH1, kTE2, 1.0f, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f);
@@ -1373,45 +1501,176 @@ void BuildRoadAndTram(MeshData &terrain, int tx, int ty, const Godot3DTileData &
 					emit_rect(kH2, kC2, 0.0f, 0.5f, kCurbY, kBaseY, 2 | 8, curb, 5.0f, 0.0f);
 					emit_rect(kH2, kC2, 0.5f, 1.0f, kCurbY, kBaseY, 2 | 8, curb, 5.0f, 0.0f);
 				}
-				if ((tbits & rbits) == 0) {
+				if (draw_stripes && (tbits & rbits) == 0) {
 					emit_rect(0.487f, 0.513f, 0.12f, 0.38f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
 					emit_rect(0.487f, 0.513f, 0.62f, 0.88f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
 				}
 			}
 		} else if (r_cnt == 2) {
-			// 1b. Smooth 90-degree curved road corner
-			float cu = 0.0f, cv = 0.0f, a0 = 0.0f, a1 = 0.0f;
-			if (r_ne && r_nw) { cu = 0.0f; cv = 0.0f; a0 = 0.0f;        a1 = 0.5f * kPi; }
-			else if (r_nw && r_sw) { cu = 1.0f; cv = 0.0f; a0 = 0.5f * kPi; a1 = kPi; }
-			else if (r_sw && r_se) { cu = 1.0f; cv = 1.0f; a0 = kPi;        a1 = 1.5f * kPi; }
-			else /* r_se && r_ne */ { cu = 0.0f; cv = 1.0f; a0 = 1.5f * kPi; a1 = 2.0f * kPi; }
+			// 1b. Smooth 45-degree diagonal road (or transition) when neighbor continues diagonally, else 90-degree arc
+			const DiagCornerSpec *sp = (t_only == 0) ? find_diag_corner(rbits) : nullptr;
+			bool d0 = sp ? is_road_diag_match(sp->e0_dx, sp->e0_dy, sp->bits, sp->opp_bits) : false;
+			bool d1 = sp ? is_road_diag_match(sp->e1_dx, sp->e1_dy, sp->bits, sp->opp_bits) : false;
+			if (sp && (d0 || d1)) {
+				road_diag_sp = sp;
+				road_d0 = d0;
+				road_d1 = d1;
+				road_diag_active = true;
+				int segs = (d0 && d1) ? 4 : 8;
+				emit_diag_strip(*sp, d0, d1, -kHw, kHw, 0.0f, 1.0f, segs, kRoadY, kBaseY, false, asphalt, 6.0f, road_det);
+				emit_diag_strip(*sp, d0, d1, -kHw - kCw, -kHw, 0.0f, 1.0f, segs, kCurbY, kBaseY, true, curb, 5.0f, 0.0f);
+				emit_diag_strip(*sp, d0, d1, kHw, kHw + kCw, 0.0f, 1.0f, segs, kCurbY, kBaseY, true, curb, 5.0f, 0.0f);
+				if (draw_stripes && (tbits & rbits) == 0) {
+					emit_diag_strip(*sp, d0, d1, -0.013f, 0.013f, 0.22f, 0.78f, 4, kStripeY, kRoadY, false, stripe, 9.0f, 0.0f);
+				}
+			} else {
+				float cu = 0.0f, cv = 0.0f, a0 = 0.0f, a1 = 0.0f;
+				if (r_ne && r_nw) { cu = 0.0f; cv = 0.0f; a0 = 0.0f;        a1 = 0.5f * kPi; }
+				else if (r_nw && r_sw) { cu = 1.0f; cv = 0.0f; a0 = 0.5f * kPi; a1 = kPi; }
+				else if (r_sw && r_se) { cu = 1.0f; cv = 1.0f; a0 = kPi;        a1 = 1.5f * kPi; }
+				else /* r_se && r_ne */ { cu = 0.0f; cv = 1.0f; a0 = 1.5f * kPi; a1 = 2.0f * kPi; }
 
-			constexpr int kSegs = 8;
-			for (int i = 0; i < kSegs; i++) {
-				float f0 = static_cast<float>(i) / static_cast<float>(kSegs);
-				float f1 = static_cast<float>(i + 1) / static_cast<float>(kSegs);
-				float ang0 = a0 + (a1 - a0) * f0;
-				float ang1 = a0 + (a1 - a0) * f1;
+				constexpr int kSegs = 8;
+				for (int i = 0; i < kSegs; i++) {
+					float f0 = static_cast<float>(i) / static_cast<float>(kSegs);
+					float f1 = static_cast<float>(i + 1) / static_cast<float>(kSegs);
+					float ang0 = a0 + (a1 - a0) * f0;
+					float ang1 = a0 + (a1 - a0) * f1;
 
-				emit_arc_ring(cu, cv, ang0, ang1, 0.5f - kHw, 0.5f + kHw, kRoadY, kBaseY, false, asphalt, 6.0f, 0.0f);
-				emit_arc_ring(cu, cv, ang0, ang1, 0.5f - kHw - kCw, 0.5f - kHw, kCurbY, kBaseY, true, curb, 5.0f, 0.0f);
-				emit_arc_ring(cu, cv, ang0, ang1, 0.5f + kHw, 0.5f + kHw + kCw, kCurbY, kBaseY, true, curb, 5.0f, 0.0f);
+					emit_arc_ring(cu, cv, ang0, ang1, 0.5f - kHw, 0.5f + kHw, kRoadY, kBaseY, false, asphalt, 6.0f, road_det);
+					emit_arc_ring(cu, cv, ang0, ang1, 0.5f - kHw - kCw, 0.5f - kHw, kCurbY, kBaseY, true, curb, 5.0f, 0.0f);
+					emit_arc_ring(cu, cv, ang0, ang1, 0.5f + kHw, 0.5f + kHw + kCw, kCurbY, kBaseY, true, curb, 5.0f, 0.0f);
 
-				if ((tbits & rbits) == 0 && (i == 1 || i == 2 || i == 5 || i == 6)) {
-					emit_arc_ring(cu, cv, ang0, ang1, 0.5f - 0.013f, 0.5f + 0.013f, kStripeY, kRoadY, false, stripe, 9.0f, 0.0f);
+					if (draw_stripes && (tbits & rbits) == 0 && (i == 1 || i == 2 || i == 5 || i == 6)) {
+						emit_arc_ring(cu, cv, ang0, ang1, 0.5f - 0.013f, 0.5f + 0.013f, kStripeY, kRoadY, false, stripe, 9.0f, 0.0f);
+					}
 				}
 			}
 		} else {
-			// 1c. Road T-junction, 4-way intersection, or dead-end: strictly disjoint rects!
-			emit_rect(kH1, kH2, kH1, kH2, kRoadY, kBaseY, 0, asphalt, 6.0f, 0.0f);
+			// 1c. Check for mitered diagonal-through T-junction first (pure road, symmetric with corner match)
+			const DiagCornerSpec *tj_sp = nullptr;
+			if (r_cnt == 3 && tbits == 0 && td.tile_class != Godot3DTileClass::BridgeRamp) {
+				for (int i = 0; i < 4; i++) {
+					const DiagCornerSpec &cand = kDiagCorners[i];
+					if ((rbits & cand.bits) != cand.bits) continue;
+					const Godot3DTileData &n0 = get_neighbor(cand.e0_dx, cand.e0_dy);
+					const Godot3DTileData &n1 = get_neighbor(cand.e1_dx, cand.e1_dy);
+					if (is_pure_diag_corner(n0, cand.opp_bits) && !n0.has_tram &&
+					    is_pure_diag_corner(n1, cand.opp_bits) && !n1.has_tram) {
+						tj_sp = &cand;
+						break;
+					}
+				}
+			}
+
+			if (tj_sp != nullptr) {
+				const DiagCornerSpec &sp = *tj_sp;
+				uint8_t oe = static_cast<uint8_t>(rbits & ~sp.bits);
+				Vector2 p0(sp.p0u, sp.p0v);
+				Vector2 v0(sp.v0u, sp.v0v);
+				Vector2 p1(sp.p1u, sp.p1v);
+				Vector2 v1(sp.v1u, sp.v1v);
+				Vector2 d_dir(sp.du, sp.dv);
+				Vector2 n_dir(-sp.dv, sp.du);
+
+				Vector2 ep(0.5f, 0.0f), tin(0.0f, 1.0f), et(-1.0f, 0.0f);
+				if (oe == 2U) { ep = Vector2(1.0f, 0.5f); tin = Vector2(-1.0f, 0.0f); et = Vector2(0.0f, -1.0f); }
+				else if (oe == 4U) { ep = Vector2(0.5f, 1.0f); tin = Vector2(0.0f, -1.0f); et = Vector2(1.0f, 0.0f); }
+				else if (oe == 8U) { ep = Vector2(0.0f, 0.5f); tin = Vector2(1.0f, 0.0f); et = Vector2(0.0f, 1.0f); }
+
+				float ss = ((ep - p0).dot(n_dir) > 0.0f) ? 1.0f : -1.0f;
+				float sa = ss * kHw;
+				float sc = ss * (kHw + kCw);
+
+				auto emit_wall_seg = [&](const Vector2 &pa, const Vector2 &pb, float y_top, float y_bot,
+					const Vector3 &out_n, const Color &col, float mat_id, float det) {
+					terrain.add_quad_facing(
+						pt(pa.x, pa.y, y_bot), pt(pb.x, pb.y, y_bot),
+						pt(pb.x, pb.y, y_top), pt(pa.x, pa.y, y_top),
+						out_n, col, Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), mat_id, det);
+				};
+				auto hit_line = [&](float w, float s_tgt) -> Vector2 {
+					Vector2 s0 = ep + et * w;
+					float denom = tin.dot(n_dir);
+					float l_val = (s_tgt - (s0 - p0).dot(n_dir)) / denom;
+					return s0 + tin * l_val;
+				};
+
+				// 1. Main diagonal asphalt + centerline dash + opposite continuous curb
+				emit_diag_strip(sp, true, true, -kHw, kHw, 0.0f, 1.0f, 4, kRoadY, kBaseY, false, asphalt, 6.0f, road_det);
+				if (draw_stripes) emit_diag_strip(sp, true, true, -0.013f, 0.013f, 0.22f, 0.78f, 4, kStripeY, kRoadY, false, stripe, 9.0f, 0.0f);
+				if (ss > 0.0f) {
+					emit_diag_strip(sp, true, true, -kHw - kCw, -kHw, 0.0f, 1.0f, 4, kCurbY, kBaseY, true, curb, 5.0f, 0.0f);
+				} else {
+					emit_diag_strip(sp, true, true, kHw, kHw + kCw, 0.0f, 1.0f, 4, kCurbY, kBaseY, true, curb, 5.0f, 0.0f);
+				}
+
+				// 2. Branch asphalt flush along s = sa + branch center yellow dash
+				Vector2 ha_neg = hit_line(-kHw, sa);
+				Vector2 ha_pos = hit_line(kHw, sa);
+				Vector2 hc_neg = hit_line(-kHw - kCw, sc);
+				Vector2 hc_pos = hit_line(kHw + kCw, sc);
+				Vector2 ba_neg = ep - et * kHw;
+				Vector2 ba_pos = ep + et * kHw;
+				Vector2 bc_neg = ep - et * (kHw + kCw);
+				Vector2 bc_pos = ep + et * (kHw + kCw);
+				emit_patch(ba_neg.x, ba_neg.y, ba_pos.x, ba_pos.y, ha_pos.x, ha_pos.y, ha_neg.x, ha_neg.y,
+					kRoadY, kBaseY, 0, asphalt, 6.0f, road_det);
+				if (draw_stripes) {
+					Vector2 ds0 = ep + tin * 0.06f;
+					Vector2 ds1 = ep + tin * 0.24f;
+					emit_patch(
+						ds0.x - et.x * 0.013f, ds0.y - et.y * 0.013f,
+						ds0.x + et.x * 0.013f, ds0.y + et.y * 0.013f,
+						ds1.x + et.x * 0.013f, ds1.y + et.y * 0.013f,
+						ds1.x - et.x * 0.013f, ds1.y - et.y * 0.013f,
+						kStripeY, kRoadY, 0, stripe, 9.0f, 0.0f);
+				}
+
+				// 3. Branch mitered curb quads + outward side walls
+				Vector3 et3(et.x, 0.0f, et.y);
+				Vector3 n3_out(n_dir.x * ss, 0.0f, n_dir.y * ss);
+				emit_patch(bc_neg.x, bc_neg.y, ba_neg.x, ba_neg.y, ha_neg.x, ha_neg.y, hc_neg.x, hc_neg.y,
+					kCurbY, kBaseY, 0, curb, 5.0f, 0.0f);
+				emit_wall_seg(bc_neg, hc_neg, kCurbY, kBaseY, -et3, ShadeCol(curb, 0.90f), 5.0f, 0.0f);
+				emit_wall_seg(ba_neg, ha_neg, kCurbY, kBaseY,  et3, ShadeCol(curb, 0.86f), 5.0f, 0.0f);
+
+				emit_patch(ba_pos.x, ba_pos.y, bc_pos.x, bc_pos.y, hc_pos.x, hc_pos.y, ha_pos.x, ha_pos.y,
+					kCurbY, kBaseY, 0, curb, 5.0f, 0.0f);
+				emit_wall_seg(bc_pos, hc_pos, kCurbY, kBaseY,  et3, ShadeCol(curb, 0.90f), 5.0f, 0.0f);
+				emit_wall_seg(ba_pos, ha_pos, kCurbY, kBaseY, -et3, ShadeCol(curb, 0.86f), 5.0f, 0.0f);
+
+				// 4. Split branch-side diagonal curb (exact flush segments from q0->lo and hi->q1)
+				Vector2 q0a = p0 + v0 * (sa * kSqrt2);
+				Vector2 q1a = p1 + v1 * (sa * kSqrt2);
+				Vector2 q0c = p0 + v0 * (sc * kSqrt2);
+				Vector2 q1c = p1 + v1 * (sc * kSqrt2);
+				bool neg_first = ((ha_neg - q0a).dot(d_dir) < (ha_pos - q0a).dot(d_dir));
+				Vector2 ha_lo = neg_first ? ha_neg : ha_pos;
+				Vector2 hc_lo = neg_first ? hc_neg : hc_pos;
+				Vector2 ha_hi = neg_first ? ha_pos : ha_neg;
+				Vector2 hc_hi = neg_first ? hc_pos : hc_neg;
+
+				emit_patch(q0a.x, q0a.y, q0c.x, q0c.y, hc_lo.x, hc_lo.y, ha_lo.x, ha_lo.y,
+					kCurbY, kBaseY, 0, curb, 5.0f, 0.0f);
+				emit_wall_seg(q0c, hc_lo, kCurbY, kBaseY,  n3_out, ShadeCol(curb, 0.90f), 5.0f, 0.0f);
+				emit_wall_seg(q0a, ha_lo, kCurbY, kBaseY, -n3_out, ShadeCol(curb, 0.86f), 5.0f, 0.0f);
+
+				emit_patch(ha_hi.x, ha_hi.y, hc_hi.x, hc_hi.y, q1c.x, q1c.y, q1a.x, q1a.y,
+					kCurbY, kBaseY, 0, curb, 5.0f, 0.0f);
+				emit_wall_seg(hc_hi, q1c, kCurbY, kBaseY,  n3_out, ShadeCol(curb, 0.90f), 5.0f, 0.0f);
+				emit_wall_seg(ha_hi, q1a, kCurbY, kBaseY, -n3_out, ShadeCol(curb, 0.86f), 5.0f, 0.0f);
+			} else {
+			// Standard road T-junction, 4-way intersection, or dead-end: strictly disjoint rects!
+			emit_rect(kH1, kH2, kH1, kH2, kRoadY, kBaseY, 0, asphalt, 6.0f, road_det);
 
 			Color crosswalk(0.88f, 0.88f, 0.86f);
 			if (r_nw) {
-				emit_rect(kH1, kH2, 0.0f, kH1, kRoadY, kBaseY, 0, asphalt, 6.0f, 0.0f);
+				emit_rect(kH1, kH2, 0.0f, kH1, kRoadY, kBaseY, 0, asphalt, 6.0f, road_det);
 				emit_rect(kC1, kH1, 0.0f, kH1, kCurbY, kBaseY, 2 | 8, curb, 5.0f, 0.0f);
 				emit_rect(kH2, kC2, 0.0f, kH1, kCurbY, kBaseY, 2 | 8, curb, 5.0f, 0.0f);
-				if ((tbits & 1U) == 0) emit_rect(0.487f, 0.513f, 0.04f, 0.19f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
-				if (r_cnt >= 3 && (tbits & 1U) == 0) {
+				if (draw_stripes && (tbits & 1U) == 0) emit_rect(0.487f, 0.513f, 0.04f, 0.19f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
+				if (draw_stripes && r_cnt >= 3 && (tbits & 1U) == 0) {
 					for (int bar = 0; bar < 4; bar++) {
 						float u0 = 0.315f + static_cast<float>(bar) * 0.105f;
 						emit_rect(u0, u0 + 0.055f, 0.215f, 0.268f, kStripeY, kRoadY, 15, crosswalk, 9.0f, 0.0f);
@@ -1425,11 +1684,11 @@ void BuildRoadAndTram(MeshData &terrain, int tx, int ty, const Godot3DTileData &
 			}
 
 			if (r_sw) {
-				emit_rect(kH2, 1.0f, kH1, kH2, kRoadY, kBaseY, 0, asphalt, 6.0f, 0.0f);
+				emit_rect(kH2, 1.0f, kH1, kH2, kRoadY, kBaseY, 0, asphalt, 6.0f, road_det);
 				emit_rect(kH2, 1.0f, kC1, kH1, kCurbY, kBaseY, 1 | 4, curb, 5.0f, 0.0f);
 				emit_rect(kH2, 1.0f, kH2, kC2, kCurbY, kBaseY, 1 | 4, curb, 5.0f, 0.0f);
-				if ((tbits & 2U) == 0) emit_rect(0.81f, 0.96f, 0.487f, 0.513f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
-				if (r_cnt >= 3 && (tbits & 2U) == 0) {
+				if (draw_stripes && (tbits & 2U) == 0) emit_rect(0.81f, 0.96f, 0.487f, 0.513f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
+				if (draw_stripes && r_cnt >= 3 && (tbits & 2U) == 0) {
 					for (int bar = 0; bar < 4; bar++) {
 						float v0 = 0.315f + static_cast<float>(bar) * 0.105f;
 						emit_rect(0.732f, 0.785f, v0, v0 + 0.055f, kStripeY, kRoadY, 15, crosswalk, 9.0f, 0.0f);
@@ -1443,11 +1702,11 @@ void BuildRoadAndTram(MeshData &terrain, int tx, int ty, const Godot3DTileData &
 			}
 
 			if (r_se) {
-				emit_rect(kH1, kH2, kH2, 1.0f, kRoadY, kBaseY, 0, asphalt, 6.0f, 0.0f);
+				emit_rect(kH1, kH2, kH2, 1.0f, kRoadY, kBaseY, 0, asphalt, 6.0f, road_det);
 				emit_rect(kC1, kH1, kH2, 1.0f, kCurbY, kBaseY, 2 | 8, curb, 5.0f, 0.0f);
 				emit_rect(kH2, kC2, kH2, 1.0f, kCurbY, kBaseY, 2 | 8, curb, 5.0f, 0.0f);
-				if ((tbits & 4U) == 0) emit_rect(0.487f, 0.513f, 0.81f, 0.96f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
-				if (r_cnt >= 3 && (tbits & 4U) == 0) {
+				if (draw_stripes && (tbits & 4U) == 0) emit_rect(0.487f, 0.513f, 0.81f, 0.96f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
+				if (draw_stripes && r_cnt >= 3 && (tbits & 4U) == 0) {
 					for (int bar = 0; bar < 4; bar++) {
 						float u0 = 0.315f + static_cast<float>(bar) * 0.105f;
 						emit_rect(u0, u0 + 0.055f, 0.732f, 0.785f, kStripeY, kRoadY, 15, crosswalk, 9.0f, 0.0f);
@@ -1461,11 +1720,11 @@ void BuildRoadAndTram(MeshData &terrain, int tx, int ty, const Godot3DTileData &
 			}
 
 			if (r_ne) {
-				emit_rect(0.0f, kH1, kH1, kH2, kRoadY, kBaseY, 0, asphalt, 6.0f, 0.0f);
+				emit_rect(0.0f, kH1, kH1, kH2, kRoadY, kBaseY, 0, asphalt, 6.0f, road_det);
 				emit_rect(0.0f, kH1, kC1, kH1, kCurbY, kBaseY, 1 | 4, curb, 5.0f, 0.0f);
 				emit_rect(0.0f, kH1, kH2, kC2, kCurbY, kBaseY, 1 | 4, curb, 5.0f, 0.0f);
-				if ((tbits & 8U) == 0) emit_rect(0.04f, 0.19f, 0.487f, 0.513f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
-				if (r_cnt >= 3 && (tbits & 8U) == 0) {
+				if (draw_stripes && (tbits & 8U) == 0) emit_rect(0.04f, 0.19f, 0.487f, 0.513f, kStripeY, kRoadY, 15, stripe, 9.0f, 0.0f);
+				if (draw_stripes && r_cnt >= 3 && (tbits & 8U) == 0) {
 					for (int bar = 0; bar < 4; bar++) {
 						float v0 = 0.315f + static_cast<float>(bar) * 0.105f;
 						emit_rect(0.215f, 0.268f, v0, v0 + 0.055f, kStripeY, kRoadY, 15, crosswalk, 9.0f, 0.0f);
@@ -1482,6 +1741,7 @@ void BuildRoadAndTram(MeshData &terrain, int tx, int ty, const Godot3DTileData &
 			emit_rect(kH2, kC2, kC1, kH1, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f); // NW/SW corner
 			emit_rect(kH2, kC2, kH2, kC2, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f); // SW/SE corner
 			emit_rect(kC1, kH1, kH2, kC2, kCurbY, kBaseY, 1 | 2 | 4 | 8, curb, 5.0f, 0.0f); // SE/NE corner
+			}
 		}
 	}
 
@@ -1493,6 +1753,10 @@ void BuildRoadAndTram(MeshData &terrain, int tx, int ty, const Godot3DTileData &
 		bool t_ne = (tbits & 8U) != 0;
 		int t_cnt = (t_nw ? 1 : 0) + (t_sw ? 1 : 0) + (t_se ? 1 : 0) + (t_ne ? 1 : 0);
 		bool is_curved_tram = (t_cnt == 2 && !((t_ne && t_sw) || (t_nw && t_se)));
+		const DiagCornerSpec *tram_diag_sp = nullptr;
+		bool tram_d0 = false;
+		bool tram_d1 = false;
+		bool tram_diag_active = false;
 
 		// Pass 2A: Standalone tram-only tile renders manicured green lawn bed + granite edging (NO car asphalt)
 		if (rbits == 0) {
@@ -1515,21 +1779,35 @@ void BuildRoadAndTram(MeshData &terrain, int tx, int ty, const Godot3DTileData &
 					}
 				}
 			} else if (is_curved_tram) {
-				float cu = 0.0f, cv = 0.0f, a0 = 0.0f, a1 = 0.0f;
-				if (t_ne && t_nw) { cu = 0.0f; cv = 0.0f; a0 = 0.0f;        a1 = 0.5f * kPi; }
-				else if (t_nw && t_sw) { cu = 1.0f; cv = 0.0f; a0 = 0.5f * kPi; a1 = kPi; }
-				else if (t_sw && t_se) { cu = 1.0f; cv = 1.0f; a0 = kPi;        a1 = 1.5f * kPi; }
-				else /* t_se && t_ne */ { cu = 0.0f; cv = 1.0f; a0 = 1.5f * kPi; a1 = 2.0f * kPi; }
+				const DiagCornerSpec *sp = find_diag_corner(tbits);
+				bool td0 = sp ? is_tram_only_diag_match(sp->e0_dx, sp->e0_dy, sp->opp_bits) : false;
+				bool td1 = sp ? is_tram_only_diag_match(sp->e1_dx, sp->e1_dy, sp->opp_bits) : false;
+				if (sp && (td0 || td1)) {
+					tram_diag_sp = sp;
+					tram_d0 = td0;
+					tram_d1 = td1;
+					tram_diag_active = true;
+					int segs = (td0 && td1) ? 4 : 8;
+					emit_diag_strip(*sp, td0, td1, -kTramTurfHw, kTramTurfHw, 0.0f, 1.0f, segs, kTurfTopY, kTurfBotY, false, green_bed, 2.0f, 0.0f);
+					emit_diag_strip(*sp, td0, td1, -kTramTurfHw - kTramEdgeW, -kTramTurfHw, 0.0f, 1.0f, segs, kEdgeTopY, kTurfBotY, true, tram_edge, 5.0f, 0.0f);
+					emit_diag_strip(*sp, td0, td1, kTramTurfHw, kTramTurfHw + kTramEdgeW, 0.0f, 1.0f, segs, kEdgeTopY, kTurfBotY, true, tram_edge, 5.0f, 0.0f);
+				} else {
+					float cu = 0.0f, cv = 0.0f, a0 = 0.0f, a1 = 0.0f;
+					if (t_ne && t_nw) { cu = 0.0f; cv = 0.0f; a0 = 0.0f;        a1 = 0.5f * kPi; }
+					else if (t_nw && t_sw) { cu = 1.0f; cv = 0.0f; a0 = 0.5f * kPi; a1 = kPi; }
+					else if (t_sw && t_se) { cu = 1.0f; cv = 1.0f; a0 = kPi;        a1 = 1.5f * kPi; }
+					else /* t_se && t_ne */ { cu = 0.0f; cv = 1.0f; a0 = 1.5f * kPi; a1 = 2.0f * kPi; }
 
-				constexpr int kSegs = 8;
-				for (int i = 0; i < kSegs; i++) {
-					float f0 = static_cast<float>(i) / static_cast<float>(kSegs);
-					float f1 = static_cast<float>(i + 1) / static_cast<float>(kSegs);
-					float ang0 = a0 + (a1 - a0) * f0;
-					float ang1 = a0 + (a1 - a0) * f1;
-					emit_arc_ring(cu, cv, ang0, ang1, 0.5f - kTramTurfHw, 0.5f + kTramTurfHw, kTurfTopY, kTurfBotY, false, green_bed, 2.0f, 0.0f);
-					emit_arc_ring(cu, cv, ang0, ang1, 0.5f - kTramTurfHw - kTramEdgeW, 0.5f - kTramTurfHw, kEdgeTopY, kTurfBotY, true, tram_edge, 5.0f, 0.0f);
-					emit_arc_ring(cu, cv, ang0, ang1, 0.5f + kTramTurfHw, 0.5f + kTramTurfHw + kTramEdgeW, kEdgeTopY, kTurfBotY, true, tram_edge, 5.0f, 0.0f);
+					constexpr int kSegs = 8;
+					for (int i = 0; i < kSegs; i++) {
+						float f0 = static_cast<float>(i) / static_cast<float>(kSegs);
+						float f1 = static_cast<float>(i + 1) / static_cast<float>(kSegs);
+						float ang0 = a0 + (a1 - a0) * f0;
+						float ang1 = a0 + (a1 - a0) * f1;
+						emit_arc_ring(cu, cv, ang0, ang1, 0.5f - kTramTurfHw, 0.5f + kTramTurfHw, kTurfTopY, kTurfBotY, false, green_bed, 2.0f, 0.0f);
+						emit_arc_ring(cu, cv, ang0, ang1, 0.5f - kTramTurfHw - kTramEdgeW, 0.5f - kTramTurfHw, kEdgeTopY, kTurfBotY, true, tram_edge, 5.0f, 0.0f);
+						emit_arc_ring(cu, cv, ang0, ang1, 0.5f + kTramTurfHw, 0.5f + kTramTurfHw + kTramEdgeW, kEdgeTopY, kTurfBotY, true, tram_edge, 5.0f, 0.0f);
+					}
 				}
 			} else {
 				// Tram-only T-junction, 4-way, or dead-end: strictly disjoint turf + outer granite edging
@@ -1593,25 +1871,64 @@ void BuildRoadAndTram(MeshData &terrain, int tx, int ty, const Godot3DTileData &
 
 		// Pass 3: Twin steel tram rails inlaid along all tram_bits
 		if (is_curved_tram) {
-			float cu = 0.0f, cv = 0.0f, a0 = 0.0f, a1 = 0.0f;
-			if (t_ne && t_nw) { cu = 0.0f; cv = 0.0f; a0 = 0.0f;        a1 = 0.5f * kPi; }
-			else if (t_nw && t_sw) { cu = 1.0f; cv = 0.0f; a0 = 0.5f * kPi; a1 = kPi; }
-			else if (t_sw && t_se) { cu = 1.0f; cv = 1.0f; a0 = kPi;        a1 = 1.5f * kPi; }
-			else /* t_se && t_ne */ { cu = 0.0f; cv = 1.0f; a0 = 1.5f * kPi; a1 = 2.0f * kPi; }
-
-			constexpr int kSegs = 8;
-			std::vector<Vector3> tl, tr, ts;
-			for (int i = 0; i <= kSegs; i++) {
-				float ang = a0 + (a1 - a0) * (static_cast<float>(i) / static_cast<float>(kSegs));
-				Vector3 cp = pt(cu + std::cos(ang) * 0.5f, cv + std::sin(ang) * 0.5f, 0.0f);
-				Vector3 tang(-std::sin(ang), 0.0f, std::cos(ang));
-				Vector3 s = tang.cross(Vector3(0, 1, 0)).normalized();
-				tl.push_back(cp - s * 0.068f);
-				tr.push_back(cp + s * 0.068f);
-				ts.push_back(s);
+			const DiagCornerSpec *rail_sp = nullptr;
+			bool rail_d0 = false;
+			bool rail_d1 = false;
+			if (rbits == tbits && t_only == 0 && road_diag_active) {
+				rail_sp = road_diag_sp;
+				rail_d0 = road_d0;
+				rail_d1 = road_d1;
+			} else if (rbits == 0 && tram_diag_active) {
+				rail_sp = tram_diag_sp;
+				rail_d0 = tram_d0;
+				rail_d1 = tram_d1;
 			}
-			AddExtrudedRibbon(terrain, tl, ts, 0.014f, 0.011f, 0.024f, 0.036f, rail_col, ShadeCol(rail_col, 0.85f), 9.0f, 0.8f);
-			AddExtrudedRibbon(terrain, tr, ts, 0.014f, 0.011f, 0.024f, 0.036f, rail_col, ShadeCol(rail_col, 0.85f), 9.0f, 0.8f);
+			if (rail_sp != nullptr) {
+				int segs = (rail_d0 && rail_d1) ? 4 : 8;
+				std::vector<Vector3> pc, tl, tr, ts;
+				pc.reserve(static_cast<size_t>(segs + 1));
+				tl.reserve(static_cast<size_t>(segs + 1));
+				tr.reserve(static_cast<size_t>(segs + 1));
+				ts.reserve(static_cast<size_t>(segs + 1));
+				for (int i = 0; i <= segs; i++) {
+					float t = static_cast<float>(i) / static_cast<float>(segs);
+					Vector2 uc = eval_diag_fiber(*rail_sp, rail_d0, rail_d1, 0.0f, t);
+					Vector2 ul = eval_diag_fiber(*rail_sp, rail_d0, rail_d1, -0.068f, t);
+					Vector2 ur = eval_diag_fiber(*rail_sp, rail_d0, rail_d1, 0.068f, t);
+					pc.push_back(pt(uc.x, uc.y, 0.0f));
+					tl.push_back(pt(ul.x, ul.y, 0.0f));
+					tr.push_back(pt(ur.x, ur.y, 0.0f));
+				}
+				for (int i = 0; i <= segs; i++) {
+					Vector3 tang = pc[std::min(i + 1, segs)] - pc[std::max(i - 1, 0)];
+					tang.y = 0.0f;
+					if (tang.length_squared() < 1e-8f) tang = Vector3(rail_sp->du, 0.0f, rail_sp->dv);
+					Vector3 s = tang.cross(Vector3(0, 1, 0)).normalized();
+					ts.push_back(s);
+				}
+				AddExtrudedRibbon(terrain, tl, ts, 0.014f, 0.011f, 0.024f, 0.036f, rail_col, ShadeCol(rail_col, 0.85f), 9.0f, 0.8f);
+				AddExtrudedRibbon(terrain, tr, ts, 0.014f, 0.011f, 0.024f, 0.036f, rail_col, ShadeCol(rail_col, 0.85f), 9.0f, 0.8f);
+			} else {
+				float cu = 0.0f, cv = 0.0f, a0 = 0.0f, a1 = 0.0f;
+				if (t_ne && t_nw) { cu = 0.0f; cv = 0.0f; a0 = 0.0f;        a1 = 0.5f * kPi; }
+				else if (t_nw && t_sw) { cu = 1.0f; cv = 0.0f; a0 = 0.5f * kPi; a1 = kPi; }
+				else if (t_sw && t_se) { cu = 1.0f; cv = 1.0f; a0 = kPi;        a1 = 1.5f * kPi; }
+				else /* t_se && t_ne */ { cu = 0.0f; cv = 1.0f; a0 = 1.5f * kPi; a1 = 2.0f * kPi; }
+
+				constexpr int kSegs = 8;
+				std::vector<Vector3> tl, tr, ts;
+				for (int i = 0; i <= kSegs; i++) {
+					float ang = a0 + (a1 - a0) * (static_cast<float>(i) / static_cast<float>(kSegs));
+					Vector3 cp = pt(cu + std::cos(ang) * 0.5f, cv + std::sin(ang) * 0.5f, 0.0f);
+					Vector3 tang(-std::sin(ang), 0.0f, std::cos(ang));
+					Vector3 s = tang.cross(Vector3(0, 1, 0)).normalized();
+					tl.push_back(cp - s * 0.068f);
+					tr.push_back(cp + s * 0.068f);
+					ts.push_back(s);
+				}
+				AddExtrudedRibbon(terrain, tl, ts, 0.014f, 0.011f, 0.024f, 0.036f, rail_col, ShadeCol(rail_col, 0.85f), 9.0f, 0.8f);
+				AddExtrudedRibbon(terrain, tr, ts, 0.014f, 0.011f, 0.024f, 0.036f, rail_col, ShadeCol(rail_col, 0.85f), 9.0f, 0.8f);
+			}
 		} else {
 			if (t_ne || t_sw) {
 				float u_min = t_ne ? 0.0f : 0.432f;
@@ -1921,6 +2238,7 @@ void BuildVehicleMeshes(
 }
 
 #include "openttd_houses_3d.inl"
+#include "openttd_amsterdam_3d.inl"
 
 void AddDetailedTrees(MeshData &buildings, const Godot3DTileData &td, Godot3DClimate climate, int tx, int ty, float x0, float z0, uint8_t river_nbr_mask = 0)
 {
@@ -6655,7 +6973,10 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 				BuildRailTracks(terrain, buildings, tx, ty, td, nbr);
 			}
 			if (td.has_road || td.has_tram) {
-				BuildRoadAndTram(terrain, tx, ty, td);
+				auto nbr_r = [&](int dx, int dy) -> const Godot3DTileData & {
+					return get_padded(lx + dx, ly + dy);
+				};
+				BuildRoadAndTram(terrain, tx, ty, td, nbr_r);
 				AddRoadsideProps(buildings, life_anchors, tx, ty, td, this->meta.climate);
 				if (td.tile_class == Godot3DTileClass::RoadRailCrossing) {
 					bool road_x = (td.dir == 0);
@@ -6701,7 +7022,8 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 					EmitRailAlongPolyline(terrain, buildings, {p0, p1}, {b_side, b_side},
 						td.bridge_above_rail_type, true, false, false, false, 1.0f, 0.0f);
 				} else if (td.bridge_above_transport == 1) {
-					EmitRoadSegment3D(terrain, p0, p1, td.bridge_above_has_tram, true, true, 0.0f);
+					bool is_brick_br = (td.arch_facing & 0x20U) != 0;
+					EmitRoadSegment3D(terrain, p0, p1, td.bridge_above_has_tram, true, !is_brick_br, 0.0f, is_brick_br);
 				} else {
 					Color trough_col(0.56f, 0.54f, 0.50f);
 					AddExtrudedRibbon(buildings, {p0 + b_side * 0.26f, p1 + b_side * 0.26f}, {b_side, b_side}, 0.05f, 0.05f, 0.0f, 0.16f, trough_col, ShadeCol(trough_col, 0.9f), 7.0f, 0.0f);
@@ -6715,7 +7037,23 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 
 				Vector3 side_v = b_side * 0.305f;
 				Vector3 b_dir = axis_x ? Vector3(1, 0, 0) : Vector3(0, 0, 1);
-				if (td.bridge_above_type <= 2) {
+				if (td.landmark_id == static_cast<uint8_t>(Godot3DLandmarkKind::MagereBrugMarker)) {
+					const Godot3DTileData &nbr_neg = axis_x ? get_padded(lx - 1, ly) : get_padded(lx, ly - 1);
+					const Godot3DTileData &nbr_pos = axis_x ? get_padded(lx + 1, ly) : get_padded(lx, ly + 1);
+					bool draw_portal = (!nbr_neg.bridge_above && nbr_pos.bridge_above) || (!nbr_neg.bridge_above && !nbr_pos.bridge_above);
+					if (draw_portal) {
+						Vector3 p_span_end = p1;
+						for (int k = 1; k <= 10; k++) {
+							const Godot3DTileData &nt = axis_x ? get_padded(lx + k, ly) : get_padded(lx, ly + k);
+							if (!nt.bridge_above || nt.landmark_id != td.landmark_id) break;
+							p_span_end += b_dir;
+						}
+						Amsterdam3D::AddMagereBrugSpan(buildings, p0, p_span_end, b_dir, b_side, by);
+					}
+					// Subtle white side guardrails on every tile (keeps multi-tile decks crisp without duplicating portals)
+					AddExtrudedRibbon(buildings, {p0 + side_v * 0.85f, p1 + side_v * 0.85f}, {b_side, b_side}, 0.018f, 0.018f, 0.0f, 0.11f, Color(0.94f, 0.93f, 0.89f), Color(0.84f, 0.84f, 0.80f), 4.0f, 0.65f);
+					AddExtrudedRibbon(buildings, {p0 - side_v * 0.85f, p1 - side_v * 0.85f}, {b_side, b_side}, 0.018f, 0.018f, 0.0f, 0.11f, Color(0.94f, 0.93f, 0.89f), Color(0.84f, 0.84f, 0.80f), 4.0f, 0.65f);
+				} else if (td.bridge_above_type <= 2) {
 					Color stone(0.58f, 0.55f, 0.50f);
 					Color coping(0.69f, 0.67f, 0.62f);
 					AddExtrudedRibbon(buildings, {p0 + side_v, p1 + side_v}, {b_side, b_side}, 0.029f, 0.029f, -0.04f, 0.14f, stone, ShadeCol(stone, 0.90f), 7.0f, 0.0f);
@@ -6853,7 +7191,8 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 				if (td.variant == 0) {
 					EmitRailAlongPolyline(terrain, buildings, {p_ent, p_exit}, {r_side, r_side}, td.rail_type, true, false, false, false, 1.0f, 0.0f);
 				} else if (td.variant == 1) {
-					EmitRoadSegment3D(terrain, p_ent, p_exit, td.has_tram, true, true, 0.0f);
+					bool is_brick_br = (td.arch_facing & 0x20U) != 0;
+					EmitRoadSegment3D(terrain, p_ent, p_exit, td.has_tram, true, !is_brick_br, 0.0f, is_brick_br);
 				} else {
 					water.add_quad_facing(p_ent - r_side * 0.21f + Vector3(0, 0.08f, 0), p_ent + r_side * 0.21f + Vector3(0, 0.08f, 0),
 						p_exit + r_side * 0.21f + Vector3(0, 0.08f, 0), p_exit - r_side * 0.21f + Vector3(0, 0.08f, 0),
@@ -6919,12 +7258,23 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 				AddDetailedStation(buildings, terrain, td, tile_center, tx, ty, st_nbr);
 			}
 
-			// Town Houses
+			// Town Houses (with authentic Dutch architectural styles & bespoke Amsterdam landmarks)
 			if (td.tile_class == Godot3DTileClass::House) {
-				auto h_nbr = [&](int dx, int dy) -> const Godot3DTileData & {
-					return get_padded(lx + dx, ly + dy);
-				};
-				AddHouseArchitecture(buildings, terrain, td, this->meta.climate, tile_center, tx, ty, x0, z0, h_nbr);
+				bool handled_ams = false;
+				if (td.construction_stage >= 3) {
+					if (td.landmark_id != 0) {
+						handled_ams = Amsterdam3D::TryAddLandmark(buildings, td, tile_center);
+					}
+					if (!handled_ams && td.arch_style != 0) {
+						handled_ams = Amsterdam3D::TryAddDutchHouse(buildings, td, tile_center, tx, ty);
+					}
+				}
+				if (!handled_ams) {
+					auto h_nbr = [&](int dx, int dy) -> const Godot3DTileData & {
+						return get_padded(lx + dx, ly + dy);
+					};
+					AddHouseArchitecture(buildings, terrain, td, this->meta.climate, tile_center, tx, ty, x0, z0, h_nbr);
+				}
 			}
 
 			// Industries

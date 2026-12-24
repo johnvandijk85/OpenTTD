@@ -30,6 +30,7 @@
 #include "town.h"
 #include "viewport_kdtree.h"
 #include "newgrf_profiling.h"
+#include "preset_map.h"
 #include "3rdparty/monocypher/monocypher.h"
 
 #include "safeguards.h"
@@ -95,6 +96,7 @@ void InitializeGame(uint size_x, uint size_y, bool reset_date, bool reset_settin
 	 * related to the new game we're about to start/load. */
 	UnInitWindowSystem();
 
+	GetPresetMapOverlay().Reset();
 	Map::Allocate(size_x, size_y);
 
 	_pause_mode = {};

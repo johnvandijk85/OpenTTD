@@ -269,22 +269,44 @@ void fragment() {
 		rough = mix(0.94, 0.76, mortar);
 		spec = 0.34;
 	} else if (mat_id == 6) {
-		// Weathered charcoal-slate Asphalt Roads & Airport Tarmac with real granite aggregate grit, tire tracks & tar cracks
-		float agg_tex = (use_detail_textures > 0.5) ? texture(surface_detail_tex, wp * 1.4).g : mix(0.5, value_noise(wp * 52.0), nyq_ultra);
-		float agg = mix(0.5, agg_tex, nyq_fine);
-		float wear = mix(0.5, fbm(wp * 1.35), nyq_mid);
-		float track_u = abs(fract(wp.x) - 0.5);
-		float track_v = abs(fract(wp.y) - 0.5);
-		float tire_band = smoothstep(0.09, 0.16, track_u) * (1.0 - smoothstep(0.24, 0.31, track_u))
-		                + smoothstep(0.09, 0.16, track_v) * (1.0 - smoothstep(0.24, 0.31, track_v));
-		tire_band = clamp(tire_band * 0.52, 0.0, 0.52) * nyq_mid;
-		float crack_tar = (1.0 - smoothstep(0.012, 0.042, abs(fbm(wp * 2.8 + vec2(5.1, 13.7)) - 0.5))) * nyq_fine;
-		// Lift dark rubber-black asphalt into realistic weathered warm charcoal-slate
-		vec3 asphalt_base = max(base_col * 1.28, vec3(0.062, 0.065, 0.072));
-		col = asphalt_base * (0.80 + 0.38 * agg) * (0.90 + 0.18 * wear) * (1.0 - tire_band * 0.18) * mix(1.0, 0.68, crack_tar * 0.60);
-		bump = noise_grad(wp * 38.0, 0.12) * 0.16 * nyq_ultra;
-		rough = clamp(mix(0.84, 0.58, tire_band + crack_tar * 0.4), 0.52, 0.90);
-		spec = mix(0.36, 0.56, tire_band);
+		if (v_detail > 0.5) {
+			// Classic Dutch running-bond red brick (klinker) inner-city streets
+			float row = floor(wp.y * 16.0);
+			vec2 bcoord = vec2(wp.x * 8.0 + mod(row, 2.0) * 0.5, wp.y * 16.0);
+			vec2 buv = fract(bcoord);
+			float fw_b = max(fwidth(bcoord.x), fwidth(bcoord.y));
+			float nyq_b = 1.0 - smoothstep(0.28, 0.78, fw_b);
+			float seam = min(min(buv.x, 1.0 - buv.x), min(buv.y, 1.0 - buv.y));
+			float mortar = mix(0.88, smoothstep(0.065 - fw_b, 0.065 + fw_b, seam), nyq_b);
+			float brnd = hash21(floor(bcoord));
+			float bhue = hash21(floor(bcoord) + vec2(11.3, 27.7));
+			float wear = mix(0.5, fbm(wp * 1.4), nyq_mid);
+			vec3 kiln_tint = mix(vec3(0.72, 0.64, 0.62), vec3(1.20, 1.06, 0.88), bhue);
+			vec3 brick_col = base_col * kiln_tint * (0.84 + 0.30 * mix(0.5, brnd, nyq_b));
+			vec3 mortar_col = base_col * vec3(0.38, 0.42, 0.46);
+			col = mix(mortar_col, brick_col, mortar) * (0.94 + 0.12 * wear);
+			vec2 bevel = vec2(0.5 - buv.x, 0.5 - buv.y) * (1.0 - mortar) * 0.24;
+			bump = (bevel + noise_grad(wp * 26.0, 0.12) * 0.08) * nyq_b;
+			rough = mix(0.92, 0.72, mortar);
+			spec = 0.34;
+		} else {
+			// Weathered charcoal-slate Asphalt Roads & Airport Tarmac with real granite aggregate grit, tire tracks & tar cracks
+			float agg_tex = (use_detail_textures > 0.5) ? texture(surface_detail_tex, wp * 1.4).g : mix(0.5, value_noise(wp * 52.0), nyq_ultra);
+			float agg = mix(0.5, agg_tex, nyq_fine);
+			float wear = mix(0.5, fbm(wp * 1.35), nyq_mid);
+			float track_u = abs(fract(wp.x) - 0.5);
+			float track_v = abs(fract(wp.y) - 0.5);
+			float tire_band = smoothstep(0.09, 0.16, track_u) * (1.0 - smoothstep(0.24, 0.31, track_u))
+			                + smoothstep(0.09, 0.16, track_v) * (1.0 - smoothstep(0.24, 0.31, track_v));
+			tire_band = clamp(tire_band * 0.52, 0.0, 0.52) * nyq_mid;
+			float crack_tar = (1.0 - smoothstep(0.012, 0.042, abs(fbm(wp * 2.8 + vec2(5.1, 13.7)) - 0.5))) * nyq_fine;
+			// Lift dark rubber-black asphalt into realistic weathered warm charcoal-slate
+			vec3 asphalt_base = max(base_col * 1.28, vec3(0.062, 0.065, 0.072));
+			col = asphalt_base * (0.80 + 0.38 * agg) * (0.90 + 0.18 * wear) * (1.0 - tire_band * 0.18) * mix(1.0, 0.68, crack_tar * 0.60);
+			bump = noise_grad(wp * 38.0, 0.12) * 0.16 * nyq_ultra;
+			rough = clamp(mix(0.84, 0.58, tire_band + crack_tar * 0.4), 0.52, 0.90);
+			spec = mix(0.36, 0.56, tire_band);
+		}
 	} else if (mat_id == 7) {
 		if (v_detail > 0.5) {
 			// Crushed Granite Rail Ballast with multi-tone gravel & subtle iron brake-dust

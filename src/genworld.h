@@ -28,6 +28,7 @@ enum GenWorldMode : uint8_t {
 	GWM_EMPTY     = 1, ///< Generate an empty map (sea-level)
 	GWM_RANDOM    = 2, ///< Generate a random map for SE
 	GWM_HEIGHTMAP = 3, ///< Generate a newgame from a heightmap
+	GWM_PRESET    = 4, ///< Generate a map from a real-world preset (.omap)
 };
 
 /** Smoothness presets. */

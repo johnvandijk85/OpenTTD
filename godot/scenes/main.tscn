@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/camera_hud.gd" id="2_hud"]
@@ -9,6 +9,7 @@
 [ext_resource type="Script" path="res://scripts/saveload_panel.gd" id="7_saveload"]
 [ext_resource type="Script" path="res://scripts/metro_panel.gd" id="8_metro"]
 [ext_resource type="Script" path="res://scripts/metro_vehicle_panel.gd" id="9_metro_veh"]
+[ext_resource type="Script" path="res://scripts/new_game_panel.gd" id="10_newgame"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hud"]
 bg_color = Color(0.055, 0.085, 0.135, 0.86)
@@ -140,6 +141,16 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("9_metro_veh")
+
+[node name="NewGamePanel" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("10_newgame")
 
 [node name="CameraHUD" type="PanelContainer" parent="."]
 visible = false

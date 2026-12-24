@@ -47,6 +47,7 @@
 #include "engine_base.h"
 #include "elrail_func.h"
 #include "landscape.h"
+#include "preset_map.h"
 #include "rev.h"
 #ifdef WITH_GODOT
 #include "godot_3d_bridge.h"
@@ -1116,7 +1117,8 @@ static void MakeNewGame(bool from_heightmap, bool reset_settings)
 	ResetGRFConfig(true);
 
 	GenerateWorldSetCallback(&MakeNewGameDone);
-	GenerateWorld(from_heightmap ? GWM_HEIGHTMAP : GWM_NEWGAME, 1 << _settings_game.game_creation.map_x, 1 << _settings_game.game_creation.map_y, reset_settings);
+	GenWorldMode mode = from_heightmap ? GWM_HEIGHTMAP : (HasPendingPresetMapNewGame() ? GWM_PRESET : GWM_NEWGAME);
+	GenerateWorld(mode, 1 << _settings_game.game_creation.map_x, 1 << _settings_game.game_creation.map_y, reset_settings);
 }
 
 static void MakeNewEditorWorldDone()

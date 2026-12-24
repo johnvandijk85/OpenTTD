@@ -329,5 +329,6 @@ enum IndustryDirectoryInvalidateWindowData : uint8_t {
 };
 
 void TrimIndustryAcceptedProduced(Industry *ind);
+bool PlacePresetIndustry(TileIndex tile, IndustryType it);
 
 #endif /* INDUSTRY_H */

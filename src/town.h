@@ -330,6 +330,8 @@ TownActions GetMaskOfTownActions(CompanyID cid, const Town *t);
 uint GetDefaultTownsForMapSize();
 bool GenerateTowns(TownLayout layout, std::optional<uint> number = std::nullopt);
 Town *TryGenerateNamedTownAroundTile(TileIndex target_tile, TownSize size, bool city, TownLayout layout, std::string_view name);
+Town *CreatePresetTown(TileIndex tile, std::string_view name, bool city, TownLayout layout);
+bool PlacePresetHouse(Town *t, TileIndex tile, HouseID house, uint8_t random_bits, uint8_t age_years, bool is_protected);
 const CargoSpec *FindFirstCargoWithTownAcceptanceEffect(TownAcceptanceEffect effect);
 CargoArray GetAcceptedCargoOfHouse(const HouseSpec *hs);
 

@@ -104,6 +104,8 @@ add_custom_command(TARGET openttd_godot POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_BINARY_DIR}/lang" "${GODOT_STAGE_DATA_DIR}/lang"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${GODOT_STAGE_DATA_DIR}/baseset"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_BINARY_DIR}/baseset" "${GODOT_STAGE_DATA_DIR}/baseset"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${GODOT_STAGE_DATA_DIR}/maps"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/bin/maps" "${GODOT_STAGE_DATA_DIR}/maps"
     ${_godot_extra_stage_cmds}
     COMMAND ${CMAKE_COMMAND} -E make_directory "${GODOT_STAGE_DATA_DIR}/ai"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/bin/ai" "${GODOT_STAGE_DATA_DIR}/ai"

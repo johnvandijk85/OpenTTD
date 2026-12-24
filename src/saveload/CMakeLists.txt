@@ -31,6 +31,7 @@ add_files(
     oldloader.h
     oldloader_sl.cpp
     order_sl.cpp
+    preset_map_sl.cpp
     randomizer_sl.cpp
     saveload.cpp
     saveload.h

@@ -2297,6 +2297,20 @@ static Industry *CreateNewIndustry(TileIndex tile, IndustryType type, IndustryAv
 	return i;
 }
 
+bool PlacePresetIndustry(TileIndex tile, IndustryType it)
+{
+	if (it >= NUM_INDUSTRYTYPES || !IsValidTile(tile)) return false;
+	const IndustrySpec *indspec = GetIndustrySpec(it);
+	if (!indspec->enabled || indspec->layouts.empty()) return false;
+	for (TileIndex t : SpiralTileSequence(tile, 8, 0, 0)) {
+		if (!IsValidTile(t)) continue;
+		if (CreateNewIndustry(t, it, IndustryAvailabilityCallType::MapGeneration) != nullptr) {
+			return true;
+		}
+	}
+	return false;
+}
+
 /**
  * Compute the appearance probability for an industry during map creation.
  * @param it Industry type to compute.

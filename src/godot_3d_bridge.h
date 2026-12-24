@@ -241,6 +241,9 @@ struct Godot3DTileData {
 	uint8_t lock_part = 0;
 	uint8_t house_era = 0;   ///< 0=pre-1955, 1=1955-1974, 2=1975-1999, 3=2000+
 	uint8_t house_style = 0; ///< Synchronized random bits across multi-tile buildings
+	uint8_t arch_style = 0;  ///< Godot3DArchStyle (0=default, 1..6=Dutch styles)
+	uint8_t landmark_id = 0; ///< Godot3DLandmarkKind (0=none, 1..21=Amsterdam landmarks)
+	uint8_t arch_facing = 0; ///< bits 0..1 = facade dir, bit 6 = landmark subtile, bit 7 = facing valid
 	uint16_t extra_id = 0;
 	uint32_t owner_rgb = 0x909090u;
 	Godot3DMetroCellData metro[2]{};
@@ -787,6 +790,57 @@ void Godot3DCollectTextEffects(std::vector<Godot3DTextEffectData> &out, int max_
 void Godot3DCollectIndustries(std::vector<Godot3DIndustryInfo> &out);
 void Godot3DCollectTransportSamples(std::vector<Godot3DTransportSample> &out);
 void Godot3DCollectHouseSamples(std::vector<Godot3DHouseSample> &out);
+enum class Godot3DArchStyle : uint8_t {
+	Default = 0,
+	CanalHouseGable = 1,
+	AmsterdamSchool = 2,
+	DutchTownhouse = 3,
+	ZuidasModern = 4,
+	DutchSuburbRow = 5,
+	ZaanTimber = 6,
+};
+
+enum class Godot3DLandmarkKind : uint8_t {
+	None = 0,
+	CentraalStation = 1,
+	RoyalPalaceDam = 2,
+	NationalMonument = 3,
+	Rijksmuseum = 4,
+	Westerkerk = 5,
+	OudeKerk = 6,
+	AdamTower = 7,
+	EyeFilmMuseum = 8,
+	NemoMuseum = 9,
+	JohanCruijffArena = 10,
+	Concertgebouw = 11,
+	VanGoghMuseum = 12,
+	RembrandtTower = 13,
+	BeursVanBerlage = 14,
+	Scheepvaartmuseum = 15,
+	TheatreCarre = 16,
+	HeinekenBrewery = 17,
+	ZuidasValleyTower = 18,
+	GroteKerkHaarlem = 19,
+	ZaanseWindmill = 20,
+	MagereBrugMarker = 21,
+};
+
+struct Godot3DPresetMapInfo {
+	std::string id;
+	std::string name;
+	std::string subtitle;
+	std::string description;
+	int32_t size_x = 0;
+	int32_t size_y = 0;
+	int32_t default_year = 1990;
+	bool available = false;
+};
+
+void Godot3DGetPresetMaps(std::vector<Godot3DPresetMapInfo> &out);
+bool Godot3DGetPresetMapPreviewRGBA(const std::string &preset_id, int32_t &out_w, int32_t &out_h, std::vector<uint8_t> &rgba);
+bool Godot3DStartPresetMap(const std::string &preset_id, int32_t start_year = 1990, int32_t industry_density = 3);
+bool Godot3DStartCustomNewGame(int32_t climate, int32_t size_x_pow, int32_t size_y_pow, int32_t start_year, int32_t industry_density, uint32_t seed = 0);
+
 bool Godot3DStartNewGame(int climate, uint32_t seed);
 
 void Godot3DSetPick(bool valid, int32_t tx, int32_t ty, int32_t world_x, int32_t world_y, int32_t vehicle_id);

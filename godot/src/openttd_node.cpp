@@ -138,6 +138,10 @@ void OpenTTDGame::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("add_ui_overlay_control", "ctrl"), &OpenTTDGame::add_ui_overlay_control);
 	ClassDB::bind_method(D_METHOD("open_first_vehicle_window"), &OpenTTDGame::open_first_vehicle_window);
 	ClassDB::bind_method(D_METHOD("start_new_game", "climate", "seed"), &OpenTTDGame::start_new_game, DEFVAL(12345));
+	ClassDB::bind_method(D_METHOD("get_preset_maps"), &OpenTTDGame::get_preset_maps);
+	ClassDB::bind_method(D_METHOD("get_preset_map_preview", "preset_id"), &OpenTTDGame::get_preset_map_preview);
+	ClassDB::bind_method(D_METHOD("start_preset_map", "preset_id", "start_year", "industry_density"), &OpenTTDGame::start_preset_map, DEFVAL(1990), DEFVAL(3));
+	ClassDB::bind_method(D_METHOD("start_custom_new_game", "climate", "map_x_pow", "map_y_pow", "start_year", "industry_density", "seed"), &OpenTTDGame::start_custom_new_game, DEFVAL(0));
 	ClassDB::bind_method(D_METHOD("get_menu_state"), &OpenTTDGame::get_menu_state);
 	ClassDB::bind_method(D_METHOD("trigger_main_menu_action", "action"), &OpenTTDGame::trigger_main_menu_action);
 	ClassDB::bind_method(D_METHOD("set_modern_menu_enabled", "enabled"), &OpenTTDGame::set_modern_menu_enabled);
@@ -1306,6 +1310,47 @@ bool OpenTTDGame::open_first_vehicle_window() {
 
 bool OpenTTDGame::start_new_game(int climate, int seed) {
 	return Godot3DStartNewGame(climate, static_cast<uint32_t>(seed));
+}
+
+Array OpenTTDGame::get_preset_maps() const {
+	Array arr;
+	std::vector<Godot3DPresetMapInfo> list;
+	Godot3DGetPresetMaps(list);
+	for (const auto &info : list) {
+		Dictionary d;
+		d["id"] = String::utf8(info.id.c_str());
+		d["name"] = String::utf8(info.name.c_str());
+		d["subtitle"] = String::utf8(info.subtitle.c_str());
+		d["description"] = String::utf8(info.description.c_str());
+		d["size_x"] = info.size_x;
+		d["size_y"] = info.size_y;
+		d["default_year"] = info.default_year;
+		d["available"] = info.available;
+		arr.push_back(d);
+	}
+	return arr;
+}
+
+Ref<Image> OpenTTDGame::get_preset_map_preview(const String &preset_id) const {
+	std::vector<uint8_t> rgba;
+	int32_t w = 0, h = 0;
+	CharString cs = preset_id.utf8();
+	if (!Godot3DGetPresetMapPreviewRGBA(std::string(cs.get_data()), w, h, rgba) || w <= 0 || h <= 0) {
+		return Ref<Image>();
+	}
+	PackedByteArray pba;
+	pba.resize(static_cast<int64_t>(rgba.size()));
+	std::copy(rgba.begin(), rgba.end(), pba.ptrw());
+	return Image::create_from_data(w, h, false, Image::FORMAT_RGBA8, pba);
+}
+
+bool OpenTTDGame::start_preset_map(const String &preset_id, int start_year, int industry_density) {
+	CharString cs = preset_id.utf8();
+	return Godot3DStartPresetMap(std::string(cs.get_data()), start_year, industry_density);
+}
+
+bool OpenTTDGame::start_custom_new_game(int climate, int map_x_pow, int map_y_pow, int start_year, int industry_density, int seed) {
+	return Godot3DStartCustomNewGame(climate, map_x_pow, map_y_pow, start_year, industry_density, static_cast<uint32_t>(seed));
 }
 
 Dictionary OpenTTDGame::get_menu_state() const {

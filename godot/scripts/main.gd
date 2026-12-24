@@ -12,6 +12,7 @@ extends Control
 @onready var saveload_panel: Control = $SaveLoadPanel
 @onready var metro_panel: Control = $MetroPanel
 @onready var metro_vehicle_panel: Control = $MetroVehiclePanel
+@onready var new_game_panel: Control = $NewGamePanel
 @onready var camera_hud: PanelContainer = $CameraHUD
 
 func _ready() -> void:
@@ -26,7 +27,10 @@ func _ready() -> void:
 	saveload_panel.setup(openttd, world_3d)
 	metro_panel.setup(openttd, world_3d)
 	metro_vehicle_panel.setup(openttd, world_3d)
+	new_game_panel.setup(openttd, world_3d)
 	camera_hud.setup(openttd, world_3d)
+	main_menu.new_game_requested.connect(new_game_panel.open_panel)
+	new_game_panel.panel_visibility_changed.connect(main_menu.set_suppressed)
 	game_toolbar.metro_button_pressed.connect(metro_panel.toggle_panel)
 	metro_panel.panel_visibility_changed.connect(game_toolbar.set_metro_active)
 	metro_panel.inspect_train_requested.connect(metro_vehicle_panel.open_train)
