@@ -48,6 +48,7 @@
 #include "town.h"
 #include "town_kdtree.h"
 #include "metro.h"
+#include "preset_map.h"
 #include "townname_func.h"
 #include "core/random_func.hpp"
 #include "core/backup_type.hpp"
@@ -3098,6 +3099,9 @@ static bool TryBuildTownHouse(Town *t, TileIndex tile, TownExpandModes modes)
 {
 	/* forbidden building here by town layout */
 	if (!TownLayoutAllowsHouseHere(t, tile, modes)) return false;
+
+	/* Protect dedicated real-world plaza/square tiles on preset maps (e.g. Amsterdam) from automatic house growth. */
+	if (GetPresetMapOverlay().IsActive() && (GetPresetMapOverlay().GetRawTileMeta(tile).arch_facing & 0x10U) != 0) return false;
 
 	/* no house allowed at all, bail out */
 	if (!CanBuildHouseHere(tile, false)) return false;

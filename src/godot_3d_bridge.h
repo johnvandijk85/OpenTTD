@@ -242,8 +242,8 @@ struct Godot3DTileData {
 	uint8_t house_era = 0;   ///< 0=pre-1955, 1=1955-1974, 2=1975-1999, 3=2000+
 	uint8_t house_style = 0; ///< Synchronized random bits across multi-tile buildings
 	uint8_t arch_style = 0;  ///< Godot3DArchStyle (0=default, 1..6=Dutch styles)
-	uint8_t landmark_id = 0; ///< Godot3DLandmarkKind (0=none, 1..21=Amsterdam landmarks)
-	uint8_t arch_facing = 0; ///< bits 0..1 = facade dir, bit 6 = landmark subtile, bit 7 = facing valid
+	uint8_t landmark_id = 0; ///< Godot3DLandmarkKind (0=none, 1..21=Amsterdam landmarks, 33..48, 67..69 & 77=squares, 49..66 & 70..76=extended landmarks)
+	uint8_t arch_facing = 0; ///< bits 0..1 = facade dir, bit 2 (0x04) = +45° diagonal house facing, bit 4 (0x10) = plaza tile (bits 0..3 = role), bit 5 (0x20) = brick road, bit 6 = landmark subtile, bit 7 = facing valid
 	uint16_t extra_id = 0;
 	uint32_t owner_rgb = 0x909090u;
 	Godot3DMetroCellData metro[2]{};
@@ -823,6 +823,57 @@ enum class Godot3DLandmarkKind : uint8_t {
 	GroteKerkHaarlem = 19,
 	ZaanseWindmill = 20,
 	MagereBrugMarker = 21,
+	// 33..48 reserved for 32 + Godot3DSquareKind
+	ItoTower = 49,
+	SymphonyTowers = 50,
+	VinolyTower = 51,
+	AbnAmroHQ = 52,
+	TheRockTower = 53,
+	WtcAmsterdam = 54,
+	UnStudioTower = 55,
+	MondriaanTower = 56,
+	BreitnerTower = 57,
+	Stopera = 58,
+	Munttoren = 59,
+	Zuiderkerk = 60,
+	StNicholasBasilica = 61,
+	StedelijkMuseum = 62,
+	NieuweKerkDam = 63,
+	OlympicStadium = 64,
+	ZiggoDome = 65,
+	Muziekgebouw = 66,
+	// 67..69 reserved for squares (Rokin, Damrak, Oudekerksplein)
+	NewAmsterdamTower = 70,
+	GershwinTowers = 71,
+	AkzoNobelHQ = 72,
+	TheEdgeZuidas = 73,
+	Beethoven400Tower = 74,
+	StationZuidHall = 75,
+	MocoMuseum = 76,
+};
+
+enum class Godot3DSquareKind : uint8_t {
+	None = 0,
+	DamSquare = 1,
+	Museumplein = 2,
+	Rembrandtplein = 3,
+	Leidseplein = 4,
+	Nieuwmarkt = 5,
+	Waterlooplein = 6,
+	Stationsplein = 7,
+	Beursplein = 8,
+	Spui = 9,
+	Noordermarkt = 10,
+	Frederiksplein = 11,
+	MarieHeinekenplein = 12,
+	Mercatorplein = 13,
+	ArenaBoulevard = 14,
+	GustavMahlerplein = 15,
+	GroteMarktHaarlem = 16,
+	Rokin = 17, ///< Stored as landmark_id = 67
+	Damrak = 18, ///< Stored as landmark_id = 68
+	Oudekerksplein = 19, ///< Stored as landmark_id = 69
+	Muntplein = 20, ///< Stored as landmark_id = 77
 };
 
 struct Godot3DPresetMapInfo {

@@ -18,8 +18,8 @@
 
 struct PresetTileMeta {
 	uint8_t arch_style = 0;   ///< Godot3DArchStyle
-	uint8_t landmark_id = 0;  ///< Godot3DLandmarkKind
-	uint8_t arch_facing = 0;  ///< bits 0..1 = facing (0..3), bit 5 (0x20) = Dutch red brick (klinker) road, bit 6 = landmark subtile, bit 7 = facing valid
+	uint8_t landmark_id = 0;  ///< 1..21 = Godot3DLandmarkKind, 33..48 = 32 + Godot3DSquareKind
+	uint8_t arch_facing = 0;  ///< bits 0..1 = facing (0..3), bit 2 (0x04) = diagonal 45° building facing on TileType::House (yaw = (rot & 3) * 90° + 45°), bit 4 (0x10) = dedicated plaza/square tile (bits 0..3 = role: 0=open, 1=perim, 2=center, 4=lawn, 8=pond), bit 5 (0x20) = Dutch red brick (klinker) road, bit 6 = landmark subtile, bit 7 = facing valid
 };
 
 struct PresetMapDescriptor {

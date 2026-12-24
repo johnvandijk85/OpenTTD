@@ -12,6 +12,68 @@ inline Vector3 RotVecY(float lx, float ly, float lz, int rot)
 	}
 }
 
+struct DiagRotGuard {
+	MeshData &b;
+	size_t v0;
+	Vector3 pivot;
+	bool active;
+	float scale_xz;
+	~DiagRotGuard()
+	{
+		if (active) b.rotate_range_y(v0, pivot, kPi * 0.25f, scale_xz);
+	}
+};
+
+template <typename NeighborFn>
+inline bool DetectDiagonalFacing(const NeighborFn &get_neighbor, int &out_rot)
+{
+	auto is_diag_bits = [](uint8_t rb) -> bool {
+		rb &= 0x0FU;
+		return rb == 3U || rb == 6U || rb == 9U || rb == 12U;
+	};
+	auto is_road = [](const Godot3DTileData &t) -> bool {
+		return t.tile_class == Godot3DTileClass::Road || t.tile_class == Godot3DTileClass::RoadRailCrossing;
+	};
+	auto is_diag_road = [&](const Godot3DTileData &t) -> bool {
+		return t.has_road && is_diag_bits(t.road_bits);
+	};
+	auto is_water = [](const Godot3DTileData &t) -> bool {
+		return t.tile_class == Godot3DTileClass::Water;
+	};
+
+	const Godot3DTileData &s = get_neighbor(0, 1);
+	const Godot3DTileData &w = get_neighbor(-1, 0);
+	const Godot3DTileData &n = get_neighbor(0, -1);
+	const Godot3DTileData &e = get_neighbor(1, 0);
+
+	// 1. Diagonal canal corner pair (water on two adjacent orthogonal sides, not opposite corner)
+	if (is_water(s) && is_water(w) && !(is_water(n) && is_water(e))) { out_rot = 0; return true; } // SW (-X,+Z)
+	if (is_water(w) && is_water(n) && !(is_water(e) && is_water(s))) { out_rot = 1; return true; } // NW (-X,-Z)
+	if (is_water(n) && is_water(e) && !(is_water(s) && is_water(w))) { out_rot = 2; return true; } // NE (+X,-Z)
+	if (is_water(e) && is_water(s) && !(is_water(w) && is_water(n))) { out_rot = 3; return true; } // SE (+X,+Z)
+
+	// 2. Diagonal road corner pair (two adjacent orthogonal roads, at least one pure diagonal corner)
+	if (is_road(s) && is_road(w) && (is_diag_road(s) || is_diag_road(w)) && !(is_road(n) && is_road(e))) { out_rot = 0; return true; }
+	if (is_road(w) && is_road(n) && (is_diag_road(w) || is_diag_road(n)) && !(is_road(e) && is_road(s))) { out_rot = 1; return true; }
+	if (is_road(n) && is_road(e) && (is_diag_road(n) || is_diag_road(e)) && !(is_road(s) && is_road(w))) { out_rot = 2; return true; }
+	if (is_road(e) && is_road(s) && (is_diag_road(e) || is_diag_road(s)) && !(is_road(w) && is_road(n))) { out_rot = 3; return true; }
+
+	// 3. Single-neighbor diagonal staircase run (verify connected road continues the diagonal pair)
+	// rb=12 connects (-1,0) & (0,+1) -> partner rb=3
+	auto has_staircase = [&](int rx, int ry, uint8_t rb_want, int p0x, int p0y, int p1x, int p1y, uint8_t rb_pair) -> bool {
+		const Godot3DTileData &rt = get_neighbor(rx, ry);
+		if (!rt.has_road || (rt.road_bits & 0x0FU) != rb_want) return false;
+		const Godot3DTileData &p0 = get_neighbor(rx + p0x, ry + p0y);
+		const Godot3DTileData &p1 = get_neighbor(rx + p1x, ry + p1y);
+		return (p0.has_road && (p0.road_bits & 0x0FU) == rb_pair) || (p1.has_road && (p1.road_bits & 0x0FU) == rb_pair);
+	};
+	if (has_staircase(-1, 0, 12U, -1, 0, 0, 1, 3U) || has_staircase(0, 1, 12U, -1, 0, 0, 1, 3U)) { out_rot = 0; return true; }
+	if (has_staircase(-1, 0,  9U, -1, 0, 0, -1, 6U) || has_staircase(0, -1, 9U, -1, 0, 0, -1, 6U)) { out_rot = 1; return true; }
+	if (has_staircase(1, 0,   3U, 1, 0, 0, -1, 12U) || has_staircase(0, -1, 3U, 1, 0, 0, -1, 12U)) { out_rot = 2; return true; }
+	if (has_staircase(1, 0,   6U, 1, 0, 0, 1, 9U) || has_staircase(0, 1, 6U, 1, 0, 0, 1, 9U)) { out_rot = 3; return true; }
+	return false;
+}
+
 // Closed 6-face symmetric rectangular beam (unlike MeshData::add_beam, which omits the -up face
 // and causes leaning masts pointing toward the camera to turn invisible from 3/4 views).
 inline void AddClosedBeam(MeshData &b, const Vector3 &p0, const Vector3 &p1, float width, float thickness,
@@ -1033,22 +1095,35 @@ inline void AddHouseArchitecture(MeshData &b, MeshData &terrain, const Godot3DTi
 	const uint32_t m_rnd = HashTileCoord(ntx, nty, td.house_style);
 	const uint8_t design = Godot3DSelectHouseDesign(kind, td.extra_id, era, td.house_style, ntx, nty);
 
-	// Orient 1x1 buildings toward an adjacent road neighbor so facades/marquees/docks face the street
+	// Orient 1x1 buildings toward an adjacent road neighbor (or 45° diagonal along diagonal roads/canals)
 	int rot = static_cast<int>((m_rnd >> 5) & 3U);
-	{
-		static constexpr int kRoadOff[4][2] = { {0, 1}, {-1, 0}, {0, -1}, {1, 0} };
-		int candidates[4];
-		int cand_cnt = 0;
-		for (int i = 0; i < 4; i++) {
-			const Godot3DTileData &nb = get_neighbor(kRoadOff[i][0], kRoadOff[i][1]);
-			if (nb.tile_class == Godot3DTileClass::Road || nb.tile_class == Godot3DTileClass::RoadRailCrossing) {
-				candidates[cand_cnt++] = i;
+	bool is_diag = false;
+	const bool allow_diag = (kind != Godot3DHouseKind::Stadium && kind != Godot3DHouseKind::ShoppingMall &&
+	                         kind != Godot3DHouseKind::Hotel && kind != Godot3DHouseKind::OfficeWide && td.dir == 0);
+	if (allow_diag && (td.arch_facing & 0x80U) != 0 && (td.arch_facing & 0x04U) != 0) {
+		rot = static_cast<int>(td.arch_facing & 3U);
+		is_diag = true;
+	} else {
+		int diag_rot = rot;
+		if (allow_diag && HouseDetail3D::DetectDiagonalFacing(get_neighbor, diag_rot)) {
+			rot = diag_rot;
+			is_diag = true;
+		} else {
+			static constexpr int kRoadOff[4][2] = { {0, 1}, {-1, 0}, {0, -1}, {1, 0} };
+			int candidates[4];
+			int cand_cnt = 0;
+			for (int i = 0; i < 4; i++) {
+				const Godot3DTileData &nb = get_neighbor(kRoadOff[i][0], kRoadOff[i][1]);
+				if (nb.tile_class == Godot3DTileClass::Road || nb.tile_class == Godot3DTileClass::RoadRailCrossing) {
+					candidates[cand_cnt++] = i;
+				}
+			}
+			if (cand_cnt > 0) {
+				rot = candidates[m_rnd % static_cast<uint32_t>(cand_cnt)];
 			}
 		}
-		if (cand_cnt > 0) {
-			rot = candidates[m_rnd % static_cast<uint32_t>(cand_cnt)];
-		}
 	}
+	HouseDetail3D::DiagRotGuard diag_guard{ b, b.verts.size(), tile_center, is_diag, 0.74f };
 
 	auto rpos = [&](float lx, float ly, float lz) -> Vector3 {
 		return tile_center + HouseDetail3D::RotVecY(lx, ly, lz, rot);

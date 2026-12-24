@@ -15,17 +15,17 @@
 #include <algorithm>
 #include <vector>
 
-TEST_CASE("PresetMap catalog exposes available 512x512 Amsterdam map")
+TEST_CASE("PresetMap catalog exposes available 1024x1024 Amsterdam map")
 {
 	std::vector<PresetMapDescriptor> cat = GetPresetMapCatalog();
 	REQUIRE(!cat.empty());
 
 	auto it = std::find_if(cat.begin(), cat.end(), [](const PresetMapDescriptor &d) {
-		return d.id == "amsterdam_512";
+		return d.id == "amsterdam_1024";
 	});
 	REQUIRE(it != cat.end());
-	CHECK(it->size_x == 512);
-	CHECK(it->size_y == 512);
+	CHECK(it->size_x == 1024);
+	CHECK(it->size_y == 1024);
 	CHECK(it->default_year == 1990);
 	CHECK(it->available);
 }
@@ -34,7 +34,7 @@ TEST_CASE("PresetMap preview loader returns 128x128 RGBA minimap")
 {
 	int32_t w = 0, h = 0;
 	std::vector<uint8_t> rgba;
-	REQUIRE(LoadPresetMapPreviewRGBA("amsterdam_512", w, h, rgba));
+	REQUIRE(LoadPresetMapPreviewRGBA("amsterdam_1024", w, h, rgba));
 	CHECK(w == 128);
 	CHECK(h == 128);
 	REQUIRE(rgba.size() == 128u * 128u * 4u);
@@ -57,7 +57,7 @@ TEST_CASE("PresetMapOverlay tile metadata and district fallback round-trip")
 	ov.Reset();
 	CHECK(!ov.IsActive());
 
-	ov.SetActivePreset(1, 512, 512);
+	ov.SetActivePreset(1, 1024, 1024);
 	CHECK(ov.IsActive());
 	CHECK(ov.GetPresetNumericId() == 1);
 
@@ -66,10 +66,10 @@ TEST_CASE("PresetMapOverlay tile metadata and district fallback round-trip")
 	dg[40 * 64 + 30] = 4; // ZuidasModern
 	ov.SetDistrictGrid(dg);
 
-	CHECK(ov.ResolveDistrictStyle(256, 256) == 1);
-	CHECK(ov.ResolveDistrictStyle(240, 320) == 4);
+	CHECK(ov.ResolveDistrictStyle(512, 512) == 1);
+	CHECK(ov.ResolveDistrictStyle(480, 640) == 4);
 
-	TileIndex center{256u * 512u + 256u};
+	TileIndex center{512u * 1024u + 512u};
 	PresetTileMeta fallback = ov.GetTileMeta(center);
 	CHECK(fallback.arch_style == 1);
 	CHECK(fallback.landmark_id == 0);
@@ -80,6 +80,81 @@ TEST_CASE("PresetMapOverlay tile metadata and district fallback round-trip")
 	CHECK(got.arch_style == 2);
 	CHECK(got.landmark_id == 5);
 	CHECK(got.arch_facing == 0x82);
+
+	/* Plaza/square tiles preserve landmark_id = 32 + square_id and arch_facing = 0x10 | role without district fallback. */
+	TileIndex plaza{513u * 1024u + 512u};
+	PresetTileMeta pmeta{0, 33, 0x12};
+	ov.SetTileMeta(plaza, pmeta);
+	PresetTileMeta pgot = ov.GetTileMeta(plaza);
+	CHECK(pgot.arch_style == 0);
+	CHECK(pgot.landmark_id == 33);
+	CHECK(pgot.arch_facing == 0x12);
+
+	/* Rokin boulevard/square uses landmark_id = 67 and round-trips without district fallback. */
+	TileIndex rokin{530u * 1024u + 513u};
+	PresetTileMeta rmeta{0, 67, 0x12};
+	ov.SetTileMeta(rokin, rmeta);
+	PresetTileMeta rgot = ov.GetTileMeta(rokin);
+	CHECK(rgot.arch_style == 0);
+	CHECK(rgot.landmark_id == 67);
+	CHECK(rgot.arch_facing == 0x12);
+
+	/* Damrak boulevard uses landmark_id = 68 and round-trips without district fallback. */
+	TileIndex damrak{486u * 1024u + 536u};
+	PresetTileMeta dmeta{0, 68, 0x12};
+	ov.SetTileMeta(damrak, dmeta);
+	PresetTileMeta dgot = ov.GetTileMeta(damrak);
+	CHECK(dgot.arch_style == 0);
+	CHECK(dgot.landmark_id == 68);
+	CHECK(dgot.arch_facing == 0x12);
+
+	/* Oudekerksplein cobble ring uses landmark_id = 69 and round-trips without district fallback. */
+	TileIndex okp{500u * 1024u + 539u};
+	PresetTileMeta okmeta{0, 69, 0x12};
+	ov.SetTileMeta(okp, okmeta);
+	PresetTileMeta okgot = ov.GetTileMeta(okp);
+	CHECK(okgot.arch_style == 0);
+	CHECK(okgot.landmark_id == 69);
+	CHECK(okgot.arch_facing == 0x12);
+
+	/* Diagonal 45° house facing preserves AF_DIAG_FACING (0x04) verbatim. */
+	TileIndex diag_h{510u * 1024u + 480u};
+	PresetTileMeta dhmeta{1, 0, 0x86}; /* 0x80 | 0x04 | 0x02 */
+	ov.SetTileMeta(diag_h, dhmeta);
+	PresetTileMeta dhgot = ov.GetTileMeta(diag_h);
+	CHECK(dhgot.arch_style == 1);
+	CHECK(dhgot.landmark_id == 0);
+	CHECK(dhgot.arch_facing == 0x86);
+
+	/* Extended Zuidas landmarks (70..75) round-trip verbatim. */
+	TileIndex nam{734u * 1024u + 445u};
+	ov.SetTileMeta(nam, PresetTileMeta{4, 70, 0x80});
+	PresetTileMeta nam_got = ov.GetTileMeta(nam);
+	CHECK(nam_got.arch_style == 4);
+	CHECK(nam_got.landmark_id == 70);
+	CHECK(nam_got.arch_facing == 0x80);
+
+	TileIndex sz{724u * 1024u + 439u};
+	ov.SetTileMeta(sz, PresetTileMeta{4, 75, 0x80});
+	PresetTileMeta sz_got = ov.GetTileMeta(sz);
+	CHECK(sz_got.arch_style == 4);
+	CHECK(sz_got.landmark_id == 75);
+	CHECK(sz_got.arch_facing == 0x80);
+
+	/* Moco Museum (76) and Muntplein square (77) round-trip verbatim. */
+	TileIndex moco{623u * 1024u + 462u};
+	ov.SetTileMeta(moco, PresetTileMeta{3, 76, 0x80});
+	PresetTileMeta moco_got = ov.GetTileMeta(moco);
+	CHECK(moco_got.arch_style == 3);
+	CHECK(moco_got.landmark_id == 76);
+	CHECK(moco_got.arch_facing == 0x80);
+
+	TileIndex munt{567u * 1024u + 520u};
+	ov.SetTileMeta(munt, PresetTileMeta{0, 77, 0x12});
+	PresetTileMeta munt_got = ov.GetTileMeta(munt);
+	CHECK(munt_got.arch_style == 0);
+	CHECK(munt_got.landmark_id == 77);
+	CHECK(munt_got.arch_facing == 0x12);
 
 	ov.Reset();
 	CHECK(!ov.IsActive());

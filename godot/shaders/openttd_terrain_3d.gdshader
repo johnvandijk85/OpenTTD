@@ -363,6 +363,88 @@ void fragment() {
 			rough = 0.66;
 			spec = 0.40;
 		}
+	} else if (mat_id == 10) {
+		// Dedicated Square / Plaza Paving (4 distinct real-world Dutch stone & brick patterns)
+		if (v_detail < 0.25) {
+			// Royal Belgian Bluestone & Decorative Mosaic (Dam Square, Beursplein, Spui)
+			vec2 psc = wp * 4.5;
+			vec2 cell = floor(psc);
+			vec2 puv = fract(psc);
+			float fw_p = max(fwidth(psc.x), fwidth(psc.y));
+			float nyq_p = 1.0 - smoothstep(0.28, 0.78, fw_p);
+			float seam = min(min(puv.x, 1.0 - puv.x), min(puv.y, 1.0 - puv.y));
+			float mortar = mix(0.90, smoothstep(0.048 - fw_p, 0.048 + fw_p, seam), nyq_p);
+			float checker = mod(cell.x + cell.y, 2.0);
+			float rnd = hash21(cell);
+			float hue = hash21(cell + vec2(19.7, 3.1));
+			vec3 stone_var = mix(vec3(0.90, 0.92, 0.96), vec3(1.06, 1.04, 0.99), hue);
+			float diag = smoothstep(0.45, 0.50, abs(fract((wp.x + wp.y) * 0.5) - 0.5)) * 0.08 * nyq_mid;
+			vec3 tile_col = base_col * stone_var * mix(0.93, 1.07, checker) * (0.90 + 0.18 * mix(0.5, rnd, nyq_p) - diag);
+			col = mix(base_col * vec3(0.48, 0.48, 0.50), tile_col, mortar);
+			vec2 bevel = vec2(0.5 - puv.x, 0.5 - puv.y) * (1.0 - mortar) * 0.20;
+			bump = (bevel + noise_grad(wp * 20.0, 0.12) * 0.05) * nyq_p;
+			rough = mix(0.92, 0.68, mortar);
+			spec = 0.38;
+		} else if (v_detail < 0.50) {
+			// Historic Dutch Cobblestones / Kinderkopjes (Nieuwmarkt, Waterlooplein, Noordermarkt, Grote Markt Haarlem)
+			float row = floor(wp.y * 12.0);
+			vec2 ccoord = vec2(wp.x * 10.0 + mod(row, 2.0) * 0.5, wp.y * 12.0);
+			vec2 cuv = fract(ccoord);
+			vec2 cid = floor(ccoord);
+			float fw_c = max(fwidth(ccoord.x), fwidth(ccoord.y));
+			float nyq_c = 1.0 - smoothstep(0.28, 0.78, fw_c);
+			vec2 d_edge = abs(cuv - vec2(0.5));
+			float round_d = length(max(d_edge - vec2(0.26), vec2(0.0)));
+			float stone_m = mix(0.86, 1.0 - smoothstep(0.14 - fw_c, 0.19 + fw_c, round_d), nyq_c);
+			float crnd = hash21(cid);
+			float chue = hash21(cid + vec2(7.9, 23.3));
+			vec3 sett_tint = mix(vec3(0.76, 0.76, 0.80), vec3(1.16, 1.06, 0.94), chue);
+			vec3 sett_col = base_col * sett_tint * (0.78 + 0.36 * mix(0.5, crnd, nyq_c));
+			col = mix(base_col * vec3(0.36, 0.35, 0.33), sett_col, stone_m);
+			vec2 bevel = (vec2(0.5) - cuv) * (1.0 - stone_m) * 0.34;
+			bump = (bevel + noise_grad(wp * 28.0, 0.12) * 0.08) * nyq_c;
+			rough = mix(0.95, 0.64, stone_m);
+			spec = 0.40;
+		} else if (v_detail < 0.75) {
+			// Warm Dutch Plaza Bricks / Plein Klinkers (Rembrandtplein, Leidseplein, Marie Heinekenplein, Mercatorplein)
+			float row = floor(wp.y * 14.0);
+			vec2 bcoord = vec2(wp.x * 7.5 + mod(row, 2.0) * 0.5, wp.y * 14.0);
+			vec2 buv = fract(bcoord);
+			float fw_b = max(fwidth(bcoord.x), fwidth(bcoord.y));
+			float nyq_b = 1.0 - smoothstep(0.28, 0.78, fw_b);
+			float seam = min(min(buv.x, 1.0 - buv.x), min(buv.y, 1.0 - buv.y));
+			float mortar = mix(0.88, smoothstep(0.060 - fw_b, 0.060 + fw_b, seam), nyq_b);
+			float brnd = hash21(floor(bcoord));
+			float bhue = hash21(floor(bcoord) + vec2(13.1, 29.3));
+			vec3 kiln_tint = mix(vec3(0.76, 0.66, 0.62), vec3(1.18, 1.05, 0.88), bhue);
+			vec3 brick_col = base_col * kiln_tint * (0.86 + 0.26 * mix(0.5, brnd, nyq_b));
+			// Subtle pale granite trim band every tile border for authentic square framing
+			vec2 tuv = fract(wp);
+			float border = 1.0 - smoothstep(0.04, 0.065, min(min(tuv.x, 1.0 - tuv.x), min(tuv.y, 1.0 - tuv.y)));
+			col = mix(base_col * vec3(0.42, 0.41, 0.40), brick_col, mortar);
+			col = mix(col, base_col * vec3(1.22, 1.20, 1.18), border * 0.32 * nyq_mid);
+			vec2 bevel = vec2(0.5 - buv.x, 0.5 - buv.y) * (1.0 - mortar) * 0.22;
+			bump = (bevel + noise_grad(wp * 24.0, 0.12) * 0.06) * nyq_b;
+			rough = mix(0.92, 0.72, mortar);
+			spec = 0.34;
+		} else {
+			// Contemporary Architectural Granite Flagstones (Stationsplein, Museumplein, Frederiksplein, ArenA Boulevard, Gustav Mahlerplein)
+			vec2 gsc = vec2(wp.x * 2.5, wp.y * 5.0);
+			float row = floor(gsc.y);
+			gsc.x += mod(row, 2.0) * 0.5;
+			vec2 guv = fract(gsc);
+			vec2 gid = floor(gsc);
+			float fw_g = max(fwidth(gsc.x), fwidth(gsc.y));
+			float nyq_g = 1.0 - smoothstep(0.28, 0.78, fw_g);
+			float seam = min(min(guv.x, 1.0 - guv.x) * 2.0, min(guv.y, 1.0 - guv.y));
+			float mortar = mix(0.92, smoothstep(0.042 - fw_g, 0.042 + fw_g, seam), nyq_g);
+			float grnd = hash21(gid);
+			float speckle = (value_noise(wp * 42.0) - 0.5) * 0.08 * nyq_ultra;
+			col = mix(base_col * vec3(0.46, 0.48, 0.50), base_col * (0.90 + 0.18 * mix(0.5, grnd, nyq_g) + speckle), mortar);
+			bump = (vec2(0.5 - guv.x, 0.5 - guv.y) * (1.0 - mortar) * 0.16 + noise_grad(wp * 32.0, 0.12) * 0.05) * nyq_g;
+			rough = mix(0.90, 0.62, mortar);
+			spec = 0.42;
+		}
 	}
 
 	// Crisp slope-driven geological rock strata on hillsides & cliffs (including steep snow peaks!)
@@ -414,6 +496,8 @@ void fragment() {
 			w_cov = (v_detail > 0.5 ? 0.38 : 0.0) * patch_m;
 		} else if (mat_id == 9) {
 			w_cov = (v_detail > 0.2 && v_detail <= 0.6) ? (patch_m * 0.24) : 0.0;
+		} else if (mat_id == 10) {
+			w_cov = patch_m * 0.28;
 		}
 		w_cov = clamp(w_cov * smoothstep(0.01, 0.25, season_winter), 0.0, 0.96);
 		if (w_cov > 0.005) {
@@ -453,7 +537,7 @@ void fragment() {
 	}
 
 	// Synchronized drifting cloud shadows matching sky dome, water & buildings!
-	if (mat_id <= 7) {
+	if (mat_id <= 7 || mat_id == 10) {
 		if (use_detail_textures > 0.5) {
 			vec2 c_uv = wp * 0.022 + vec2(-t * 0.0085, -t * 0.0052);
 			float c_d = texture(surface_detail_tex, c_uv).a;

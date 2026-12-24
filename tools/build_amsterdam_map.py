@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Offline OpenStreetMap baker for OpenTTD 3D's Greater Amsterdam (512x512) preset map.
+Offline OpenStreetMap baker for OpenTTD 3D's Greater Amsterdam (1024x1024) preset map.
 
 Usage:
   python3 tools/build_amsterdam_map.py --fetch          # Fetch OSM data via Overpass API into cache
-  python3 tools/build_amsterdam_map.py --build          # Build bin/maps/amsterdam_512.omap from cache
+  python3 tools/build_amsterdam_map.py --build          # Build bin/maps/amsterdam_1024.omap from cache
   python3 tools/build_amsterdam_map.py --verify         # Validate .omap and export debug PNG preview
   python3 tools/build_amsterdam_map.py --fetch --build --verify
 """
@@ -24,8 +24,8 @@ import zlib
 # ==============================================================================
 # Map & Projection Constants
 # ==============================================================================
-MAP_W = 512
-MAP_H = 512
+MAP_W = 1024
+MAP_H = 1024
 N_TILES = MAP_W * MAP_H
 PREVIEW_W = 128
 PREVIEW_H = 128
@@ -40,9 +40,9 @@ KM_PER_DEG_LAT = 110.574
 KM_PER_DEG_LON = 111.320 * COS_LAT0
 
 # r_tiles(r_km) = S_INNER * R_C * asinh(r_km / R_C)
-# High inner-city zoom (~24 m/t) gives 5.5-6.4t between Grachtengordel rings while keeping all 15 towns inside 512x512.
-S_INNER = 42.0
-R_C = 1.65
+# High inner-city zoom (~12.5 m/t) matches 1-tile road & canal-house scale to real Amsterdam blocks while keeping all 15 towns inside 1024x1024.
+S_INNER = 80.0
+R_C = 1.85
 
 # Greater Amsterdam bounding box (lat_min, lon_min, lat_max, lon_max)
 BBOX = (52.230, 4.510, 52.535, 5.265)
@@ -52,8 +52,8 @@ DEFAULT_CACHE_DIR = os.environ.get(
     "AMSTERDAM_OSM_CACHE",
     "/Users/john/.gemini/antigravity/brain/ad029b7c-ccd0-481d-ac02-5b2f2f90ee93/scratch/amsterdam_osm_cache",
 )
-OUT_OMAP = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin", "maps", "amsterdam_512.omap")
-DEBUG_PNG = os.path.join(os.path.dirname(DEFAULT_CACHE_DIR), "amsterdam_preview_512.png")
+OUT_OMAP = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin", "maps", "amsterdam_1024.omap")
+DEBUG_PNG = os.path.join(os.path.dirname(DEFAULT_CACHE_DIR), "amsterdam_preview_1024.png")
 
 OVERPASS_MIRRORS = [
     "https://overpass-api.de/api/interpreter",
@@ -71,6 +71,13 @@ RB_FLAG_HIGHWAY = 0x10   # OWNER_NONE road
 RB_FLAG_URBAN   = 0x20   # Roadside::StreetLights / Paved
 RB_FLAG_TREES   = 0x40   # Roadside::Trees
 AF_BRICK_ROAD   = 0x20   # arch_facing bit 5: classic Dutch red brick (klinker) street surface
+AF_PLAZA_TILE   = 0x10   # arch_facing bit 4: dedicated real-world plaza / square tile
+AF_DIAG_FACING  = 0x04   # arch_facing bit 2 (on house tiles): +45° diagonal building orientation
+PLAZA_ROLE_OPEN   = 0x00
+PLAZA_ROLE_PERIM  = 0x01
+PLAZA_ROLE_CENTER = 0x02
+PLAZA_ROLE_LAWN   = 0x04
+PLAZA_ROLE_POND   = 0x08
 
 # Terrain enum stored in .omap
 T_GRASS   = 0
@@ -79,7 +86,99 @@ T_RIVER   = 2
 T_CANAL   = 3
 T_TREES   = 4
 T_FIELDS  = 5
-T_RESERVE = 6  # Flat clear reserve (Schiphol / rail approach / town square)
+T_RESERVE = 6  # Flat clear reserve (Schiphol / rail approach)
+T_PLAZA   = 7  # Dedicated square / plaza tile (arch_style = square_id 1..16, arch_facing = AF_PLAZA_TILE | role)
+
+# Godot3DSquareKind enum (matches src/godot_3d_bridge.h; stored as landmark_id = 32 + sq_id)
+SQ_DAM                 = 1
+SQ_MUSEUMPLEIN         = 2
+SQ_REMBRANDTPLEIN      = 3
+SQ_LEIDSEPLEIN         = 4
+SQ_NIEUWMARKT          = 5
+SQ_WATERLOOPLEIN       = 6
+SQ_STATIONSPLEIN       = 7
+SQ_BEURSPLEIN          = 8
+SQ_SPUI                = 9
+SQ_NOORDERMARKT        = 10
+SQ_FREDERIKSPLEIN      = 11
+SQ_MARIE_HEINEKENPLEIN = 12
+SQ_MERCATORPLEIN       = 13
+SQ_ARENA_BOULEVARD     = 14
+SQ_GUSTAV_MAHLERPLEIN  = 15
+SQ_GROTE_MARKT_HAARLEM = 16
+SQ_ROKIN               = 17
+SQ_DAMRAK              = 18
+SQ_OUDEKERKSPLEIN      = 19
+SQ_MUNTPLEIN           = 20
+
+SQUARE_NAMES = {
+    SQ_DAM: "Dam Square",
+    SQ_MUSEUMPLEIN: "Museumplein",
+    SQ_REMBRANDTPLEIN: "Rembrandtplein",
+    SQ_LEIDSEPLEIN: "Leidseplein",
+    SQ_NIEUWMARKT: "Nieuwmarkt",
+    SQ_WATERLOOPLEIN: "Waterlooplein",
+    SQ_STATIONSPLEIN: "Stationsplein",
+    SQ_BEURSPLEIN: "Beursplein",
+    SQ_SPUI: "Spui",
+    SQ_NOORDERMARKT: "Noordermarkt",
+    SQ_FREDERIKSPLEIN: "Frederiksplein",
+    SQ_MARIE_HEINEKENPLEIN: "Marie Heinekenplein",
+    SQ_MERCATORPLEIN: "Mercatorplein",
+    SQ_ARENA_BOULEVARD: "ArenA Boulevard",
+    SQ_GUSTAV_MAHLERPLEIN: "Gustav Mahlerplein",
+    SQ_GROTE_MARKT_HAARLEM: "Grote Markt Haarlem",
+    SQ_ROKIN: "Rokin",
+    SQ_DAMRAK: "Damrak",
+    SQ_OUDEKERKSPLEIN: "Oudekerksplein",
+    SQ_MUNTPLEIN: "Muntplein",
+}
+
+# Real OSM Damrak connector (Beursplein <-> Dam Square), Damrak boulevard (Stationsplein <-> Beursplein), and Rokin corridor
+DAMRAK_RECTS = [
+    (545, 468, 551, 478), # Stationsplein-to-Damrak bridgehead across Open Havenfront
+] + [
+    (round(543.0 - (y - 479) * (14.0 / 13.0)) - 2, y, round(543.0 - (y - 479) * (14.0 / 13.0)) + 2, y)
+    for y in range(479, 492)
+] + [
+    (526, 492, 530, 496), # Beurs van Berlage west forecourt connecting directly into Beursplein (y=497)
+]
+BEURSPLEIN_RECTS = [(526, 497, 530, 502)] + [
+    (round(525.0 - (y - 502) * (6.0 / 8.0)) - 2, y, round(525.0 - (y - 502) * (6.0 / 8.0)) + 3, y)
+    for y in range(503, 510)
+]
+ROKIN_RECTS = [
+    (round(515.0 - (y - 516) * (5.0 / 30.0)) - 2, y, round(515.0 - (y - 516) * (5.0 / 30.0)) + 2, y)
+    for y in range(516, 547)
+] + [
+    (round(510.0 + (y - 547) * (7.0 / 14.0)) - 2, y, round(510.0 + (y - 547) * (7.0 / 14.0)) + 1, y)
+    for y in range(547, 562)
+]
+
+# Exact 1024x1024 real-world square footprints:
+# (sq_id, rects[(x0,y0,x1,y1)], center_xy, lawn_rects, pond_rects, perim_only_border)
+SQUARES = [
+    (SQ_DAM,                 [(506, 510, 521, 515), (503, 510, 505, 510), (503, 515, 505, 515)], (512, 512), [],                                                [],                                                True),
+    (SQ_MUSEUMPLEIN,         [(458, 628, 469, 638), (464, 620, 478, 628)],    (472, 621), [(459, 629, 468, 637), (465, 624, 472, 628)], [(470, 622, 475, 623)], True),
+    (SQ_REMBRANDTPLEIN,      [(528, 569, 536, 573)],                          (532, 571), [(530, 570, 534, 572)],                            [],                                                True),
+    (SQ_LEIDSEPLEIN,         [(456, 584, 464, 589)],                          (460, 586), [],                                                [],                                                True),
+    (SQ_NIEUWMARKT,          [(551, 515, 555, 519)],                          (553, 517), [],                                                [],                                                True),
+    (SQ_WATERLOOPLEIN,       [(557, 556, 563, 561)],                          (560, 558), [],                                                [],                                                True),
+    (SQ_STATIONSPLEIN,       [(548, 463, 559, 467)],                          (553, 465), [],                                                [],                                                True),
+    (SQ_BEURSPLEIN,          BEURSPLEIN_RECTS,                                (528, 499), [],                                                [],                                                True),
+    (SQ_SPUI,                [(493, 551, 498, 554)],                          (495, 552), [],                                                [],                                                True),
+    (SQ_NOORDERMARKT,        [(474, 459, 478, 461)],                          (476, 460), [],                                                [],                                                True),
+    (SQ_FREDERIKSPLEIN,      [(545, 615, 551, 618)],                          (548, 616), [(547, 616, 549, 617)],                            [],                                                True),
+    (SQ_MARIE_HEINEKENPLEIN, [(504, 641, 508, 643)],                          (506, 642), [],                                                [],                                                True),
+    (SQ_MERCATORPLEIN,       [(331, 535, 335, 538)],                          (333, 536), [],                                                [],                                                True),
+    (SQ_ARENA_BOULEVARD,     [(650, 783, 659, 790)],                          (657, 786), [],                                                [],                                                True),
+    (SQ_GUSTAV_MAHLERPLEIN,  [(438, 728, 444, 731)],                          (441, 729), [],                                                [],                                                True),
+    (SQ_GROTE_MARKT_HAARLEM, [(76,  486,  79, 489)],                          (77,  488), [],                                                [],                                                True),
+    (SQ_ROKIN,               ROKIN_RECTS,                                     (513, 530), [],                                                [],                                                True),
+    (SQ_DAMRAK,              DAMRAK_RECTS,                                    (536, 486), [],                                                [],                                                True),
+    (SQ_OUDEKERKSPLEIN,      [(539, 498, 543, 498), (539, 502, 543, 502), (539, 499, 539, 501), (543, 499, 543, 501)], (539, 500), [], [], True),
+    (SQ_MUNTPLEIN,           [(516, 565, 516, 568), (517, 567, 522, 568), (519, 565, 522, 566)], (520, 567), [], [], True),
+]
 
 # Godot3DArchStyle enum (matches src/godot_3d_bridge.h)
 ARCH_DEFAULT        = 0
@@ -122,6 +221,33 @@ LM_ZUIDAS_VALLEY     = 18
 LM_GROTE_KERK_HLM    = 19
 LM_ZAANSE_WINDMILL   = 20
 LM_MAGERE_BRUG       = 21
+# 33..48 reserved for 32 + Godot3DSquareKind
+LM_ITO_TOWER         = 49
+LM_SYMPHONY_TOWERS   = 50
+LM_VINOLY_TOWER      = 51
+LM_ABN_AMRO_HQ       = 52
+LM_THE_ROCK          = 53
+LM_WTC_AMSTERDAM     = 54
+LM_UNSTUDIO_TOWER    = 55
+LM_MONDRIAAN_TOWER   = 56
+LM_BREITNER_TOWER    = 57
+LM_STOPERA           = 58
+LM_MUNTTOREN         = 59
+LM_ZUIDERKERK        = 60
+LM_ST_NICHOLAS       = 61
+LM_STEDELIJK_MUSEUM  = 62
+LM_NIEUWE_KERK       = 63
+LM_OLYMPIC_STADIUM   = 64
+LM_ZIGGO_DOME        = 65
+LM_MUZIEKGEBOUW      = 66
+# 67..69 reserved for squares (Rokin, Damrak, Oudekerksplein)
+LM_NEW_AMSTERDAM     = 70
+LM_GERSHWIN_TOWERS   = 71
+LM_AKZONOBEL_HQ      = 72
+LM_THE_EDGE          = 73
+LM_BEETHOVEN_400     = 74
+LM_STATION_ZUID      = 75
+LM_MOCO_MUSEUM       = 76
 
 # Temperate IndustryTypes (verified from src/table/build_industry.h)
 IT_POWER_STATION = 1
@@ -156,29 +282,57 @@ TOWNS = [
 
 # (name, lat, lon, w, h, landmark_id, facing_0_3, arch_style)
 LANDMARKS = [
-    ("Amsterdam Centraal",  52.3791, 4.9003, 2, 2, LM_CENTRAAL_STATION,  2, ARCH_DUTCH_TOWN),
-    ("Royal Palace",        52.3732, 4.8908, 2, 2, LM_ROYAL_PALACE,      1, ARCH_DUTCH_TOWN),
+    ("Amsterdam Centraal",  52.3791, 4.8998, 6, 2, LM_CENTRAAL_STATION,  0, ARCH_DUTCH_TOWN),
+    ("Royal Palace",        52.37316, 4.89086, 3, 4, LM_ROYAL_PALACE,      3, ARCH_DUTCH_TOWN),
     ("National Monument",   52.3728, 4.8942, 1, 1, LM_NATIONAL_MONUMENT, 3, ARCH_DUTCH_TOWN),
-    ("Rijksmuseum",         52.3600, 4.8852, 2, 2, LM_RIJKSMUSEUM,       2, ARCH_DUTCH_TOWN),
+    ("Rijksmuseum",         52.35983, 4.88398, 6, 2, LM_RIJKSMUSEUM,       0, ARCH_DUTCH_TOWN),
     ("Westerkerk",          52.3745, 4.8836, 1, 2, LM_WESTERKERK,        1, ARCH_CANAL_HOUSE),
-    ("Oude Kerk",           52.3743, 4.8981, 1, 2, LM_OUDE_KERK,         2, ARCH_CANAL_HOUSE),
+    ("Oude Kerk",           52.37453, 4.89770, 3, 3, LM_OUDE_KERK,         1, ARCH_CANAL_HOUSE),
     ("A'DAM Tower",         52.3842, 4.9024, 1, 1, LM_ADAM_TOWER,        2, ARCH_ZUIDAS_MODERN),
     ("EYE Film Museum",     52.3843, 4.9003, 2, 1, LM_EYE_MUSEUM,        2, ARCH_ZUIDAS_MODERN),
     ("NEMO Museum",         52.3742, 4.9123, 2, 1, LM_NEMO_MUSEUM,       0, ARCH_ZUIDAS_MODERN),
     ("Johan Cruijff ArenA", 52.3144, 4.9419, 2, 2, LM_ARENA,             2, ARCH_ZUIDAS_MODERN),
-    ("Concertgebouw",       52.3563, 4.8791, 2, 1, LM_CONCERTGEBOUW,     1, ARCH_DUTCH_TOWN),
-    ("Van Gogh Museum",     52.3584, 4.8811, 1, 2, LM_VAN_GOGH,          0, ARCH_ZUIDAS_MODERN),
+    ("Concertgebouw",       52.35652, 4.88150, 3, 2, LM_CONCERTGEBOUW,     2, ARCH_DUTCH_TOWN),
+    ("Van Gogh Museum",     52.35870, 4.88197, 2, 3, LM_VAN_GOGH,          3, ARCH_ZUIDAS_MODERN),
     ("Rembrandt Tower",     52.3446, 4.9168, 1, 1, LM_REMBRANDT_TOWER,   3, ARCH_ZUIDAS_MODERN),
-    ("Beurs van Berlage",   52.3749, 4.8962, 1, 2, LM_BEURS_BERLAGE,     3, ARCH_DUTCH_TOWN),
+    ("Beurs van Berlage",   52.37537, 4.89611, 3, 4, LM_BEURS_BERLAGE,   0, ARCH_DUTCH_TOWN),
     ("Scheepvaartmuseum",   52.3716, 4.9149, 2, 2, LM_SCHEEPVAART,       0, ARCH_DUTCH_TOWN),
     ("Theatre Carre",       52.3623, 4.9044, 2, 1, LM_CARRE,             3, ARCH_DUTCH_TOWN),
     ("Heineken Experience", 52.3579, 4.8918, 2, 1, LM_HEINEKEN,          0, ARCH_AMSTERDAM_SCH),
-    ("Zuidas Valley Tower", 52.3372, 4.8722, 2, 2, LM_ZUIDAS_VALLEY,     0, ARCH_ZUIDAS_MODERN),
     ("Grote Kerk Haarlem",  52.3812, 4.6373, 2, 2, LM_GROTE_KERK_HLM,    2, ARCH_CANAL_HOUSE),
     ("Zaanse Schans 1",     52.4730, 4.8166, 1, 1, LM_ZAANSE_WINDMILL,   3, ARCH_ZAAN_TIMBER),
     ("Zaanse Schans 2",     52.4744, 4.8174, 1, 1, LM_ZAANSE_WINDMILL,   3, ARCH_ZAAN_TIMBER),
     ("Zaanse Schans 3",     52.4757, 4.8180, 1, 1, LM_ZAANSE_WINDMILL,   3, ARCH_ZAAN_TIMBER),
     ("Zaanse Schans 4",     52.4770, 4.8185, 1, 1, LM_ZAANSE_WINDMILL,   3, ARCH_ZAAN_TIMBER),
+    # Zuidas Highrise Skyline (14 iconic landmarks framing Gustav Mahlerplein)
+    ("ABN AMRO HQ",            52.33766, 4.87524, 3, 3, LM_ABN_AMRO_HQ,     1, ARCH_ZUIDAS_MODERN),
+    ("Zuidas Valley Tower",    52.33752, 4.87188, 3, 3, LM_ZUIDAS_VALLEY,   0, ARCH_ZUIDAS_MODERN),
+    ("The Rock",               52.33629, 4.87047, 2, 2, LM_THE_ROCK,        0, ARCH_ZUIDAS_MODERN),
+    ("Ito Tower",              52.33752, 4.87631, 2, 2, LM_ITO_TOWER,       0, ARCH_ZUIDAS_MODERN),
+    ("Symphony Towers",        52.33632, 4.87275, 2, 2, LM_SYMPHONY_TOWERS, 0, ARCH_ZUIDAS_MODERN),
+    ("Vinoly Tower",           52.33706, 4.87457, 1, 2, LM_VINOLY_TOWER,    1, ARCH_ZUIDAS_MODERN),
+    ("WTC Amsterdam",          52.33992, 4.87296, 3, 2, LM_WTC_AMSTERDAM,   0, ARCH_ZUIDAS_MODERN),
+    ("UNStudio Tower",         52.33909, 4.87029, 2, 2, LM_UNSTUDIO_TOWER,  0, ARCH_ZUIDAS_MODERN),
+    ("New Amsterdam",          52.33625, 4.87442, 2, 1, LM_NEW_AMSTERDAM,   0, ARCH_ZUIDAS_MODERN),
+    ("The Edge",               52.33632, 4.86875, 2, 2, LM_THE_EDGE,        0, ARCH_ZUIDAS_MODERN),
+    ("AkzoNobel HQ",           52.33906, 4.87631, 2, 2, LM_AKZONOBEL_HQ,    0, ARCH_ZUIDAS_MODERN),
+    ("Gershwin Towers",        52.33483, 4.87385, 2, 2, LM_GERSHWIN_TOWERS, 0, ARCH_ZUIDAS_MODERN),
+    ("400 Beethoven",          52.33771, 4.87824, 2, 2, LM_BEETHOVEN_400,   0, ARCH_ZUIDAS_MODERN),
+    ("Station Amsterdam Zuid", 52.33871, 4.87325, 4, 1, LM_STATION_ZUID,    0, ARCH_ZUIDAS_MODERN),
+    # Amstel / Omval Highrise Trio
+    ("Mondriaan Tower",     52.3455, 4.9180, 1, 1, LM_MONDRIAAN_TOWER,   0, ARCH_ZUIDAS_MODERN),
+    ("Breitner Tower",      52.3446, 4.9178, 1, 1, LM_BREITNER_TOWER,    0, ARCH_ZUIDAS_MODERN),
+    # Iconic Centrum, Museumplein, IJ & Arena Landmarks
+    ("Stopera",             52.3676, 4.8998, 2, 2, LM_STOPERA,           0, ARCH_DUTCH_TOWN),
+    ("Munttoren",           52.36692, 4.89345, 2, 2, LM_MUNTTOREN,         2, ARCH_CANAL_HOUSE),
+    ("Zuiderkerk",          52.3703, 4.8998, 1, 2, LM_ZUIDERKERK,        0, ARCH_CANAL_HOUSE),
+    ("St. Nicholas Basilica", 52.3766, 4.9005, 2, 1, LM_ST_NICHOLAS,     2, ARCH_DUTCH_TOWN),
+    ("Stedelijk Museum",    52.35802, 4.88060, 3, 2, LM_STEDELIJK_MUSEUM,  3, ARCH_ZUIDAS_MODERN),
+    ("Moco Museum",         52.35902, 4.88222, 2, 1, LM_MOCO_MUSEUM,       0, ARCH_DUTCH_TOWN),
+    ("Nieuwe Kerk",         52.37350, 4.89141, 3, 2, LM_NIEUWE_KERK,       0, ARCH_DUTCH_TOWN),
+    ("Olympic Stadium",     52.3434, 4.8542, 2, 2, LM_OLYMPIC_STADIUM,   0, ARCH_AMSTERDAM_SCH),
+    ("Ziggo Dome",          52.3134, 4.9369, 2, 2, LM_ZIGGO_DOME,        0, ARCH_ZUIDAS_MODERN),
+    ("Muziekgebouw",        52.3783, 4.9130, 2, 1, LM_MUZIEKGEBOUW,      2, ARCH_ZUIDAS_MODERN),
 ]
 
 MAGERE_BRUG_LATLON = (52.3636, 4.9024)
@@ -837,7 +991,7 @@ def do_build(cache_dir, out_path):
         "egelantiersgracht", "lauriergracht", "passeerdersgracht", "leidsegracht",
         "spiegelgracht", "reguliersgracht", "groenburgwal", "zwanenburgwal",
         "nieuwe herengracht", "nieuwe keizersgracht", "nieuwe prinsengracht",
-        "schinkel", "oudezijds voorburgwal", "oudezijds achterburgwal", "korte prinsengracht",
+        "schinkel", "oudezijds voorburgwal", "oudezijds achterburgwal", "korte prinsengracht", "damrak",
     }
     for el in waterways:
         tags = el.get("tags", {})
@@ -933,35 +1087,36 @@ def do_build(cache_dir, out_path):
         return True
 
     print("Enforcing <= 2 tile max canal width in inner city...")
-    for _pass in range(30):
+    inner_water_set = {
+        (x, y)
+        for y in range(2, MAP_H - 2)
+        for x in range(2, MAP_W - 2)
+        if inner_zone[idx(x, y)] and is_water(terrain[idx(x, y)])
+    }
+    for _pass in range(40):
         over_wide = set()
         spans = {}
-        for y in range(2, MAP_H - 2):
-            row = y * MAP_W
-            for x in range(2, MAP_W - 2):
-                ii = row + x
-                if inner_zone[ii] and is_water(terrain[ii]):
-                    ms = water_min_span(x, y)
-                    if ms > 2:
-                        over_wide.add((x, y))
-                        spans[(x, y)] = ms
+        for x, y in inner_water_set:
+            if not is_water(terrain[idx(x, y)]):
+                continue
+            ms = water_min_span(x, y)
+            if ms > 2:
+                over_wide.add((x, y))
+                spans[(x, y)] = ms
         if not over_wide:
             break
         # Collect boundary water tiles in inner zone that are over-wide or adjacent to over-wide tiles
         cands = []
-        for y in range(2, MAP_H - 2):
-            row = y * MAP_W
-            for x in range(2, MAP_W - 2):
-                ii = row + x
-                if not inner_zone[ii] or not is_water(terrain[ii]):
-                    continue
-                w4 = sum(1 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if is_water(terrain[idx(x + dx, y + dy)]))
-                if w4 >= 4:
-                    continue
-                adj_over = ((x, y) in over_wide) or any((x + dx, y + dy) in over_wide for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-                if not adj_over:
-                    continue
-                cands.append((w4, -spans.get((x, y), 2), x, y))
+        for x, y in inner_water_set:
+            if not is_water(terrain[idx(x, y)]):
+                continue
+            w4 = sum(1 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if is_water(terrain[idx(x + dx, y + dy)]))
+            if w4 >= 4:
+                continue
+            adj_over = ((x, y) in over_wide) or any((x + dx, y + dy) in over_wide for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+            if not adj_over:
+                continue
+            cands.append((w4, -spans.get((x, y), 2), x, y))
         cands.sort()
         removed = 0
         for _, _, x, y in cands:
@@ -974,6 +1129,7 @@ def do_build(cache_dir, out_path):
                 continue
             if is_simple_water_point(x, y):
                 terrain[idx(x, y)] = T_GRASS
+                inner_water_set.discard((x, y))
                 removed += 1
         if removed == 0:
             # Fallback: peel highest-span boundary tile without isolating a 4-neighbor
@@ -981,13 +1137,14 @@ def do_build(cache_dir, out_path):
             for _, _, x, y in cands_fb:
                 if is_water(terrain[idx(x, y)]) and can_remove_without_isolating_4nbr(x, y):
                     terrain[idx(x, y)] = T_GRASS
+                    inner_water_set.discard((x, y))
                     removed += 1
                     break
         if removed == 0:
             break
     rem_over = sum(
-        1 for y in range(2, MAP_H - 2) for x in range(2, MAP_W - 2)
-        if inner_zone[idx(x, y)] and is_water(terrain[idx(x, y)]) and water_min_span(x, y) > 2
+        1 for x, y in inner_water_set
+        if is_water(terrain[idx(x, y)]) and water_min_span(x, y) > 2
     )
     print(f"  inner-city over-wide tiles remaining after thinning: {rem_over}")
 
@@ -1183,7 +1340,7 @@ def do_build(cache_dir, out_path):
                     dx, dy = x1 - x0, y1 - y0
                     if abs(dx) + abs(dy) == 1:
                         axis = 0 if dx != 0 else 1
-                        max_span = 3 if tier == 1 else (14 if tier >= 4 else 8)
+                        max_span = 3 if tier == 1 else (22 if tier >= 4 else 12)
                         wx, wy = x1, y1
                         span = 0
                         ok = False
@@ -1226,7 +1383,7 @@ def do_build(cache_dir, out_path):
     if in_bounds(mb_x, mb_y):
         # Move onto water if slightly off
         best_w = None
-        for rad in range(0, 6):
+        for rad in range(0, 10):
             for dy in range(-rad, rad + 1):
                 for dx in range(-rad, rad + 1):
                     px, py = mb_x + dx, mb_y + dy
@@ -1245,7 +1402,7 @@ def do_build(cache_dir, out_path):
             rx = wx
             while rx < MAP_W - 4 and terrain[idx(rx, wy)] in (T_RIVER, T_CANAL):
                 rx += 1
-            if 1 <= rx - lx - 1 <= 10 and not is_water(terrain[idx(lx, wy)]) and not is_water(terrain[idx(rx, wy)]):
+            if 1 <= rx - lx - 1 <= 16 and not is_water(terrain[idx(lx, wy)]) and not is_water(terrain[idx(rx, wy)]):
                 bridges.append((lx, wy, rx, wy, 0, 1))  # style 1 = Magere Brug!
                 used_ramp_tiles.add((lx, wy))
                 used_ramp_tiles.add((rx, wy))
@@ -1276,7 +1433,7 @@ def do_build(cache_dir, out_path):
     sorted_cands = sorted(bridge_candidates.items(), key=_bridge_sort_key)
     for (bx0, by0, bx1, by1, axis), (is_osm_br, tier, br_is_brick) in sorted_cands:
         span_len = abs(bx1 - bx0) + abs(by1 - by0) - 1
-        if span_len < 1 or span_len > 14:
+        if span_len < 1 or span_len > 22:
             continue
         if (bx0, by0) in used_ramp_tiles or (bx1, by1) in used_ramp_tiles:
             continue
@@ -1317,19 +1474,19 @@ def do_build(cache_dir, out_path):
         # Reject bridges too close to Magere Brug so it stands out cleanly
         if bridges and bridges[0][5] == 1:
             mbx, mby = (bridges[0][0] + bridges[0][2]) // 2, bridges[0][1]
-            if abs((bx0 + bx1) // 2 - mbx) + abs((by0 + by1) // 2 - mby) < 3:
+            if abs((bx0 + bx1) // 2 - mbx) + abs((by0 + by1) // 2 - mby) < 4:
                 continue
         is_in = inner_zone[idx(bx0, by0)] or inner_zone[idx(bx1, by1)]
         if is_in:
-            min_gap = 2 if (is_osm_br or tier >= 2) else 3
+            min_gap = 6 if (is_osm_br or tier >= 2) else 10
         else:
-            min_gap = 6 if tier >= 4 else 11
+            min_gap = 10 if tier >= 4 else 16
         near_dup = False
         for px0, py0, px1, py1, pa, _ in bridges:
             if pa == axis and abs((bx0 + bx1) // 2 - (px0 + px1) // 2) + abs((by0 + by1) // 2 - (py0 + py1) // 2) < min_gap:
                 near_dup = True
                 break
-        if near_dup or (tier <= 2 and not is_in and len(bridges) >= 550) or len(bridges) >= 750:
+        if near_dup or (tier <= 2 and not is_in and len(bridges) >= 850) or len(bridges) >= 1200:
             continue
         if is_water(terrain[idx(bx0, by0)]) or is_water(terrain[idx(bx1, by1)]):
             continue
@@ -1397,38 +1554,46 @@ def do_build(cache_dir, out_path):
             # Flatten town center tile
             height[idx(best[0], best[1])] = 1
 
-    # 6. Place 20 Iconic Landmarks (clearing footprint from water/roads cleanly)
+    # 6. Place 41 Iconic Landmarks (38 unique; pre-reserve real-world SQUARES so landmarks never steal square tiles)
+    square_reserved_tiles = {
+        (px, py)
+        for _, rects, *_ in SQUARES
+        for rx0, ry0, rx1, ry1 in rects
+        for py in range(ry0, ry1 + 1)
+        for px in range(rx0, rx1 + 1)
+    }
     reserved_lm_tiles = set()
     landmark_recs = []
     for name, lat, lon, w, h, lm_id, facing, style in LANDMARKS:
         tx, ty = clamp_tile(*project_tile(lat, lon))
         best = None
-        for rad in range(0, 10):
-            for dy in range(-rad, rad + 1):
-                for dx in range(-rad, rad + 1):
-                    px, py = tx + dx, ty + dy
-                    if not (3 <= px < MAP_W - 3 - w and 3 <= py < MAP_H - 3 - h):
-                        continue
-                    ok = True
-                    for oy in range(h):
-                        for ox in range(w):
-                            qx, qy = px + ox, py + oy
-                            if (qx, qy) in reserved_lm_tiles or (qx, qy) in used_ramp_tiles or (qx, qy) in used_bridge_tiles:
-                                ok = False
+        # Pass 0 prefers road-free dry non-square spots; Pass 1 allows road tiles as fallback
+        for avoid_roads, max_rad in ((True, 10), (False, 12)):
+            for rad in range(0, max_rad):
+                for dy in range(-rad, rad + 1):
+                    for dx in range(-rad, rad + 1):
+                        px, py = tx + dx, ty + dy
+                        if not (3 <= px < MAP_W - 3 - w and 3 <= py < MAP_H - 3 - h):
+                            continue
+                        ok = True
+                        for oy in range(h):
+                            for ox in range(w):
+                                qx, qy = px + ox, py + oy
+                                if (qx, qy) in reserved_lm_tiles or (qx, qy) in square_reserved_tiles or (qx, qy) in used_ramp_tiles or (qx, qy) in used_bridge_tiles:
+                                    ok = False
+                                    break
+                                if avoid_roads and (road_bits[idx(qx, qy)] & 0x0F) != 0:
+                                    ok = False
+                                    break
+                                if terrain[idx(qx, qy)] == T_SEA or is_water(terrain[idx(qx, qy)]) or in_schiphol(qx, qy):
+                                    ok = False
+                                    break
+                            if not ok:
                                 break
-                            if terrain[idx(qx, qy)] == T_SEA:
-                                ok = False
-                                break
-                            if is_water(terrain[idx(qx, qy)]):
-                                ok = False
-                                break
-                            if in_schiphol(qx, qy):
-                                ok = False
-                                break
-                        if not ok:
+                        if ok:
+                            best = (px, py)
                             break
-                    if ok:
-                        best = (px, py)
+                    if best:
                         break
                 if best:
                     break
@@ -1667,7 +1832,7 @@ def do_build(cache_dir, out_path):
         cc_comps = [c for c in comps if any(is_city_center(x, y) for x, y in c)]
         if len(cc_comps) <= 1:
             break
-        main_comp = max(cc_comps, key=lambda c: (1 if any(250 <= x <= 264 and 250 <= y <= 264 for x, y in c) else 0, len(c)))
+        main_comp = max(cc_comps, key=lambda c: (1 if any(500 <= x <= 524 and 500 <= y <= 524 for x, y in c) else 0, len(c)))
         main_set = set(main_comp)
         main_normal = {p for p in main_comp if p not in used_ramp_tiles}
         merged_any = False
@@ -1678,9 +1843,9 @@ def do_build(cache_dir, out_path):
             comp_normal = [p for p in comp if p not in used_ramp_tiles]
             if not comp_normal:
                 continue
-            # Option 1: 1-2 tile minimal gap heal (allow up to 8 tiles for Magere Brug approaches only)
+            # Option 1: 1-2 tile minimal gap heal (allow up to 12 tiles for Magere Brug approaches only)
             is_mb_comp = any(b[5] == 1 and ((b[0], b[1]) in set(comp) or (b[2], b[3]) in set(comp)) for b in bridges)
-            path = dry_bfs_to_target(comp_normal, main_normal, max_depth=(8 if is_mb_comp else 2))
+            path = dry_bfs_to_target(comp_normal, main_normal, max_depth=(12 if is_mb_comp else 4))
             if path is not None:
                 connect_dry_path(path)
                 main_normal.update(comp_normal)
@@ -1725,7 +1890,7 @@ def do_build(cache_dir, out_path):
                         if (ax1, ay1) in main_normal:
                             tail_path = [(ax1, ay1)]
                         else:
-                            tail_path = dry_bfs_to_target([(ax1, ay1)], main_normal, max_depth=2)
+                            tail_path = dry_bfs_to_target([(ax1, ay1)], main_normal, max_depth=4)
                         if tail_path is None:
                             continue
                         # Commit bridge + axial approaches!
@@ -1828,17 +1993,59 @@ def do_build(cache_dir, out_path):
 
     # 8. Assign Architectural Styles, Building Hints & Street/Canal Facade Orientations
     print("Assigning Dutch architectural styles & street/canal orientations...")
-    # Distance-to-road mask inside urban tiles
-    near_road = bytearray([0] * N_TILES)
+    # Separable O(N) +/-5 distance-to-road/canal mask so deep 1024x1024 block interiors fill densely
+    near_road_h = bytearray(N_TILES)
     for y in range(2, MAP_H - 2):
+        row = y * MAP_W
+        dist = 99
         for x in range(2, MAP_W - 2):
-            ii = idx(x, y)
+            ii = row + x
             if road_bits[ii] != 0 or terrain[ii] == T_CANAL:
-                for dy in range(-2, 3):
-                    for dx in range(-2, 3):
-                        nx, ny = x + dx, y + dy
-                        if 2 <= nx < MAP_W - 2 and 2 <= ny < MAP_H - 2:
-                            near_road[idx(nx, ny)] = 1
+                dist = 0
+            else:
+                dist += 1
+            if dist <= 5:
+                near_road_h[ii] = 1
+        dist = 99
+        for x in range(MAP_W - 3, 1, -1):
+            ii = row + x
+            if road_bits[ii] != 0 or terrain[ii] == T_CANAL:
+                dist = 0
+            else:
+                dist += 1
+            if dist <= 5:
+                near_road_h[ii] = 1
+    near_road = bytearray(N_TILES)
+    for x in range(2, MAP_W - 2):
+        dist = 99
+        for y in range(2, MAP_H - 2):
+            ii = y * MAP_W + x
+            if near_road_h[ii]:
+                dist = 0
+            else:
+                dist += 1
+            if dist <= 5:
+                near_road[ii] = 1
+        dist = 99
+        for y in range(MAP_H - 3, 1, -1):
+            ii = y * MAP_W + x
+            if near_road_h[ii]:
+                dist = 0
+            else:
+                dist += 1
+            if dist <= 5:
+                near_road[ii] = 1
+
+    near_industry = bytearray(N_TILES)
+    for ix, iy, _ in industry_recs:
+        for dy in range(-4, 5):
+            ny = iy + dy
+            if 0 <= ny < MAP_H:
+                row = ny * MAP_W
+                for dx in range(-4, 5):
+                    nx = ix + dx
+                    if 0 <= nx < MAP_W:
+                        near_industry[row + nx] = 1
 
     # Exclude small town-center road-only squares so buildings sit cleanly along canals & streets
     for y in range(2, MAP_H - 2):
@@ -1864,19 +2071,73 @@ def do_build(cache_dir, out_path):
             if not should_build:
                 continue
             # Skip industry reserve footprints
-            if any(abs(x - ix) <= 3 and abs(y - iy) <= 3 for ix, iy, _ in industry_recs):
+            if near_industry[ii]:
                 continue
 
-            # Orient facade toward nearest Canal (preferred!) or Road
+            # Orient facade toward nearest Canal (preferred!) or Road, including 45° diagonal alignments
             facing = 0
+            is_diag = False
             found_face = False
             # Map dx,dy -> facing matching HouseDetail3D::RotVecY (+Z=0, -X=1, -Z=2, +X=3)
             dirs = ((0, 1, 0), (-1, 0, 1), (0, -1, 2), (1, 0, 3))
-            for dx, dy, fcode in dirs:
-                if terrain[idx(x + dx, y + dy)] == T_CANAL:
-                    facing = fcode
-                    found_face = True
-                    break
+            DIAG_ROAD_BITS = (3, 6, 9, 12)
+            # 45° pairs: (d0, d1, fcode, opp0, opp1) -> RotVecY(fcode) rotated +45° faces between d0 and d1
+            diag_pairs = (
+                ((0, 1),  (-1, 0), 0, (0, -1), (1, 0)),  # S + W -> SW (-X,+Z)
+                ((-1, 0), (0, -1), 1, (1, 0),  (0, 1)),  # W + N -> NW (-X,-Z)
+                ((0, -1), (1, 0),  2, (0, 1),  (-1, 0)), # N + E -> NE (+X,-Z)
+                ((1, 0),  (0, 1),  3, (-1, 0), (0, -1)), # E + S -> SE (+X,+Z)
+            )
+            # 1. Diagonal canal corner pair
+            for (dx0, dy0), (dx1, dy1), fcode, (ox0, oy0), (ox1, oy1) in diag_pairs:
+                if terrain[idx(x + dx0, y + dy0)] == T_CANAL and terrain[idx(x + dx1, y + dy1)] == T_CANAL:
+                    if not (terrain[idx(x + ox0, y + oy0)] == T_CANAL and terrain[idx(x + ox1, y + oy1)] == T_CANAL):
+                        facing = fcode
+                        is_diag = True
+                        found_face = True
+                        break
+            # 2. Diagonal road corner pair (at least one tile is a pure diagonal corner road)
+            if not found_face:
+                for (dx0, dy0), (dx1, dy1), fcode, (ox0, oy0), (ox1, oy1) in diag_pairs:
+                    rb0 = road_bits[idx(x + dx0, y + dy0)] & 0x0F
+                    rb1 = road_bits[idx(x + dx1, y + dy1)] & 0x0F
+                    if rb0 != 0 and rb1 != 0 and (rb0 in DIAG_ROAD_BITS or rb1 in DIAG_ROAD_BITS):
+                        if not ((road_bits[idx(x + ox0, y + oy0)] & 0x0F) != 0 and (road_bits[idx(x + ox1, y + oy1)] & 0x0F) != 0):
+                            facing = fcode
+                            is_diag = True
+                            found_face = True
+                            break
+            # 3. Single-neighbor diagonal staircase run
+            if not found_face:
+                stair_checks = (
+                    ((-1, 0), (0, 1),  12, (-1, 0), (0, 1),  3,  0),
+                    ((-1, 0), (0, -1),  9, (-1, 0), (0, -1), 6,  1),
+                    ((1, 0),  (0, -1),  3, (1, 0),  (0, -1), 12, 2),
+                    ((1, 0),  (0, 1),   6, (1, 0),  (0, 1),  9,  3),
+                )
+                for (ax, ay), (bx, by), rb_want, (p0x, p0y), (p1x, p1y), rb_pair, fcode in stair_checks:
+                    for rx, ry in ((x + ax, y + ay), (x + bx, y + by)):
+                        if not in_bounds(rx, ry):
+                            continue
+                        if (road_bits[idx(rx, ry)] & 0x0F) == rb_want:
+                            q0x, q0y = rx + p0x, ry + p0y
+                            q1x, q1y = rx + p1x, ry + p1y
+                            ok0 = in_bounds(q0x, q0y) and (road_bits[idx(q0x, q0y)] & 0x0F) == rb_pair
+                            ok1 = in_bounds(q1x, q1y) and (road_bits[idx(q1x, q1y)] & 0x0F) == rb_pair
+                            if ok0 or ok1:
+                                facing = fcode
+                                is_diag = True
+                                found_face = True
+                                break
+                    if found_face:
+                        break
+            # 4. Cardinal canal / road / 2-tile lookahead fallback
+            if not found_face:
+                for dx, dy, fcode in dirs:
+                    if terrain[idx(x + dx, y + dy)] == T_CANAL:
+                        facing = fcode
+                        found_face = True
+                        break
             if not found_face:
                 for dx, dy, fcode in dirs:
                     if road_bits[idx(x + dx, y + dy)] != 0:
@@ -1893,16 +2154,16 @@ def do_build(cache_dir, out_path):
             # Keep authentic dense urban fabric inside historic Centrum/Grachtengordel & lively outer districts
             hval = ((x * 374761393) ^ (y * 668265263)) & 0xFF
             if st == ARCH_CANAL_HOUSE:
-                if hval < 238:
+                if hval < 244:
                     building_hint[ii] = BH_OLD_GABLE
             elif st == ARCH_ZUIDAS_MODERN:
                 if lc in (4, 6) or (hval < 215):
                     building_hint[ii] = BH_HIGH_OFF if hval < 125 else BH_COMMERCIAL
             elif st == ARCH_AMSTERDAM_SCH:
-                if hval < 225:
+                if hval < 238:
                     building_hint[ii] = BH_MID_RES if lc != 6 else BH_COMMERCIAL
             elif st == ARCH_DUTCH_TOWN:
-                if hval < 210:
+                if hval < 228:
                     building_hint[ii] = BH_MID_RES if hval < 95 else BH_OLD_GABLE
             elif st == ARCH_ZAAN_TIMBER:
                 if hval < 175:
@@ -1916,27 +2177,59 @@ def do_build(cache_dir, out_path):
 
             if building_hint[ii] != 0:
                 arch_style[ii] = st
-                arch_facing[ii] = (facing & 3) | (0x80 if found_face else 0)
+                arch_facing[ii] = (facing & 3) | (AF_DIAG_FACING if is_diag else 0) | (0x80 if found_face else 0)
                 terrain[ii] = T_GRASS
                 height[ii] = 1
 
-    # Clear Dam Square open plaza immediately east of Royal Palace around National Monument
-    dam_x, dam_y = project_tile(52.3730, 4.8926)
-    for dy in range(-1, 2):
-        for dx in range(-1, 2):
-            px, py = dam_x + dx, dam_y + dy
-            if in_bounds(px, py) and (px, py) not in reserved_lm_tiles and road_bits[idx(px, py)] == 0:
-                building_hint[idx(px, py)] = 0
-
-    # Clear open plaza breathing ring around Johan Cruijff ArenA so the stadium stands out clearly
-    for lx, ly, lw, lh, lm_id, _, _ in landmark_recs:
-        if lm_id == LM_ARENA:
-            for dy in range(-2, lh + 2):
-                for dx in range(-2, lw + 2):
-                    px, py = lx + dx, ly + dy
-                    if in_bounds(px, py) and (px, py) not in reserved_lm_tiles:
-                        building_hint[idx(px, py)] = 0
-                        arch_style[idx(px, py)] = 0
+    # Stamp 16 authentic Greater Amsterdam squares (pleinen) with dedicated plaza tiles & roles
+    plaza_tiles = set()
+    for sq_id, rects, (cx, cy), lawn_rects, pond_rects, _ in SQUARES:
+        tile_set = set()
+        for rx0, ry0, rx1, ry1 in rects:
+            for py in range(ry0, ry1 + 1):
+                for px in range(rx0, rx1 + 1):
+                    if in_bounds(px, py):
+                        tile_set.add((px, py))
+        stamped = []
+        center_stamped = False
+        for px, py in sorted(tile_set):
+            ii = idx(px, py)
+            if is_water(terrain[ii]) or (road_bits[ii] & 0x0F) != 0:
+                continue
+            if (px, py) in reserved_lm_tiles or (px, py) in used_ramp_tiles or (px, py) in used_bridge_tiles:
+                continue
+            if in_schiphol(px, py) or near_industry[ii]:
+                continue
+            in_pond = any(x0 <= px <= x1 and y0 <= py <= y1 for x0, y0, x1, y1 in pond_rects)
+            in_lawn = any(x0 <= px <= x1 and y0 <= py <= y1 for x0, y0, x1, y1 in lawn_rects)
+            is_border = any((px + dx, py + dy) not in tile_set for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+            if (px, py) == (cx, cy):
+                role = PLAZA_ROLE_CENTER
+                center_stamped = True
+            elif in_pond:
+                role = PLAZA_ROLE_POND
+            elif in_lawn:
+                role = PLAZA_ROLE_LAWN
+            elif is_border:
+                role = PLAZA_ROLE_PERIM
+            else:
+                role = PLAZA_ROLE_OPEN
+            terrain[ii] = T_PLAZA
+            height[ii] = 1
+            building_hint[ii] = 0
+            arch_style[ii] = sq_id
+            arch_facing[ii] = AF_PLAZA_TILE | role
+            plaza_tiles.add((px, py))
+            stamped.append((px, py))
+        if not center_stamped and stamped:
+            best_p = min(stamped, key=lambda p: (p[0] - cx) * (p[0] - cx) + (p[1] - cy) * (p[1] - cy))
+            bii = idx(best_p[0], best_p[1])
+            arch_facing[bii] = AF_PLAZA_TILE | PLAZA_ROLE_CENTER
+        # Rokin also gets a second centerpiece at the head of the Rokin canal (Queen Wilhelmina statue)
+        if sq_id == SQ_ROKIN and stamped:
+            best_w = min(stamped, key=lambda p: (p[0] - 511) * (p[0] - 511) + (p[1] - 545) * (p[1] - 545))
+            wii = idx(best_w[0], best_w[1])
+            arch_facing[wii] = AF_PLAZA_TILE | PLAZA_ROLE_CENTER
 
     # Sanitize road_bits symmetry & reject dangling bits pointing into water/void/non-reciprocal neighbors
     for y in range(2, MAP_H - 2):
@@ -1991,13 +2284,21 @@ def do_build(cache_dir, out_path):
             bridges = [b for b in bridges if (b[0], b[1]) not in cset and (b[2], b[3]) not in cset]
 
     # Remove tiny isolated 1-tile house/grass islands & stranded 1-tile road stubs inside wide canals/rivers
-    protected_land = reserved_lm_tiles | used_ramp_tiles | {(tx, ty) for tx, ty, *_ in town_recs} | {(ix, iy) for ix, iy, _ in industry_recs}
+    protected_land = reserved_lm_tiles | used_ramp_tiles | plaza_tiles | {(tx, ty) for tx, ty, *_ in town_recs} | {(ix, iy) for ix, iy, _ in industry_recs}
+    def near_inner_zone(x, y):
+        for oy in (-1, 0, 1):
+            row_o = (y + oy) * MAP_W
+            for ox in (-1, 0, 1):
+                if inner_zone[row_o + x + ox]:
+                    return True
+        return False
+
     for _pass in range(2):
         to_water = []
         for y in range(2, MAP_H - 2):
             for x in range(2, MAP_W - 2):
                 ii = idx(x, y)
-                if is_water(terrain[ii]) or (x, y) in protected_land or inner_zone[ii]:
+                if is_water(terrain[ii]) or (x, y) in protected_land or near_inner_zone(x, y):
                     continue
                 wn = sum(1 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if is_water(terrain[idx(x + dx, y + dy)]))
                 if wn >= 3:
@@ -2019,7 +2320,7 @@ def do_build(cache_dir, out_path):
                 if adj_r == 0:
                     road_bits[ii] = 0
 
-    # Remove tiny disconnected land islands (<= 6 tiles) containing no towns, landmarks, industries, or bridge ramps
+    # Remove tiny disconnected land islands (<= 10 tiles) containing no towns, landmarks, industries, or bridge ramps
     visited = bytearray(N_TILES)
     for y in range(2, MAP_H - 2):
         for x in range(2, MAP_W - 2):
@@ -2042,8 +2343,8 @@ def do_build(cache_dir, out_path):
                         if not visited[ni] and not is_water(terrain[ni]):
                             visited[ni] = 1
                             stack.append((nx, ny))
-            if not keep and len(comp) <= 6:
-                if any(inner_zone[idx(cx, cy)] for cx, cy in comp):
+            if not keep and len(comp) <= 10:
+                if any(near_inner_zone(cx, cy) for cx, cy in comp):
                     continue
                 for cx, cy in comp:
                     ci = idx(cx, cy)
@@ -2052,29 +2353,53 @@ def do_build(cache_dir, out_path):
                     arch_style[ci] = 0
                     road_bits[ci] = 0
 
+    # Re-verify <= 2 tile max canal width inside inner_zone in case outer island cleanup bridged an adjacent harbor column
+    for _pass in range(8):
+        re_over = [
+            (x, y) for x, y in inner_water_set
+            if is_water(terrain[idx(x, y)]) and water_min_span(x, y) > 2
+        ]
+        if not re_over:
+            break
+        changed = False
+        for x, y in sorted(re_over, key=lambda p: (sum(1 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if is_water(terrain[idx(p[0] + dx, p[1] + dy)])), p[0], p[1])):
+            if is_water(terrain[idx(x, y)]) and water_min_span(x, y) > 2 and (is_simple_water_point(x, y) or can_remove_without_isolating_4nbr(x, y)):
+                if (x, y) not in used_bridge_tiles:
+                    terrain[idx(x, y)] = T_GRASS
+                    inner_water_set.discard((x, y))
+                    changed = True
+                    break
+        if not changed:
+            break
+
     # Stamp classic Dutch red brick (klinker) paving bit onto non-asphalt inner-city roads & ramps
+    # (keep modern Zuidas avenues crisp asphalt)
     for y in range(2, MAP_H - 2):
         row = y * MAP_W
         for x in range(2, MAP_W - 2):
             ii = row + x
             if (road_bits[ii] & 0x0F) != 0 and road_brick[ii] and not road_asphalt[ii]:
-                arch_facing[ii] |= AF_BRICK_ROAD
+                lat_r, lon_r = tile_to_latlon(x, y)
+                if not (52.331 <= lat_r <= 52.344 and 4.862 <= lon_r <= 4.885):
+                    arch_facing[ii] |= AF_BRICK_ROAD
 
     # 9. Coarse 64x64 district style grid for future town growth
     district_grid = bytearray(64 * 64)
+    step_dg = MAP_W // 64
     for gy in range(64):
         for gx in range(64):
-            lat_c, lon_c = tile_to_latlon(gx * 8 + 4, gy * 8 + 4)
+            lat_c, lon_c = tile_to_latlon(gx * step_dg + step_dg // 2, gy * step_dg + step_dg // 2)
             district_grid[gy * 64 + gx] = district_style_at(lat_c, lon_c)
 
     # 10. Generate 128x128 RGB minimap preview for New Game UI
     preview = bytearray(PREVIEW_W * PREVIEW_H * 3)
+    step_pv = MAP_W // PREVIEW_W
     for py in range(PREVIEW_H):
         for px in range(PREVIEW_W):
-            tx0, ty0 = px * 4, py * 4
+            tx0, ty0 = px * step_pv, py * step_pv
             r = g = b = 0
-            for oy in range(4):
-                for ox in range(4):
+            for oy in range(step_pv):
+                for ox in range(step_pv):
                     ii = idx(tx0 + ox, ty0 + oy)
                     t = terrain[ii]
                     if (road_bits[ii] & 0x0F) != 0:
@@ -2087,6 +2412,14 @@ def do_build(cache_dir, out_path):
                         cr, cg, cb = (52, 128, 174)
                     elif t == T_TREES:
                         cr, cg, cb = (56, 122, 62)
+                    elif t == T_PLAZA:
+                        role = arch_facing[ii] & 0x0F
+                        if role == PLAZA_ROLE_POND:
+                            cr, cg, cb = (84, 186, 224)
+                        elif role == PLAZA_ROLE_LAWN:
+                            cr, cg, cb = (96, 178, 84)
+                        else:
+                            cr, cg, cb = (226, 218, 196)
                     elif t == T_FIELDS:
                         cr, cg, cb = (128, 162, 82)
                     elif building_hint[ii] != 0:
@@ -2101,9 +2434,9 @@ def do_build(cache_dir, out_path):
                         cr, cg, cb = (92, 146, 82)
                     r += cr; g += cg; b += cb
             oi = (py * PREVIEW_W + px) * 3
-            preview[oi] = r >> 4
-            preview[oi + 1] = g >> 4
-            preview[oi + 2] = b >> 4
+            preview[oi] = r >> 6
+            preview[oi + 1] = g >> 6
+            preview[oi + 2] = b >> 6
 
     # 11. Serialize binary payload
     payload = bytearray()
@@ -2174,7 +2507,7 @@ def do_verify(omap_path, debug_png):
         "<4sHHHHHHHHHHHHHII14s", data[:52]
     )
     assert magic == b"OMAP" and ver == 1, (magic, ver)
-    assert w == 512 and h == 512, (w, h)
+    assert w == 1024 and h == 1024, (w, h)
     prev_off = 52
     prev_end = prev_off + pw * ph * 3
     payload = zlib.decompress(data[prev_end:prev_end + comp_len])
@@ -2212,7 +2545,7 @@ def do_verify(omap_path, debug_png):
                 assert not is_water(terrain[(ly + oy) * w + (lx + ox)]), f"Landmark {lm_id} on water!"
         landmarks.append((lx, ly, lw, lh, lm_id, facing, style))
 
-    # Render full 512x512 RGB PNG for visual inspection
+    # Render full 1024x1024 RGB PNG for visual inspection
     rgb = bytearray(w * h * 3)
     for y in range(h):
         for x in range(w):
@@ -2233,6 +2566,14 @@ def do_verify(omap_path, debug_png):
                 cr, cg, cb = (56, 152, 204)
             elif t == T_TREES:
                 cr, cg, cb = (44, 118, 54)
+            elif t == T_PLAZA:
+                role = arch_facing[ii] & 0x0F
+                if role == PLAZA_ROLE_POND:
+                    cr, cg, cb = (84, 186, 224)
+                elif role == PLAZA_ROLE_LAWN:
+                    cr, cg, cb = (96, 178, 84)
+                else:
+                    cr, cg, cb = (226, 218, 196)
             elif t == T_FIELDS:
                 cr, cg, cb = (128, 168, 84)
             elif building_hint[ii] != 0:
@@ -2364,22 +2705,141 @@ def do_verify(omap_path, debug_png):
     assert _min_len >= 6, f"Found loose road fragment of size {_min_len}!"
     assert _n_brick > 0, "Expected Dutch red brick (klinker) streets in inner city!"
 
+    # Verify all 19 dedicated real-world squares (pleinen) are present with >= 8 tiles each
+    sq_counts = collections.Counter()
+    for i in range(n):
+        if terrain[i] == T_PLAZA and (arch_facing[i] & AF_PLAZA_TILE) != 0:
+            sq_counts[arch_style[i]] += 1
+    print(f"Squares (T_PLAZA total={sum(sq_counts.values())}, count={len(sq_counts)}/{len(SQUARE_NAMES)}):")
+    for sq_id in sorted(SQUARE_NAMES.keys()):
+        cnt = sq_counts.get(sq_id, 0)
+        print(f"  sq={sq_id:2d} {SQUARE_NAMES[sq_id]:22s}: {cnt:3d} tiles")
+        assert cnt >= 8, f"Square {SQUARE_NAMES[sq_id]} (id={sq_id}) has only {cnt} tiles (< 8)!"
+
+    n_diag_houses = sum(1 for i in range(n) if building_hint[i] != 0 and (arch_facing[i] & AF_DIAG_FACING) != 0)
+    print(f"Diagonal 45° houses: {n_diag_houses}")
+    assert n_diag_houses >= 15000, f"Expected >= 15000 diagonal 45° houses, got {n_diag_houses}!"
+
+    # Verify Beursplein <-> Dam Square <-> Rokin form a continuous connected spine (Manhattan dist <= 2)
+    def _sq_coords(target_id):
+        return [(i % w, i // w) for i in range(n) if terrain[i] == T_PLAZA and (arch_facing[i] & AF_PLAZA_TILE) != 0 and arch_style[i] == target_id]
+
+    def _lm_coords(lm_rec):
+        lx, ly, lw, lh, _, _, _ = lm_rec
+        return [(lx + ox, ly + oy) for oy in range(lh) for ox in range(lw)]
+
+    def _min_manhattan(a, b):
+        return min(abs(x0 - x1) + abs(y0 - y1) for x0, y0 in a for x1, y1 in b)
+
+    dam_tiles = _sq_coords(SQ_DAM)
+    okp_tiles = _sq_coords(SQ_OUDEKERKSPLEIN)
+    d_sd = _min_manhattan(_sq_coords(SQ_STATIONSPLEIN), _sq_coords(SQ_DAMRAK))
+    d_db = _min_manhattan(_sq_coords(SQ_DAMRAK), _sq_coords(SQ_BEURSPLEIN))
+    d_bd = _min_manhattan(_sq_coords(SQ_BEURSPLEIN), dam_tiles)
+    d_dr = _min_manhattan(dam_tiles, _sq_coords(SQ_ROKIN))
+    print(f"Spine adjacency: Stationsplein<->Damrak={d_sd}, Damrak<->Beursplein={d_db}, Beursplein<->Dam={d_bd}, Dam<->Rokin={d_dr}")
+    assert d_db <= 2, f"Damrak does not connect to Beursplein (dist={d_db})!"
+    assert d_bd <= 2, f"Beursplein does not connect to Dam Square (dist={d_bd})!"
+    assert d_dr <= 2, f"Dam Square does not connect to Rokin (dist={d_dr})!"
+    bvb = [lm for lm in landmarks if lm[4] == LM_BEURS_BERLAGE]
+    assert bvb and bvb[0][2] == 3 and bvb[0][3] == 4, f"Expected 3x4 Beurs van Berlage, got {bvb}"
+    pal = [lm for lm in landmarks if lm[4] == LM_ROYAL_PALACE]
+    assert pal and pal[0][2] == 3 and pal[0][3] == 4, f"Expected 3x4 Royal Palace, got {pal}"
+    nk = [lm for lm in landmarks if lm[4] == LM_NIEUWE_KERK]
+    assert nk and nk[0][2] == 3 and nk[0][3] == 2, f"Expected 3x2 Nieuwe Kerk, got {nk}"
+    ok = [lm for lm in landmarks if lm[4] == LM_OUDE_KERK]
+    assert ok and ok[0][2] == 3 and ok[0][3] == 3, f"Expected 3x3 Oude Kerk, got {ok}"
+    d_pal_dam = _min_manhattan(_lm_coords(pal[0]), dam_tiles)
+    d_nk_dam = _min_manhattan(_lm_coords(nk[0]), dam_tiles)
+    d_ok_okp = _min_manhattan(_lm_coords(ok[0]), okp_tiles)
+    print(f"Landmark-Square adjacency: RoyalPalace<->Dam={d_pal_dam}, NieuweKerk<->Dam={d_nk_dam}, OudeKerk<->Oudekerksplein={d_ok_okp}")
+    assert d_pal_dam == 1, f"Royal Palace is not directly adjacent to Dam Square (dist={d_pal_dam})!"
+    assert d_nk_dam == 1, f"Nieuwe Kerk is not directly adjacent to Dam Square (dist={d_nk_dam})!"
+    assert d_ok_okp == 1, f"Oude Kerk is not directly adjacent to Oudekerksplein (dist={d_ok_okp})!"
+
+    # Verify all 14 iconic Zuidas highrise landmarks & dimensions
+    zuidas_ids = {
+        LM_ABN_AMRO_HQ, LM_ZUIDAS_VALLEY, LM_THE_ROCK, LM_ITO_TOWER, LM_SYMPHONY_TOWERS,
+        LM_VINOLY_TOWER, LM_WTC_AMSTERDAM, LM_UNSTUDIO_TOWER, LM_NEW_AMSTERDAM, LM_THE_EDGE,
+        LM_AKZONOBEL_HQ, LM_GERSHWIN_TOWERS, LM_BEETHOVEN_400, LM_STATION_ZUID,
+    }
+    zuidas_lms = {lm[4]: lm for lm in landmarks if lm[4] in zuidas_ids}
+    print(f"Zuidas skyline landmarks placed: {len(zuidas_lms)}/{len(zuidas_ids)}")
+    assert len(zuidas_lms) == len(zuidas_ids), f"Missing Zuidas landmarks: {zuidas_ids - set(zuidas_lms.keys())}"
+    assert zuidas_lms[LM_ABN_AMRO_HQ][2:4] == (3, 3), f"Expected 3x3 ABN AMRO HQ, got {zuidas_lms[LM_ABN_AMRO_HQ]}"
+    assert zuidas_lms[LM_ZUIDAS_VALLEY][2:4] == (3, 3), f"Expected 3x3 The Valley, got {zuidas_lms[LM_ZUIDAS_VALLEY]}"
+    assert zuidas_lms[LM_THE_ROCK][2:4] == (2, 2), f"Expected 2x2 The Rock, got {zuidas_lms[LM_THE_ROCK]}"
+    assert zuidas_lms[LM_WTC_AMSTERDAM][2:4] == (3, 2), f"Expected 3x2 WTC Amsterdam, got {zuidas_lms[LM_WTC_AMSTERDAM]}"
+    assert zuidas_lms[LM_STATION_ZUID][2:4] == (4, 1), f"Expected 4x1 Station Zuid, got {zuidas_lms[LM_STATION_ZUID]}"
+
+    # Verify Museumplein unified park (5 museum/concert landmarks) and Muntplein (2x2 De Munt)
+    mp_tiles = _sq_coords(SQ_MUSEUMPLEIN)
+    munt_tiles = _sq_coords(SQ_MUNTPLEIN)
+    assert len(mp_tiles) >= 180, f"Expected unified Museumplein >= 180 tiles, got {len(mp_tiles)}"
+    assert len(munt_tiles) >= 16, f"Expected Muntplein >= 16 tiles, got {len(munt_tiles)}"
+    lm_by_id = {lm[4]: lm for lm in landmarks}
+    for mname, lid, exp_wh in (
+        ("Rijksmuseum", LM_RIJKSMUSEUM, (6, 2)),
+        ("Van Gogh Museum", LM_VAN_GOGH, (2, 3)),
+        ("Stedelijk Museum", LM_STEDELIJK_MUSEUM, (3, 2)),
+        ("Concertgebouw", LM_CONCERTGEBOUW, (3, 2)),
+        ("Moco Museum", LM_MOCO_MUSEUM, (2, 1)),
+    ):
+        assert lid in lm_by_id and lm_by_id[lid][2:4] == exp_wh, f"{mname} mismatch: {lm_by_id.get(lid)}"
+        dm = _min_manhattan(_lm_coords(lm_by_id[lid]), mp_tiles)
+        print(f"  Museumplein adjacency {mname:18s}: dist={dm}")
+        assert dm <= 2, f"{mname} is not adjacent to Museumplein (dist={dm})!"
+    assert LM_MUNTTOREN in lm_by_id and lm_by_id[LM_MUNTTOREN][2:4] == (2, 2), f"Munttoren mismatch: {lm_by_id.get(LM_MUNTTOREN)}"
+    d_munt = _min_manhattan(_lm_coords(lm_by_id[LM_MUNTTOREN]), munt_tiles)
+    print(f"  Muntplein adjacency Munttoren       : dist={d_munt}")
+    assert d_munt == 1, f"Munttoren is not directly adjacent to Muntplein (dist={d_munt})!"
+
+    # Check House:Road balance across key inner-city districts
+    districts = [
+        ("Jordaan", 52.3690, 4.8740, 52.3790, 4.8870, True),
+        ("Grachtengordel W", 52.3650, 4.8800, 52.3760, 4.8920, True),
+        ("Centrum / Wallen", 52.3690, 4.8910, 52.3780, 4.9040, True),
+        ("De Pijp", 52.3500, 4.8840, 52.3590, 4.9060, True),
+        ("Oud-West", 52.3580, 4.8620, 52.3700, 4.8790, False),
+    ]
+    print("District House:Road balance:")
+    for dname, lat0, lon0, lat1, lon1, req in districts:
+        x_a, y_b = project_tile(lat0, lon0)
+        x_b, y_a = project_tile(lat1, lon1)
+        x_lo, x_hi = max(2, min(x_a, x_b)), min(w - 2, max(x_a, x_b))
+        y_lo, y_hi = max(2, min(y_a, y_b)), min(h - 2, max(y_a, y_b))
+        n_rd = n_hs = n_wt = n_tot = 0
+        for yy in range(y_lo, y_hi):
+            row = yy * w
+            for xx in range(x_lo, x_hi):
+                ii = row + xx
+                n_tot += 1
+                if (road_bits[ii] & 0x0F) != 0:
+                    n_rd += 1
+                elif building_hint[ii] != 0:
+                    n_hs += 1
+                elif is_water(terrain[ii]):
+                    n_wt += 1
+        hr = (n_hs / n_rd) if n_rd > 0 else 0.0
+        print(f"  {dname:18s}: roads={n_rd:4d} ({100.0*n_rd/max(1,n_tot):4.1f}%), houses={n_hs:4d} ({100.0*n_hs/max(1,n_tot):4.1f}%), water={n_wt:4d}, H:R={hr:.2f}")
+        if req:
+            assert hr >= 1.2, f"District {dname} has low House:Road ratio ({hr:.2f} < 1.2)"
+        if dname == "Centrum / Wallen":
+            assert n_rd >= 900, f"Centrum / Wallen lost street grid (roads={n_rd} < 900)"
+
     write_png_rgb(debug_png, w, h, rgb)
+    assert len(landmarks) == len(LANDMARKS), f"Expected {len(LANDMARKS)} placed landmarks, got {len(landmarks)}"
     print(f"VERIFIED OK: {omap_path} -> towns={n_town}, bridges={n_br}, landmarks={n_lm}, industries={n_ind}, debug_png={debug_png}")
-    # Also write a 4x zoomed crop of inner Amsterdam canal ring (192..320, 192..320)
+    # Also write a 1:1 320x320 crop of inner Amsterdam canal ring centered on Dam Square (352..672)
     crop_path = debug_png.replace(".png", "_centrum.png")
-    cw, ch = 160, 160
-    x0, y0 = 176, 176
-    crop = bytearray(cw * 2 * ch * 2 * 3)
+    cw, ch = 320, 320
+    x0, y0 = 352, 352
+    crop = bytearray(cw * ch * 3)
     for y in range(ch):
-        for x in range(cw):
-            si = ((y0 + y) * w + (x0 + x)) * 3
-            c = rgb[si:si + 3]
-            for oy in range(2):
-                for ox in range(2):
-                    di = (((y * 2 + oy) * (cw * 2)) + (x * 2 + ox)) * 3
-                    crop[di:di + 3] = c
-    write_png_rgb(crop_path, cw * 2, ch * 2, crop)
+        si = ((y0 + y) * w + x0) * 3
+        di = (y * cw) * 3
+        crop[di:di + cw * 3] = rgb[si:si + cw * 3]
+    write_png_rgb(crop_path, cw, ch, crop)
     print(f"CENTRUM CROP: {crop_path}")
     for tx, ty, pop, is_city, nm in towns:
         print(f"  town {nm:15s} ({tx:3d}, {ty:3d}) pop={pop} city={is_city}")

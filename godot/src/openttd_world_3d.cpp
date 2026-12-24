@@ -307,6 +307,25 @@ struct MeshData {
 		}
 	}
 
+	void rotate_range_y(size_t start_vert, const Vector3 &pivot, float yaw_rad, float scale_xz = 1.0f)
+	{
+		const float c = std::cos(yaw_rad);
+		const float s = std::sin(yaw_rad);
+		const float inv_sxz = (scale_xz > 1e-4f) ? (1.0f / scale_xz) : 1.0f;
+		for (size_t i = start_vert; i < verts.size(); i++) {
+			float dx = (verts[i].x - pivot.x) * scale_xz;
+			float dz = (verts[i].z - pivot.z) * scale_xz;
+			verts[i].x = pivot.x + dx * c - dz * s;
+			verts[i].z = pivot.z + dx * s + dz * c;
+			float nx = norms[i].x * inv_sxz;
+			float ny = norms[i].y;
+			float nz = norms[i].z * inv_sxz;
+			Vector3 rn(nx * c - nz * s, ny, nx * s + nz * c);
+			float rlen = rn.length();
+			norms[i] = (rlen > 1e-6f) ? (rn / rlen) : Vector3(0, 1, 0);
+		}
+	}
+
 	void add_prism_cone(const Vector3 &center_base, float radius_b, float radius_t, float height, int sides, const Color &col,
 		float mat_id = 0.0f, float detail_var = 0.0f, float rot_offset = 0.0f)
 	{
@@ -766,11 +785,19 @@ Color ComputeGroundColor(const Godot3DTileData &td, Godot3DClimate climate, int 
 	}
 }
 
+inline bool IsSquarePlazaTile(const Godot3DTileData &td)
+{
+	return td.tile_class == Godot3DTileClass::Clear &&
+	       (td.arch_facing & 0x10U) != 0 &&
+	       ((td.landmark_id >= 33 && td.landmark_id <= 48) || (td.landmark_id >= 67 && td.landmark_id <= 69) || td.landmark_id == 77);
+}
+
 bool IsNaturalBlendTile(const Godot3DTileData &td)
 {
 	if (td.tile_class == Godot3DTileClass::Void || td.tile_class == Godot3DTileClass::Water || td.tile_class == Godot3DTileClass::Coast) {
 		return false;
 	}
+	if (IsSquarePlazaTile(td) && (td.arch_facing & 0x04U) == 0) return false; // Keep crisp paved square edges
 	if (td.ground_kind == 3) return false; // Keep crisp farm field boundaries
 	if (td.tile_class == Godot3DTileClass::Clear || td.tile_class == Godot3DTileClass::Trees ||
 	    td.tile_class == Godot3DTileClass::Road || td.tile_class == Godot3DTileClass::Rail ||
@@ -3842,7 +3869,7 @@ void RecordChunkLifeAnchors(ChunkLifeAnchors &anchors, int tx, int ty, const God
 			float hw = static_cast<float>(td.corner_w) * OpenTTDWorld3D::HEIGHT_SCALE;
 			float he = static_cast<float>(td.corner_e) * OpenTTDWorld3D::HEIGHT_SCALE;
 			float hs = static_cast<float>(td.corner_s) * OpenTTDWorld3D::HEIGHT_SCALE;
-			bool built = td.bridge_above || td.has_road || td.has_tram || (td.rail_bits != 0);
+			bool built = td.bridge_above || td.has_road || td.has_tram || (td.rail_bits != 0) || IsSquarePlazaTile(td);
 			if (td.tile_class != Godot3DTileClass::Clear &&
 			    td.tile_class != Godot3DTileClass::Trees &&
 			    td.tile_class != Godot3DTileClass::Water &&
@@ -5818,7 +5845,7 @@ static bool IsNaturalRiverTile(const Godot3DTileData &td)
 
 static bool IsNaturalBankLandTile(const Godot3DTileData &nbr)
 {
-	if (nbr.foundation_type != 0 || nbr.has_road || nbr.has_tram || nbr.rail_bits != 0 || nbr.bridge_above) return false;
+	if (nbr.foundation_type != 0 || nbr.has_road || nbr.has_tram || nbr.rail_bits != 0 || nbr.bridge_above || IsSquarePlazaTile(nbr)) return false;
 	return nbr.tile_class == Godot3DTileClass::Clear || nbr.tile_class == Godot3DTileClass::Trees;
 }
 
@@ -6587,7 +6614,19 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 				else if (td.ground_kind == 4) { t_mat = 3.0f; t_det = 0.0f; }
 				else if (td.ground_kind == 5) { t_mat = 4.0f; t_det = 0.0f; }
 
-				if (td.tile_class == Godot3DTileClass::Station || td.tile_class == Godot3DTileClass::Depot) {
+				if (IsSquarePlazaTile(td)) {
+					Amsterdam3D::GetSquareGroundStyle(td, surf_col, t_mat, t_det);
+				} else if (td.tile_class == Godot3DTileClass::Road && !td.bridge_above) {
+					// Continue paved square stone seamlessly under roads crossing or bordering Dam/Beursplein/Rokin
+					static constexpr int kCard[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+					for (int ci = 0; ci < 4; ci++) {
+						const Godot3DTileData &nbr = get_padded(lx + kCard[ci][0], ly + kCard[ci][1]);
+						if (IsSquarePlazaTile(nbr) && (nbr.arch_facing & 0x0CU) == 0) {
+							Amsterdam3D::GetSquareGroundStyle(nbr, surf_col, t_mat, t_det);
+							break;
+						}
+					}
+				} else if (td.tile_class == Godot3DTileClass::Station || td.tile_class == Godot3DTileClass::Depot) {
 					if (td.tile_class == Godot3DTileClass::Station && td.station_kind == Godot3DStationKind::Airport && IsAirportGrassTile(td.variant)) {
 						surf_col = g_col;
 						if (td.ground_kind == 4) { t_mat = 3.0f; t_det = 0.0f; }
@@ -7245,6 +7284,11 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 				}
 			}
 
+			// Dedicated Real-World Squares / Plazas (e.g. Dam Square, Museumplein, Rembrandtplein, Nieuwmarkt)
+			if (IsSquarePlazaTile(td)) {
+				Amsterdam3D::AddSquareTile(buildings, terrain, td, tile_center, tx, ty);
+			}
+
 			// Depots (Detailed locomotive engine shed, road/tram workshop, or ship boathouse)
 			if (td.tile_class == Godot3DTileClass::Depot) {
 				AddDetailedDepot(terrain, buildings, td, tile_center);
@@ -7260,19 +7304,19 @@ void OpenTTDWorld3D::RebuildChunk(ChunkEntry &chunk)
 
 			// Town Houses (with authentic Dutch architectural styles & bespoke Amsterdam landmarks)
 			if (td.tile_class == Godot3DTileClass::House) {
+				auto h_nbr = [&](int dx, int dy) -> const Godot3DTileData & {
+					return get_padded(lx + dx, ly + dy);
+				};
 				bool handled_ams = false;
 				if (td.construction_stage >= 3) {
 					if (td.landmark_id != 0) {
 						handled_ams = Amsterdam3D::TryAddLandmark(buildings, td, tile_center);
 					}
 					if (!handled_ams && td.arch_style != 0) {
-						handled_ams = Amsterdam3D::TryAddDutchHouse(buildings, td, tile_center, tx, ty);
+						handled_ams = Amsterdam3D::TryAddDutchHouse(buildings, td, tile_center, tx, ty, h_nbr);
 					}
 				}
 				if (!handled_ams) {
-					auto h_nbr = [&](int dx, int dy) -> const Godot3DTileData & {
-						return get_padded(lx + dx, ly + dy);
-					};
 					AddHouseArchitecture(buildings, terrain, td, this->meta.climate, tile_center, tx, ty, x0, z0, h_nbr);
 				}
 			}

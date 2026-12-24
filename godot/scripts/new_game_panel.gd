@@ -285,9 +285,9 @@ func _build_amsterdam_card() -> PanelContainer:
 	var chips := HBoxContainer.new()
 	chips.add_theme_constant_override("separation", 6)
 	vb.add_child(chips)
-	chips.add_child(_build_badge("512×512", Color(0.14, 0.22, 0.32, 0.9), Color(0.84, 0.92, 1.0, 1.0)))
+	chips.add_child(_build_badge("1024×1024", Color(0.14, 0.22, 0.32, 0.9), Color(0.84, 0.92, 1.0, 1.0)))
 	chips.add_child(_build_badge("OSM Streets", Color(0.14, 0.22, 0.32, 0.9), Color(0.84, 0.92, 1.0, 1.0)))
-	chips.add_child(_build_badge("20 Landmarks", Color(0.14, 0.22, 0.32, 0.9), Color(0.84, 0.92, 1.0, 1.0)))
+	chips.add_child(_build_badge("45 Landmarks", Color(0.14, 0.22, 0.32, 0.9), Color(0.84, 0.92, 1.0, 1.0)))
 	chips.add_child(_build_badge("15 Towns", Color(0.14, 0.22, 0.32, 0.9), Color(0.84, 0.92, 1.0, 1.0)))
 
 	var desc := Label.new()
@@ -348,11 +348,11 @@ func _build_amsterdam_card() -> PanelContainer:
 	_ams_start_btn.pressed.connect(func() -> void:
 		if openttd == null:
 			return
-		var ok: bool = openttd.start_preset_map("amsterdam_512", _ams_year, _ams_ind_density)
+		var ok: bool = openttd.start_preset_map("amsterdam_1024", _ams_year, _ams_ind_density)
 		if ok:
 			close_panel()
 		else:
-			_ams_status_lbl.text = "Could not find maps/amsterdam_512.omap."
+			_ams_status_lbl.text = "Could not find maps/amsterdam_1024.omap."
 	)
 	vb.add_child(_ams_start_btn)
 	return card
@@ -506,7 +506,7 @@ func _sync_chips(btns: Array[Button], vals: Array, active_val: int) -> void:
 func _ensure_preview_loaded() -> void:
 	if _preview_loaded or openttd == null or _ams_preview_rect == null:
 		return
-	var img: Image = openttd.get_preset_map_preview("amsterdam_512")
+	var img: Image = openttd.get_preset_map_preview("amsterdam_1024")
 	if img != null and not img.is_empty():
 		_ams_preview_rect.texture = ImageTexture.create_from_image(img)
 		_preview_loaded = true

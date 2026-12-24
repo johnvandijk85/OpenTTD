@@ -53,6 +53,7 @@ static constexpr uint8_t OT_RIVER   = 2;
 static constexpr uint8_t OT_CANAL   = 3;
 static constexpr uint8_t OT_TREES   = 4;
 static constexpr uint8_t OT_FIELDS  = 5;
+static constexpr uint8_t OT_PLAZA   = 7;
 
 static constexpr uint8_t RB_FLAG_HIGHWAY = 0x10;
 static constexpr uint8_t RB_FLAG_URBAN   = 0x20;
@@ -276,7 +277,7 @@ bool LoadOmapFile(const std::string &preset_id, OmapData &out, bool preview_only
 
 uint8_t PresetNumericIdFromString(const std::string &id)
 {
-	if (id == "amsterdam_512") return 1;
+	if (id == "amsterdam_1024" || id == "amsterdam_512") return 1;
 	return 0;
 }
 
@@ -292,7 +293,7 @@ HouseID ChooseLandmarkBaseHouse(uint8_t w, uint8_t h, uint8_t lm_id)
 		return 0x07;
 	}
 	if (lm_id == 3) return 0x09;  // National Monument -> Statue
-	if (lm_id == 7 || lm_id == 13) return 0x00; // A'DAM / Rembrandt Tower -> Tall office block
+	if (lm_id == 7 || lm_id == 13 || lm_id == 56 || lm_id == 57) return 0x00; // A'DAM / Rembrandt / Mondriaan / Breitner Tower -> Tall office block
 	if (lm_id == 20) return 0x19; // Zaanse Windmill -> Cottage
 	return 0x1F; // Theatre / cultural landmark fallback (1x1)
 }
@@ -431,12 +432,12 @@ PresetMapOverlay &GetPresetMapOverlay()
 std::vector<PresetMapDescriptor> GetPresetMapCatalog()
 {
 	PresetMapDescriptor ams;
-	ams.id = "amsterdam_512";
+	ams.id = "amsterdam_1024";
 	ams.name = "Amsterdam & Surroundings";
-	ams.subtitle = "512x512 · Real OSM Streets & Canals";
-	ams.description = "Explore Greater Amsterdam from Dam Square and the Grachtengordel to Haarlem, Zaandam, Purmerend, Almere, Amstelveen, and Schiphol — featuring 20 custom 3D landmarks, Dutch canal houses, and space ready for rail, tram, metro, and airport lines.";
-	ams.size_x = 512;
-	ams.size_y = 512;
+	ams.subtitle = "1024x1024 · Real OSM Streets & Canals";
+	ams.description = "Explore Greater Amsterdam from Dam Square and the Grachtengordel to Haarlem, Zaandam, Purmerend, Almere, Amstelveen, and Schiphol — featuring 38 custom 3D landmarks, 18 real squares, Dutch canal houses, and space ready for rail, tram, metro, and airport lines.";
+	ams.size_x = 1024;
+	ams.size_y = 1024;
 	ams.default_year = 1990;
 	ams.numeric_id = 1;
 	ams.available = !ResolvePresetMapPath(ams.id).empty();
@@ -463,11 +464,17 @@ bool LoadPresetMapPreviewRGBA(const std::string &preset_id, int32_t &out_w, int3
 
 bool RequestPresetMapNewGame(const std::string &preset_id, int32_t start_year, int32_t industry_density)
 {
-	if (ResolvePresetMapPath(preset_id).empty()) return false;
+	OmapData hdr;
+	if (!LoadOmapFile(preset_id, hdr, true)) return false;
+	auto dim_to_log2 = [](uint16_t dim) -> uint8_t {
+		uint8_t l = 6;
+		while ((1u << l) < dim && l < 12) l++;
+		return l;
+	};
 	_pending_preset_id = preset_id;
 	_settings_newgame.game_creation.landscape = LandscapeType::Temperate;
-	_settings_newgame.game_creation.map_x = 9; // 512
-	_settings_newgame.game_creation.map_y = 9; // 512
+	_settings_newgame.game_creation.map_x = dim_to_log2(hdr.width);
+	_settings_newgame.game_creation.map_y = dim_to_log2(hdr.height);
 	_settings_newgame.game_creation.starting_year = TimerGameCalendar::Year{std::clamp(start_year, 1950, 2050)};
 	_settings_newgame.construction.freeform_edges = true;
 	_settings_newgame.difficulty.industry_density = static_cast<IndustryDensity>(std::clamp(industry_density, 0, 5));
@@ -545,6 +552,15 @@ bool GeneratePresetWorldById(const std::string &preset_id)
 			} else if (t == OT_FIELDS) {
 				SetTileHeight(tile, std::max<uint8_t>(1, h));
 				MakeClear(tile, ClearGround::Fields, static_cast<uint>(SimpleHash(x, y) % 5));
+			} else if (t == OT_PLAZA) {
+				SetTileHeight(tile, 1);
+				MakeClear(tile, ClearGround::Grass, 3);
+				uint8_t sq_id = omap.arch_style[i];
+				uint8_t lm_code = (sq_id >= 1 && sq_id <= 16) ? static_cast<uint8_t>(32u + sq_id)
+				                : ((sq_id >= 17 && sq_id <= 19) ? static_cast<uint8_t>(50u + sq_id)
+				                : ((sq_id == 20) ? uint8_t{77} : uint8_t{33}));
+				PresetTileMeta pm{ 0, lm_code, static_cast<uint8_t>(omap.arch_facing[i] | 0x10U) };
+				ov.SetTileMeta(tile, pm);
 			} else {
 				SetTileHeight(tile, std::max<uint8_t>(1, h));
 				MakeClear(tile, ClearGround::Grass, 3);
@@ -705,21 +721,15 @@ bool GeneratePresetWorldById(const std::string &preset_id)
 			}
 		}
 
+		bool is_modern_lm = (lm.landmark_id == 7 || lm.landmark_id == 8 || lm.landmark_id == 9 ||
+		                     lm.landmark_id == 10 || lm.landmark_id == 18 ||
+		                     (lm.landmark_id >= 49 && lm.landmark_id <= 57) ||
+		                     lm.landmark_id == 62 || lm.landmark_id == 65 || lm.landmark_id == 66 ||
+		                     (lm.landmark_id >= 70 && lm.landmark_id <= 75));
+		uint8_t age_y = is_modern_lm ? 5 : 85;
 		bool placed = false;
-		if (lm.w == 2 && lm.h == 1) {
-			/* Two adjacent 1x1 protected HouseIDs; mark secondary tile with bit 6 so 3D emits 2x1 landmark once! */
-			bool a = PlacePresetHouse(t, north, 0x1F, static_cast<uint8_t>(SimpleHash(lm.tx, lm.ty) & 0xFF), 60, true);
-			bool b = PlacePresetHouse(t, TileXY(lm.tx + 1, lm.ty), 0x1F, static_cast<uint8_t>(SimpleHash(lm.tx + 1, lm.ty) & 0xFF), 60, true);
-			placed = a && b;
-			if (placed) {
-				PresetTileMeta m0{ lm.arch_style, lm.landmark_id, static_cast<uint8_t>((lm.facing & 3) | 0x80) };
-				PresetTileMeta m1{ lm.arch_style, lm.landmark_id, static_cast<uint8_t>((lm.facing & 3) | 0xC0) };
-				ov.SetTileMeta(north, m0);
-				ov.SetTileMeta(TileXY(lm.tx + 1, lm.ty), m1);
-			}
-		} else {
+		if ((lm.w == 2 && lm.h == 2) || (lm.w == 1 && lm.h == 2) || (lm.w == 1 && lm.h == 1)) {
 			HouseID hid = ChooseLandmarkBaseHouse(lm.w, lm.h, lm.landmark_id);
-			uint8_t age_y = (lm.landmark_id == 10 || lm.landmark_id == 18 || lm.landmark_id == 7 || lm.landmark_id == 8 || lm.landmark_id == 9) ? 5 : 85;
 			placed = PlacePresetHouse(t, north, hid, static_cast<uint8_t>(SimpleHash(lm.tx, lm.ty) & 0xFF), age_y, true);
 			if (placed) {
 				for (uint8_t oy = 0; oy < lm.h; oy++) {
@@ -727,6 +737,23 @@ bool GeneratePresetWorldById(const std::string &preset_id)
 						uint8_t sub_flag = (ox == 0 && oy == 0) ? 0x80 : 0xC0;
 						PresetTileMeta pm{ lm.arch_style, lm.landmark_id, static_cast<uint8_t>((lm.facing & 3) | sub_flag) };
 						ov.SetTileMeta(TileXY(lm.tx + ox, lm.ty + oy), pm);
+					}
+				}
+			}
+		} else {
+			/* Generalized multi-tile footprint (e.g. 2x1 landmarks & monumental 6x2 Amsterdam Centraal Station):
+			 * place protected 1x1 houses across the footprint and mark secondary subtiles with bit 6 (0xC0). */
+			HouseID sub_hid = is_modern_lm ? 0x00 : 0x1F;
+			placed = true;
+			for (uint8_t oy = 0; oy < lm.h; oy++) {
+				for (uint8_t ox = 0; ox < lm.w; ox++) {
+					TileIndex st = TileXY(lm.tx + ox, lm.ty + oy);
+					if (!PlacePresetHouse(t, st, sub_hid, static_cast<uint8_t>(SimpleHash(lm.tx + ox, lm.ty + oy) & 0xFF), age_y, true)) {
+						placed = false;
+					} else {
+						uint8_t sub_flag = (ox == 0 && oy == 0) ? 0x80 : 0xC0;
+						PresetTileMeta pm{ lm.arch_style, lm.landmark_id, static_cast<uint8_t>((lm.facing & 3) | sub_flag) };
+						ov.SetTileMeta(st, pm);
 					}
 				}
 			}
@@ -738,7 +765,7 @@ bool GeneratePresetWorldById(const std::string &preset_id)
 		for (uint32_t x = 2; x < W - 2; x++) {
 			size_t i = static_cast<size_t>(y) * W + x;
 			uint8_t hint = omap.building_hint[i];
-			if (hint == 0) continue;
+			if (hint == 0 || omap.terrain[i] == OT_PLAZA) continue;
 			TileIndex tile = TileXY(x, y);
 			if (!IsTileType(tile, TileType::Clear)) continue;
 			Town *t = find_nearest_town(x, y);
