@@ -303,6 +303,34 @@ func _process(_delta: float) -> bool:
 		sf = 0
 	elif stage == 36 and sf >= 24:
 		_save_shot("35_south_vu_vumc_hourglass_bijlmer.png")
+		# 36..37: Authentic Damrak street & waterfront close-ups (v17)
+		# East waterfront "De Dansende Huisjes" leaning across the Damrak canal & boat piers
+		world_3d.jump_to_tile(541, 485)
+		world_3d.set_camera_angles(215.0, 22.0, 13.0)
+		stage = 37
+		sf = 0
+	elif stage == 37 and sf >= 24:
+		_save_shot("36_damrak_dancing_houses_waterfront.png")
+		# West Damrak Boulevard: De Utrecht, Damrak 70 C&A/Beurspassage, Damrak 74-80 Arcade, striped awnings
+		world_3d.jump_to_tile(528, 493)
+		world_3d.set_camera_angles(35.0, 24.0, 16.0)
+		stage = 38
+		sf = 0
+	elif stage == 38 and sf >= 24:
+		_save_shot("37_damrak_west_boulevard_beurs.png")
+		# 38..39: Full Overhoeks Waterfront & Campus Skyline (v18, id=210..225 + OverhoeksWaterfront style)
+		world_3d.jump_to_tile(555, 412)
+		world_3d.set_camera_angles(300.0, 22.0, 26.0)
+		stage = 39
+		sf = 0
+	elif stage == 39 and sf >= 24:
+		_save_shot("38_overhoeks_skyline_from_ij.png")
+		world_3d.jump_to_tile(554, 405)
+		world_3d.set_camera_angles(35.0, 26.0, 24.0)
+		stage = 40
+		sf = 0
+	elif stage == 40 and sf >= 24:
+		_save_shot("39_overhoeks_campus_strip_closeup.png")
 		# Verify world pick works cleanly on Amsterdam
 		var pick: Dictionary = world_3d.raycast_screen(Vector2(subvp.size) * 0.5)
 		print("AMS_PICK:", pick)

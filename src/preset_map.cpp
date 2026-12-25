@@ -337,6 +337,9 @@ uint8_t ChooseHouseAgeYears(uint8_t arch_style, uint32_t rnd)
 		case 3: return static_cast<uint8_t>(55 + (rnd % 35)); // 19th-century Dutch Townhouse
 		case 4: return static_cast<uint8_t>(rnd % 8);         // Modern Zuidas (Era 3)
 		case 6: return static_cast<uint8_t>(70 + (rnd % 45)); // Historic Zaanstreek
+		case 7: return static_cast<uint8_t>(90 + (rnd % 40)); // 17th-century Damrak Dancing Houses
+		case 8: return static_cast<uint8_t>(60 + (rnd % 35)); // 19th-century Damrak Grand Boulevard
+		case 9: return static_cast<uint8_t>(rnd % 8);         // Contemporary Overhoeks Waterfront
 		default: return static_cast<uint8_t>(12 + (rnd % 30));
 	}
 }
@@ -734,7 +737,9 @@ bool GeneratePresetWorldById(const std::string &preset_id)
 		                     (lm.landmark_id >= 174 && lm.landmark_id <= 177) ||
 		                     (lm.landmark_id >= 180 && lm.landmark_id <= 189) ||
 		                     (lm.landmark_id >= 191 && lm.landmark_id <= 195) ||
-		                     (lm.landmark_id >= 198 && lm.landmark_id <= 205));
+		                     (lm.landmark_id >= 198 && lm.landmark_id <= 205) ||
+		                     (lm.landmark_id >= 210 && lm.landmark_id <= 217) ||
+		                     (lm.landmark_id >= 220 && lm.landmark_id <= 225));
 		uint8_t age_y = is_modern_lm ? 5 : 85;
 		bool placed = false;
 		if ((lm.w == 2 && lm.h == 2) || (lm.w == 1 && lm.h == 2) || (lm.w == 1 && lm.h == 1)) {

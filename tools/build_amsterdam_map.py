@@ -147,10 +147,14 @@ SQUARE_NAMES = {
 }
 
 # Real OSM Damrak connector (Beursplein <-> Dam Square), Damrak boulevard (Stationsplein <-> Beursplein), and Rokin corridor
+_DAMRAK_EAST_WATER_EDGE = {
+    479: 544, 480: 543, 481: 543, 482: 543, 483: 543,
+    484: 542, 485: 541, 486: 539, 487: 538, 488: 537, 489: 537, 490: 537, 491: 532,
+}
 DAMRAK_RECTS = [
     (545, 468, 551, 478), # Stationsplein-to-Damrak bridgehead across Open Havenfront
 ] + [
-    (round(543.0 - (y - 479) * (14.0 / 13.0)) - 2, y, round(543.0 - (y - 479) * (14.0 / 13.0)) + 2, y)
+    (round(543.0 - (y - 479) * (14.0 / 13.0)) - 2, y, _DAMRAK_EAST_WATER_EDGE[y], y)
     for y in range(479, 492)
 ] + [
     (526, 492, 530, 496), # Beurs van Berlage west forecourt connecting directly into Beursplein (y=497)
@@ -206,6 +210,9 @@ ARCH_DUTCH_TOWN     = 3
 ARCH_ZUIDAS_MODERN  = 4
 ARCH_DUTCH_SUBURB   = 5
 ARCH_ZAAN_TIMBER    = 6
+ARCH_DAMRAK_DANCING = 7
+ARCH_DAMRAK_BOULEVARD = 8
+ARCH_OVERHOEKS = 9
 
 # Building hints
 BH_NONE       = 0
@@ -391,6 +398,28 @@ LM_BAJESKWARTIER      = 202
 LM_MILLENNIUM_TOWER   = 203
 LM_CRYSTAL_TOWER      = 204
 LM_ING_CEDAR          = 205
+# 206..209: Damrak West Boulevard Hero Buildings (v17)
+LM_DE_UTRECHT          = 206
+LM_DAMRAK_CA_PASSAGE   = 207
+LM_DAMRAK_GRAND_ARCADE = 208
+LM_DAMRAK_HOTEL_BLOCK  = 209
+# 210..225: Overhoeks Waterfront & Campus Buildings (v18)
+LM_OVERHOEKS_Y_TOWERS    = 210
+LM_OVERHOEKS_DE_WILLEM   = 211
+LM_OVERHOEKS_DE_JAKOBA   = 212
+LM_OVERHOEKS_DE_EUROPA   = 213
+LM_OVERHOEKS_DE_GRIET    = 214
+LM_OVERHOEKS_DE_LOEK     = 215
+LM_OVERHOEKS_BOLD        = 216
+LM_THIS_IS_HOLLAND       = 217
+LM_GROOT_LAB_ALAB        = 218
+LM_CLINK_NOORD           = 219
+LM_OVERHOEKS_PAVILION    = 220
+LM_OVERHOEKS_THE_GRID    = 221
+LM_OVERHOEKS_BINNEN_DOK  = 222
+LM_OVERHOEKS_DE_KADE     = 223
+LM_OVERHOEKS_NOORDKAAP   = 224
+LM_OVERHOEKS_BADHUISKADE = 225
 
 # Temperate IndustryTypes (verified from src/table/build_industry.h)
 IT_POWER_STATION = 1
@@ -607,6 +636,28 @@ LANDMARKS = [
     ("Millennium Tower",        52.3886, 4.8414, 2, 2, LM_MILLENNIUM_TOWER,    0, ARCH_ZUIDAS_MODERN),
     ("Crystal Tower",           52.3878, 4.8398, 2, 2, LM_CRYSTAL_TOWER,       0, ARCH_ZUIDAS_MODERN),
     ("ING Cedar Bijlmer",       52.3156, 4.9488, 3, 2, LM_ING_CEDAR,           0, ARCH_ZUIDAS_MODERN),
+    # 4 Damrak West Boulevard Hero Buildings (206..209, v17)
+    ("Gebouw De Utrecht",       52.37618, 4.89612, 2, 2, LM_DE_UTRECHT,          3, ARCH_DAMRAK_BOULEVARD),
+    ("Damrak 70 Beurspassage",  52.37526, 4.89463, 2, 3, LM_DAMRAK_CA_PASSAGE,   0, ARCH_DAMRAK_BOULEVARD),
+    ("Damrak 74-80 Arcade",     52.37457, 4.89426, 2, 2, LM_DAMRAK_GRAND_ARCADE, 3, ARCH_DAMRAK_BOULEVARD),
+    ("Damrak 18-26 Hotel",      52.37664, 4.89688, 2, 2, LM_DAMRAK_HOTEL_BLOCK,  3, ARCH_DAMRAK_BOULEVARD),
+    # 16 Real-World Overhoeks Waterfront & Campus Buildings (210..225, v18)
+    ("Y-Towers Overhoeks",      52.38546, 4.90458, 2, 2, LM_OVERHOEKS_Y_TOWERS,    0, ARCH_OVERHOEKS),
+    ("De Willem Overhoeks",     52.38471, 4.89996, 2, 2, LM_OVERHOEKS_DE_WILLEM,   0, ARCH_OVERHOEKS),
+    ("De Jakoba Overhoeks",     52.38568, 4.89962, 2, 2, LM_OVERHOEKS_DE_JAKOBA,   0, ARCH_OVERHOEKS),
+    ("De Europa Overhoeks",     52.38638, 4.89927, 2, 2, LM_OVERHOEKS_DE_EUROPA,   0, ARCH_OVERHOEKS),
+    ("De Griet Overhoeks",      52.38711, 4.89911, 2, 2, LM_OVERHOEKS_DE_GRIET,    0, ARCH_OVERHOEKS),
+    ("De Loek Overhoeks",       52.38800, 4.89876, 2, 2, LM_OVERHOEKS_DE_LOEK,     0, ARCH_OVERHOEKS),
+    ("Bold Amsterdam",          52.38776, 4.90062, 2, 2, LM_OVERHOEKS_BOLD,        0, ARCH_OVERHOEKS),
+    ("This is Holland",         52.38435, 4.90155, 2, 2, LM_THIS_IS_HOLLAND,       0, ARCH_OVERHOEKS),
+    ("Groot Laboratorium A Lab",52.38553, 4.90312, 2, 2, LM_GROOT_LAB_ALAB,        0, ARCH_OVERHOEKS),
+    ("ClinkNOORD Shell Lab",    52.38484, 4.90346, 2, 1, LM_CLINK_NOORD,           0, ARCH_OVERHOEKS),
+    ("The Pavilion & Garden",   52.38643, 4.90050, 2, 2, LM_OVERHOEKS_PAVILION,    0, ARCH_OVERHOEKS),
+    ("The Grid Overhoeks",      52.38699, 4.89993, 2, 2, LM_OVERHOEKS_THE_GRID,    0, ARCH_OVERHOEKS),
+    ("Binnen Dok Overhoeks",    52.38664, 4.90219, 2, 2, LM_OVERHOEKS_BINNEN_DOK,  0, ARCH_OVERHOEKS),
+    ("De Kade Het Dok West",    52.38772, 4.89957, 2, 2, LM_OVERHOEKS_DE_KADE,     0, ARCH_OVERHOEKS),
+    ("Noordkaap Overhoeks",     52.38850, 4.90005, 2, 2, LM_OVERHOEKS_NOORDKAAP,   0, ARCH_OVERHOEKS),
+    ("Badhuiskade Campus East", 52.38674, 4.90431, 2, 2, LM_OVERHOEKS_BADHUISKADE, 0, ARCH_OVERHOEKS),
 ]
 
 MAGERE_BRUG_LATLON = (52.3636, 4.9024)
@@ -2511,6 +2562,58 @@ def do_build(cache_dir, out_path):
             wii = idx(best_w[0], best_w[1])
             arch_facing[wii] = AF_PLAZA_TILE | PLAZA_ROLE_CENTER
 
+    # Damrak Authentic Street Facades Pass (v17):
+    # 1) East waterfront "De Dansende Huisjes aan het Damrak" (facing NW directly across Damrak canal water)
+    for py in range(479, 491):
+        wx_list = [x for x in range(535, 549) if is_water(terrain[idx(x, py)])]
+        if not wx_list:
+            continue
+        wx_e = max(wx_list)
+        for ox in (1, 2):
+            px = wx_e + ox
+            ii = idx(px, py)
+            if (not is_water(terrain[ii]) and (road_bits[ii] & 0x0F) == 0 and terrain[ii] != T_PLAZA
+                    and (px, py) not in reserved_lm_tiles and (px, py) not in used_ramp_tiles and (px, py) not in used_bridge_tiles):
+                terrain[ii] = T_GRASS
+                height[ii] = 1
+                building_hint[ii] = BH_OLD_GABLE
+                arch_style[ii] = ARCH_DAMRAK_DANCING
+                arch_facing[ii] = 1 | AF_DIAG_FACING | 0x80
+
+    # 2) West Damrak Boulevard (Damrak 6-98, facing East/SE onto Damrak & Beursplein)
+    for py in range(477, 510):
+        corridor_x = [
+            x for x in range(516, 548)
+            if terrain[idx(x, py)] == T_PLAZA and arch_style[idx(x, py)] in (SQ_DAMRAK, SQ_BEURSPLEIN)
+        ]
+        if corridor_x:
+            x_west = min(corridor_x)
+        else:
+            x_west = (round(543.0 - (py - 479) * (14.0 / 13.0)) - 2) if py < 492 else 526
+        while x_west > 514 and (road_bits[idx(x_west - 1, py)] & 0x0F) != 0:
+            x_west -= 1
+        for ox in (1, 2):
+            px = x_west - ox
+            ii = idx(px, py)
+            if (not is_water(terrain[ii]) and (road_bits[ii] & 0x0F) == 0 and terrain[ii] != T_PLAZA
+                    and (px, py) not in reserved_lm_tiles and (px, py) not in used_ramp_tiles and (px, py) not in used_bridge_tiles):
+                terrain[ii] = T_GRASS
+                height[ii] = 1
+                building_hint[ii] = BH_COMMERCIAL
+                arch_style[ii] = ARCH_DAMRAK_BOULEVARD
+                is_d = (479 <= py <= 491) or (503 <= py <= 509)
+                arch_facing[ii] = 3 | (AF_DIAG_FACING if is_d else 0) | 0x80
+
+    # Overhoeks Waterfront Architecture Pass (v18):
+    # Assign contemporary Dutch Overhoeks waterfront style to all infill houses across the peninsula
+    # while preserving the open green Schegpark/Oeverpark wedge (where building_hint == 0).
+    for py in range(390, 427):
+        for px in range(540, 577):
+            ii = idx(px, py)
+            if (building_hint[ii] != 0 and terrain[ii] != T_PLAZA and not is_water(terrain[ii])
+                    and (road_bits[ii] & 0x0F) == 0 and (px, py) not in reserved_lm_tiles):
+                arch_style[ii] = ARCH_OVERHOEKS
+
     # Sanitize road_bits symmetry & reject dangling bits pointing into water/void/non-reciprocal neighbors
     for y in range(2, MAP_H - 2):
         for x in range(2, MAP_W - 2):
@@ -3105,6 +3208,48 @@ def do_verify(omap_path, debug_png):
             max_ext_disp = mdist
         assert mdist <= 12, f"{rec[0]} displaced too far from GPS ({tx},{ty}) -> ({lx},{ly}), dist={mdist}!"
     print(f"All 100 new Amsterdam buildings (106..205) verified within <= 12 tiles of exact GPS target (max={max_ext_disp})!")
+
+    # Verify Damrak authentic street facades & 4 hero boulevard landmarks (206..209)
+    damrak_spec = {rec[5]: rec for rec in LANDMARKS if 206 <= rec[5] <= 209}
+    assert len(damrak_spec) == 4, f"Expected 4 Damrak hero landmarks, got {len(damrak_spec)}"
+    for lid, rec in sorted(damrak_spec.items()):
+        assert lid in lm_by_id, f"Missing Damrak landmark {rec[0]} (id={lid})!"
+        tx, ty = project_tile(rec[1], rec[2])
+        lx, ly, lw, lh, _, _, _ = lm_by_id[lid]
+        assert (lw, lh) == (rec[3], rec[4]), f"Size mismatch for {rec[0]}: {(lw, lh)} != {(rec[3], rec[4])}"
+        mdist = abs(lx - tx) + abs(ly - ty)
+        assert mdist <= 4, f"{rec[0]} displaced too far from Damrak GPS ({tx},{ty}) -> ({lx},{ly}), dist={mdist}!"
+    n_dance = sum(1 for i in range(w * h) if arch_style[i] == ARCH_DAMRAK_DANCING and building_hint[i] != 0)
+    n_blvd = sum(1 for i in range(w * h) if arch_style[i] == ARCH_DAMRAK_BOULEVARD and building_hint[i] != 0)
+    print(f"Damrak facades: DancingHouses={n_dance}, WestBoulevard={n_blvd}, hero_landmarks=4/4")
+    assert n_dance >= 18, f"Expected >= 18 Damrak Dancing Houses tiles, got {n_dance}"
+    assert n_blvd >= 35, f"Expected >= 35 Damrak West Boulevard tiles, got {n_blvd}"
+    stray_damrak = 0
+    for py in range(481, 491):
+        dam_x = [x for x in range(525, 546) if terrain[py * w + x] == T_PLAZA and arch_style[py * w + x] == SQ_DAMRAK]
+        wat_x = [x for x in range(535, 548) if is_water(terrain[py * w + x])]
+        if dam_x and wat_x:
+            for xx in range(max(dam_x) + 1, min(wat_x)):
+                if building_hint[py * w + xx] != 0:
+                    stray_damrak += 1
+    assert stray_damrak == 0, f"Found {stray_damrak} stray blocking houses between SQ_DAMRAK and water!"
+
+    # Verify all 16 Overhoeks landmarks (210..225) and waterfront residential infill style
+    oh_spec = {rec[5]: rec for rec in LANDMARKS if 210 <= rec[5] <= 225}
+    assert len(oh_spec) == 16, f"Expected 16 Overhoeks landmarks, got {len(oh_spec)}"
+    max_oh_disp = 0
+    for lid, rec in sorted(oh_spec.items()):
+        assert lid in lm_by_id, f"Missing Overhoeks landmark {rec[0]} (id={lid})!"
+        tx, ty = project_tile(rec[1], rec[2])
+        lx, ly, lw, lh, _, _, _ = lm_by_id[lid]
+        assert (lw, lh) == (rec[3], rec[4]), f"Size mismatch for {rec[0]}: {(lw, lh)} != {(rec[3], rec[4])}"
+        mdist = abs(lx - tx) + abs(ly - ty)
+        if mdist > max_oh_disp:
+            max_oh_disp = mdist
+        assert mdist <= 4, f"{rec[0]} displaced too far from Overhoeks GPS ({tx},{ty}) -> ({lx},{ly}), dist={mdist}!"
+    n_oh = sum(1 for i in range(w * h) if arch_style[i] == ARCH_OVERHOEKS and building_hint[i] != 0)
+    print(f"Overhoeks: landmarks=16/16 (max_disp={max_oh_disp}), waterfront_infill={n_oh}")
+    assert n_oh >= 250, f"Expected >= 250 Overhoeks waterfront infill tiles, got {n_oh}"
 
     # Check House:Road balance across key inner-city districts
     districts = [

@@ -241,8 +241,8 @@ struct Godot3DTileData {
 	uint8_t lock_part = 0;
 	uint8_t house_era = 0;   ///< 0=pre-1955, 1=1955-1974, 2=1975-1999, 3=2000+
 	uint8_t house_style = 0; ///< Synchronized random bits across multi-tile buildings
-	uint8_t arch_style = 0;  ///< Godot3DArchStyle (0=default, 1..6=Dutch styles)
-	uint8_t landmark_id = 0; ///< Godot3DLandmarkKind (0=none, 1..21=Amsterdam landmarks, 33..48, 67..69, 77, 100..105=squares/parks, 49..66, 70..76, 78..99=extended landmarks, 106..205=extended Amsterdam 100 buildings)
+	uint8_t arch_style = 0;  ///< Godot3DArchStyle (0=default, 1..9=Dutch/Damrak/Overhoeks styles)
+	uint8_t landmark_id = 0; ///< Godot3DLandmarkKind (0=none, 1..21=Amsterdam landmarks, 33..48, 67..69, 77, 100..105=squares/parks, 49..66, 70..76, 78..99=extended landmarks, 106..205=extended Amsterdam 100 buildings, 206..209=Damrak hero buildings, 210..225=Overhoeks buildings)
 	uint8_t arch_facing = 0; ///< bits 0..1 = facade dir, bit 2 (0x04) = +45° diagonal house facing, bit 4 (0x10) = plaza tile (bits 0..3 = role), bit 5 (0x20) = brick road, bit 6 = landmark subtile, bit 7 = facing valid
 	uint16_t extra_id = 0;
 	uint32_t owner_rgb = 0x909090u;
@@ -798,6 +798,9 @@ enum class Godot3DArchStyle : uint8_t {
 	ZuidasModern = 4,
 	DutchSuburbRow = 5,
 	ZaanTimber = 6,
+	DamrakDancingHouses = 7,
+	DamrakBoulevard = 8,
+	OverhoeksWaterfront = 9,
 };
 
 enum class Godot3DLandmarkKind : uint8_t {
@@ -975,6 +978,28 @@ enum class Godot3DLandmarkKind : uint8_t {
 	MillenniumTower = 203,
 	CrystalTower = 204,
 	IngCedarBijlmer = 205,
+	// 206..209: Damrak West Boulevard Hero Buildings (v17)
+	GebouwDeUtrecht = 206,
+	DamrakBeurspassageCA = 207,
+	DamrakGrandArcade = 208,
+	DamrakNorthHotelBlock = 209,
+	// 210..225: Overhoeks Waterfront & Campus Buildings (v18)
+	OverhoeksYTowers = 210,
+	OverhoeksDeWillem = 211,
+	OverhoeksDeJakoba = 212,
+	OverhoeksDeEuropa = 213,
+	OverhoeksDeGriet = 214,
+	OverhoeksDeLoek = 215,
+	OverhoeksBoldTower = 216,
+	OverhoeksThisIsHolland = 217,
+	OverhoeksGrootLab = 218,
+	OverhoeksClinkNoord = 219,
+	OverhoeksPavilionGarden = 220,
+	OverhoeksTheGrid = 221,
+	OverhoeksBinnenDok = 222,
+	OverhoeksDeKade = 223,
+	OverhoeksNoordkaap = 224,
+	OverhoeksBadhuiskade = 225,
 };
 
 enum class Godot3DSquareKind : uint8_t {

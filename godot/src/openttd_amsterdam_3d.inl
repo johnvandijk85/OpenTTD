@@ -74,6 +74,18 @@ inline void AddDutchGable(MeshData &b, const Vector3 &origin, int rot, float x, 
 	}
 }
 
+// Whimsical horizontal shear along local X so Amsterdam's Damrak "Dancing Houses" lean playfully
+// while keeping their timber-piling base locked cleanly at pivot.y.
+inline void TiltRangeX(MeshData &b, size_t start_vert, const Vector3 &pivot, int rot, float lean_slope)
+{
+	if (std::abs(lean_slope) < 1e-4f) return;
+	const Vector3 axis_x = RotVecY(1.0f, 0.0f, 0.0f, rot);
+	for (size_t i = start_vert; i < b.verts.size(); i++) {
+		float dy = std::max(0.0f, b.verts[i].y - pivot.y);
+		b.verts[i] += axis_x * (dy * lean_slope);
+	}
+}
+
 // =============================================================================
 // Magere Brug (Skinny Bridge) iconic white double-leaf wooden drawbridge
 // =============================================================================
@@ -131,6 +143,8 @@ inline void AddMagereBrugSpan(MeshData &b, const Vector3 &p_start, const Vector3
 		AddClosedBeam(b, h0 + Vector3(0, -0.09f, 0), h1 + Vector3(0, -0.09f, 0), 0.030f, 0.028f, white_shade, 4.0f, 0.65f);
 	}
 }
+
+inline bool AddOverhoeksWaterfrontHouse(MeshData &b, const Godot3DTileData &td, const Vector3 &origin, int tx, int ty, int rot, bool is_diag);
 
 // =============================================================================
 // 6 Authentic Dutch Building Styles (100% facing arch_facing toward canal/street)
@@ -352,10 +366,165 @@ inline bool TryAddDutchHouse(MeshData &b, const Godot3DTileData &td, const Vecto
 		b.add_foliage_cluster(RPos(origin, rot, 0.33f, 0.06f, 0.30f), 0.075f, 0.065f, 0.075f, 6, leaf_c, 3.0f);
 		return true;
 	}
+
+	if (style == static_cast<uint8_t>(Godot3DArchStyle::DamrakDancingHouses)) {
+		// Iconic East-Damrak waterfront row ("De Dansende Huisjes aan het Damrak"):
+		// 3 ultra-narrow tall 17th-c merchant houses leaning playfully on timber piles straight out of the quay!
+		HouseDetail3D::DiagRotGuard dance_guard{ b, b.verts.size(), origin, is_diag, 1.0f };
+		static const Color kDamrakDance[8] = {
+			Color(0.58f, 0.17f, 0.14f), // Rich Dutch oxblood red
+			Color(0.36f, 0.21f, 0.14f), // Warm gingerbread brown
+			Color(0.12f, 0.28f, 0.18f), // Deep Amsterdam bottle green
+			Color(0.76f, 0.60f, 0.28f), // Warm mustard ochre
+			Color(0.64f, 0.28f, 0.16f), // Rich terracotta
+			Color(0.18f, 0.19f, 0.22f), // Dark charcoal-slate
+			Color(0.38f, 0.15f, 0.17f), // Deep burgundy-plum
+			Color(0.80f, 0.75f, 0.65f), // Warm sandstone cream
+		};
+		static const float kLeanPattern[8] = { -0.078f, 0.068f, -0.056f, 0.082f, -0.064f, 0.054f, -0.086f, 0.072f };
+		const Color quay_wood(0.28f, 0.19f, 0.12f);
+		const Color piling_wood(0.20f, 0.13f, 0.08f);
+		const Color shutter_green(0.10f, 0.26f, 0.16f);
+
+		// Continuous dark weathered timber waterfront quay & mooring piles along the +Z canal edge
+		RBox(b, origin, rot, 0.0f, 0.028f, 0.06f, 1.24f, 0.056f, 0.86f, quay_wood, 4.0f, 0.72f);
+		for (int pi = 0; pi < 5; pi++) {
+			float px = -0.48f + pi * 0.24f;
+			b.add_prism_cone(RPos(origin, rot, px, -0.02f, 0.44f), 0.026f, 0.022f, 0.15f, 6, piling_wood, 4.0f, 0.72f);
+		}
+
+		// Slightly wider row width (1.08) seals diagonal tile seams into one unbroken Amsterdam postcard facade!
+		const float total_w = 1.08f;
+		const float bay_w = total_w / 3.0f;
+		const float depth = 0.62f;
+		for (int i = 0; i < 3; i++) {
+			const uint32_t rh = HashTileCoord(tx * 11 + i, ty * 17 + i, td.house_style + 73U);
+			const int cidx = (tx * 3 + ty * 5 + i * 2) & 7;
+			const float cx = -total_w * 0.5f + bay_w * (static_cast<float>(i) + 0.5f);
+			const float bh = 0.76f + static_cast<float>((rh + i * 2) % 5) * 0.070f; // 0.76..1.04
+			const float bd = depth - static_cast<float>((rh >> 3) % 2) * 0.04f;
+			const float zf = 0.04f + bd * 0.5f;
+			const Color wc = kDamrakDance[cidx];
+			const Color rc = ((cidx + i) & 1) ? slate_roof : clay_roof;
+			const int gtype = static_cast<int>((tx + ty + i) % 4); // stepped(0), bell(1), neck(2), spout(3)
+			const float lean = kLeanPattern[(tx * 2 + ty * 3 + i * 3) & 7];
+
+			const size_t hv0 = b.verts.size();
+			// Low stone souterrain base on timber pilings
+			RBox(b, origin, rot, cx, 0.088f, 0.04f, bay_w - 0.008f, 0.076f, bd, stone_plinth, 7.0f, 0.0f);
+			// Tall ultra-narrow painted brick facade
+			RBox(b, origin, rot, cx, 0.126f + bh * 0.5f, 0.04f, bay_w - 0.008f, bh, bd, wc, 0.0f, 0.42f);
+			// 4-5 rows of crisp bright-white Dutch multi-pane sash windows
+			const int rows = (bh >= 0.90f) ? 5 : 4;
+			for (int r = 0; r < rows; r++) {
+				float wy = 0.22f + static_cast<float>(r) * (bh - 0.14f) / static_cast<float>(rows);
+				for (float wx : {-bay_w * 0.22f, bay_w * 0.22f}) {
+					RBox(b, origin, rot, cx + wx, wy, zf + 0.006f, bay_w * 0.28f, 0.098f, 0.014f, white_trim, 4.0f, 0.72f);
+					RBox(b, origin, rot, cx + wx, wy, zf + 0.011f, bay_w * 0.21f, 0.078f, 0.010f, glass_c, 6.0f, 0.20f);
+					if (r == 0 && ((cidx + i) & 1) == 0) {
+						// Classic dark-green wooden shutters on ground/parlor windows
+						RBox(b, origin, rot, cx + wx - bay_w * 0.16f, wy, zf + 0.009f, bay_w * 0.07f, 0.092f, 0.010f, shutter_green, 4.0f, 0.65f);
+						RBox(b, origin, rot, cx + wx + bay_w * 0.16f, wy, zf + 0.009f, bay_w * 0.07f, 0.092f, 0.010f, shutter_green, 4.0f, 0.65f);
+					}
+				}
+			}
+			// Warm front entrance door & small waterfront window
+			RBox(b, origin, rot, cx, 0.155f, zf + 0.009f, bay_w * 0.30f, 0.11f, 0.014f, shutter_green, 4.0f, 0.72f);
+			// Steep dark pitched tile roof + iconic stepped/bell/neck/spout gable + hoisting beam
+			RRoof(b, origin, rot, cx, 0.126f + bh, 0.04f, bay_w - 0.008f, bd + 0.02f, 0.19f, false, rc, 2.0f, 0.35f, &wc, 0.0f, 0.42f);
+			AddDutchGable(b, origin, rot, cx, 0.126f + bh, zf, bay_w - 0.006f, 0.22f, gtype, wc, white_trim, rc, true);
+			// Whimsical real-world timber-pile lean!
+			TiltRangeX(b, hv0, origin + Vector3(0.0f, 0.056f, 0.0f), rot, lean);
+		}
+		return true;
+	}
+
+	if (style == static_cast<uint8_t>(Godot3DArchStyle::DamrakBoulevard)) {
+		// West Damrak Grand Boulevard (Damrak 6-98): 19th-c Dutch Neo-Renaissance & Eclectic commercial townhouses
+		// featuring golden-lit ground-floor shopfronts, colorful striped awnings, bay windows, mansards & gables!
+		HouseDetail3D::DiagRotGuard blvd_guard{ b, b.verts.size(), origin, is_diag, 1.0f };
+		static const Color kBlvdWall[5] = {
+			Color(0.58f, 0.22f, 0.16f), // Warm Neo-Renaissance red brick
+			Color(0.86f, 0.82f, 0.72f), // Cream Dutch sandstone
+			Color(0.72f, 0.56f, 0.34f), // Golden-ochre Jugendstil brick
+			Color(0.40f, 0.18f, 0.15f), // Dark burgundy-brown brick
+			Color(0.88f, 0.85f, 0.78f), // Pale limestone facade
+		};
+		static const Color kAwnings[4] = {
+			Color(0.80f, 0.18f, 0.16f), // Crimson cafe awning
+			Color(0.14f, 0.38f, 0.24f), // Bottle green awning
+			Color(0.16f, 0.34f, 0.62f), // Royal navy awning
+			Color(0.86f, 0.64f, 0.18f), // Golden ochre awning
+		};
+		const Color sandstone_trim(0.90f, 0.86f, 0.76f);
+		const Color shop_glow(1.0f, 0.88f, 0.58f);
+		const Color brass_dark(0.24f, 0.20f, 0.14f);
+		const Color copper_c(0.28f, 0.62f, 0.50f);
+
+		// Wide pale sandstone boulevard pavement base
+		RBox(b, origin, rot, 0.0f, 0.025f, 0.0f, 1.16f, 0.05f, 0.84f, Color(0.62f, 0.59f, 0.55f), 7.0f, 0.0f);
+
+		const float total_w = 1.06f;
+		const float bay_w = 0.53f;
+		const float depth = 0.64f;
+		const float zf = depth * 0.5f;
+		for (int i = 0; i < 2; i++) {
+			const uint32_t rh = HashTileCoord(tx * 7 + i, ty * 13 + i, td.house_style + 41U);
+			const float cx = -total_w * 0.5f + bay_w * (static_cast<float>(i) + 0.5f);
+			const float bh = 0.82f + static_cast<float>((rh + i) % 5) * 0.075f; // 0.82..1.12
+			const Color wc = kBlvdWall[(tx * 2 + ty * 3 + i) % 5];
+			const Color awn_c = kAwnings[(tx + ty * 2 + i) & 3];
+
+			// Ground-floor illuminated shopfront & cafe terrace base
+			RBox(b, origin, rot, cx, 0.16f, 0.0f, bay_w - 0.008f, 0.22f, depth, brass_dark, 5.0f, 0.25f);
+			RBox(b, origin, rot, cx, 0.155f, zf + 0.006f, bay_w * 0.82f, 0.17f, 0.014f, shop_glow, 6.0f, 0.78f);
+			// Vertical shop pilasters
+			RBox(b, origin, rot, cx - bay_w * 0.44f, 0.16f, zf + 0.010f, 0.032f, 0.22f, 0.022f, sandstone_trim, 7.0f, 0.0f);
+			RBox(b, origin, rot, cx + bay_w * 0.44f, 0.16f, zf + 0.010f, 0.032f, 0.22f, 0.022f, sandstone_trim, 7.0f, 0.0f);
+			// Projecting colorful striped street awning
+			RRoof(b, origin, rot, cx, 0.25f, zf + 0.068f, bay_w * 0.90f, 0.14f, 0.048f, true, awn_c, 4.0f, 0.65f, &white_trim, 4.0f, 0.65f);
+			RBox(b, origin, rot, cx, 0.238f, zf + 0.132f, bay_w * 0.90f, 0.026f, 0.012f, white_trim, 4.0f, 0.65f);
+
+			// Upper 19th-century masonry stories + sandstone horizontal stringcourses (speklagen)
+			const float upper_h = bh - 0.22f;
+			RBox(b, origin, rot, cx, 0.27f + upper_h * 0.5f, 0.0f, bay_w - 0.008f, upper_h, depth, wc, 0.0f, 0.42f);
+			for (int band = 0; band < 3; band++) {
+				float by = 0.28f + static_cast<float>(band) * (upper_h * 0.48f);
+				RBox(b, origin, rot, cx, by, 0.0f, bay_w + 0.004f, 0.032f, depth + 0.018f, sandstone_trim, 7.0f, 0.0f);
+			}
+			// 3 upper rows of tall white-framed Dutch boulevard windows
+			for (int r = 0; r < 3; r++) {
+				float wy = 0.38f + static_cast<float>(r) * (upper_h - 0.12f) / 3.0f;
+				for (float wx : {-bay_w * 0.24f, bay_w * 0.24f}) {
+					RBox(b, origin, rot, cx + wx, wy, zf + 0.006f, bay_w * 0.28f, 0.11f, 0.014f, sandstone_trim, 7.0f, 0.0f);
+					RBox(b, origin, rot, cx + wx, wy, zf + 0.011f, bay_w * 0.21f, 0.088f, 0.010f, glass_c, 6.0f, 0.22f);
+				}
+			}
+			// Projecting bay window (erker) or wrought-iron balcony on alternating bays
+			if (((rh + i) & 1) == 0) {
+				RBox(b, origin, rot, cx, 0.40f, zf + 0.038f, bay_w * 0.48f, 0.20f, 0.075f, sandstone_trim, 7.0f, 0.0f);
+				RBox(b, origin, rot, cx, 0.41f, zf + 0.078f, bay_w * 0.36f, 0.12f, 0.010f, glass_c, 6.0f, 0.24f);
+			} else {
+				RBox(b, origin, rot, cx, 0.33f, zf + 0.042f, bay_w * 0.72f, 0.022f, 0.085f, sandstone_trim, 7.0f, 0.0f);
+				RBox(b, origin, rot, cx, 0.365f, zf + 0.080f, bay_w * 0.72f, 0.048f, 0.014f, Color(0.14f, 0.16f, 0.18f), 5.0f, 0.80f);
+			}
+			// Steep slate mansard roof + dormer + ornate Neo-Renaissance gable
+			RRoof(b, origin, rot, cx, 0.27f + upper_h, 0.0f, bay_w, depth + 0.02f, 0.22f, true, slate_roof, 2.0f, 0.42f, &wc, 0.0f, 0.42f);
+			AddDutchGable(b, origin, rot, cx, 0.27f + upper_h, zf, bay_w - 0.01f, 0.22f, (rh >> 3) % 3, wc, sandstone_trim, slate_roof, false);
+			if ((rh % 5u) == 0u) {
+				b.add_prism_cone(RPos(origin, rot, cx, 0.49f + upper_h, zf - 0.04f), 0.055f, 0.010f, 0.20f, 8, copper_c, 5.0f, 0.55f);
+			}
+		}
+		return true;
+	}
+	if (style == static_cast<uint8_t>(Godot3DArchStyle::OverhoeksWaterfront)) {
+		return AddOverhoeksWaterfrontHouse(b, td, origin, tx, ty, rot, is_diag);
+	}
 	return false;
 }
 
 #include "openttd_amsterdam_100_ext.inl"
+#include "openttd_overhoeks_3d.inl"
 
 // =============================================================================
 // 20 Bespoke 3D Amsterdam Landmarks
@@ -620,20 +789,29 @@ inline bool TryAddLandmark(MeshData &b, const Godot3DTileData &td, const Vector3
 		case Godot3DLandmarkKind::AdamTower: { // 1x1 ribbed tower w/ cantilevered observation crown & red swing!
 			RBox(b, c1x1, rot, 0.0f, 0.03f, 0.0f, 0.94f, 0.06f, 0.94f, Color(0.58f, 0.59f, 0.61f), 5.0f, 0.1f);
 			RBox(b, c1x1, rot, 0.0f, 0.92f, 0.0f, 0.56f, 1.72f, 0.44f, Color(0.84f, 0.85f, 0.86f), 5.0f, 0.14f);
-			RBox(b, c1x1, rot, 0.0f, 0.92f, 0.228f, 0.44f, 1.56f, 0.016f, glass_blue, 6.0f, 0.22f);
-			// Cantilevered dramatic white observation crown + red Over-the-Edge swing
+			for (int f = 0; f < 4; f++) {
+				const float dist = (f & 1) ? 0.288f : 0.228f;
+				const float gw = (f & 1) ? 0.34f : 0.44f;
+				RBox(b, c1x1, f, 0.0f, 0.92f, dist, gw, 1.56f, 0.016f, glass_blue, 6.0f, 0.24f);
+				for (float rx : {-gw * 0.52f, gw * 0.52f}) {
+					RBox(b, c1x1, f, rx, 0.92f, dist + 0.006f, 0.032f, 1.68f, 0.024f, white_c, 5.0f, 0.78f);
+				}
+			}
+			// Cantilevered dramatic white observation crown + panoramic glowing glass + red Over-the-Edge swing
 			RBox(b, c1x1, rot, 0.0f, 1.88f, 0.04f, 0.72f, 0.22f, 0.60f, white_c, 5.0f, 0.12f);
-			RBox(b, c1x1, rot, 0.0f, 1.84f, 0.346f, 0.62f, 0.10f, 0.016f, glass_blue, 6.0f, 0.22f);
+			RBox(b, c1x1, rot, 0.0f, 1.85f, 0.04f, 0.74f, 0.10f, 0.62f, Color(0.28f, 0.56f, 0.78f), 6.0f, 0.32f);
 			RBox(b, c1x1, rot, 0.0f, 2.10f, 0.26f, 0.24f, 0.18f, 0.04f, Color(0.88f, 0.20f, 0.18f), 5.0f, 0.80f);
-			b.add_prism_cone(c1x1 + Vector3(0, 1.99f, 0), 0.025f, 0.008f, 0.42f, 6, iron_c, 5.0f, 0.85f);
+			b.add_prism_cone(c1x1 + Vector3(0, 1.99f, 0.0f), 0.025f, 0.008f, 0.42f, 6, iron_c, 5.0f, 0.85f);
 			return true;
 		}
-		case Godot3DLandmarkKind::EyeFilmMuseum: { // 2x1 bright-white faceted geometric wedge overlooking the IJ
-			RBox(b, c2x1, rot, 0.0f, 0.03f, 0.0f, 1.92f, 0.06f, 0.94f, Color(0.62f, 0.64f, 0.66f), 5.0f, 0.1f);
-			RBox(b, c2x1, rot, -0.10f, 0.26f, 0.0f, 1.48f, 0.40f, 0.56f, white_c, 5.0f, 0.12f);
-			// Sweeping angled white faceted cantilever wedge
-			b.add_prism_cone(RPos(c2x1, rot, 0.18f, 0.22f, 0.02f), 0.62f, 0.18f, 0.48f, 4, white_c, 5.0f, 0.10f, kPi * 0.15f);
-			RBox(b, c2x1, rot, 0.34f, 0.18f, 0.26f, 0.58f, 0.24f, 0.04f, glass_blue, 6.0f, 0.24f);
+		case Godot3DLandmarkKind::EyeFilmMuseum: { // 2x1 bright-white faceted geometric wedge overlooking Het IJ
+			RBox(b, c2x1, rot, 0.0f, 0.03f, 0.0f, 1.92f, 0.06f, 0.94f, Color(0.46f, 0.48f, 0.52f), 7.0f, 0.0f);
+			RBox(b, c2x1, rot, -0.08f, 0.28f, 0.0f, 1.54f, 0.42f, 0.58f, white_c, 5.0f, 0.16f);
+			// Sweeping bright-white faceted aluminum cantilever wings + panoramic IJ foyer glazing
+			b.add_prism_cone(RPos(c2x1, rot, 0.22f, 0.24f, 0.02f), 0.64f, 0.16f, 0.52f, 4, white_c, 5.0f, 0.14f, kPi * 0.15f);
+			b.add_prism_cone(RPos(c2x1, rot, -0.34f, 0.18f, -0.04f), 0.48f, 0.14f, 0.36f, 4, Color(0.90f, 0.91f, 0.93f), 5.0f, 0.14f, -kPi * 0.18f);
+			RBox(b, c2x1, rot, 0.34f, 0.19f, 0.28f, 0.62f, 0.24f, 0.04f, glass_blue, 6.0f, 0.28f);
+			RBox(b, c2x1, rot, -0.24f, 0.19f, -0.29f, 0.58f, 0.22f, 0.04f, glass_blue, 6.0f, 0.28f);
 			return true;
 		}
 		case Godot3DLandmarkKind::NemoMuseum: { // 2x1 Renzo Piano inclined verdigris-copper ship hull
@@ -1667,9 +1845,150 @@ inline bool TryAddLandmark(MeshData &b, const Godot3DTileData &td, const Vector3
 			}
 			return true;
 		}
+		case Godot3DLandmarkKind::GebouwDeUtrecht: { // 2x2 Damrak 28-30: Staal & Kropholler 1905 Jugendstil cream-sandstone & emerald-brick landmark!
+			const Color emerald_glaze(0.10f, 0.34f, 0.25f);
+			const Color terra_roof(0.60f, 0.24f, 0.16f);
+			const Color shop_glow(1.0f, 0.88f, 0.56f);
+			RBox(b, c2x2, rot, 0.0f, 0.03f, 0.0f, 1.94f, 0.06f, 1.94f, Color(0.58f, 0.55f, 0.50f), 7.0f, 0.0f);
+			// Warm cream sandstone Art Nouveau massing + dark emerald-green glazed masonry spandrels
+			RBox(b, c2x2, rot, 0.0f, 0.68f, 0.0f, 1.82f, 1.24f, 1.82f, pale_stone, 7.0f, 0.0f);
+			// Wrap illuminated arched ground-floor shopfront arcade & emerald belt course around all 4 street sides!
+			for (int f = 0; f < 4; f++) {
+				RBox(b, c2x2, f, 0.0f, 0.19f, 0.918f, 1.56f, 0.24f, 0.022f, shop_glow, 6.0f, 0.80f);
+				RBox(b, c2x2, f, 0.0f, 0.31f, 0.924f, 1.86f, 0.06f, 0.045f, emerald_glaze, 6.0f, 0.34f);
+				// Rhythmic vertical sandstone bay ribs & emerald spandrel bands across every facade
+				for (int i = -2; i <= 2; i++) {
+					float rx = static_cast<float>(i) * 0.36f;
+					RBox(b, c2x2, f, rx, 0.78f, 0.918f, 0.11f, 0.92f, 0.055f, sandstone, 7.0f, 0.0f);
+					if (i < 2) {
+						for (int fy = 0; fy < 3; fy++) {
+							float wy = 0.48f + fy * 0.26f;
+							RBox(b, c2x2, f, rx + 0.18f, wy, 0.916f, 0.22f, 0.18f, 0.022f, glass_blue, 6.0f, 0.26f);
+							RBox(b, c2x2, f, rx + 0.18f, wy - 0.105f, 0.920f, 0.23f, 0.042f, 0.024f, emerald_glaze, 6.0f, 0.36f);
+						}
+					}
+				}
+			}
+			// Steep terracotta-tiled Art Nouveau mansard roof + sculpted gables on both East and South street faces
+			RRoof(b, c2x2, rot, 0.0f, 1.30f, 0.0f, 1.86f, 1.86f, 0.34f, true, terra_roof, 2.0f, 0.36f, &sandstone, 7.0f, 0.0f);
+			AddDutchGable(b, c2x2, rot, -0.36f, 1.30f, 0.91f, 0.62f, 0.28f, 0, pale_stone, emerald_glaze, terra_roof, false);
+			AddDutchGable(b, c2x2, 0, 0.36f, 1.30f, 0.91f, 0.62f, 0.28f, 0, pale_stone, emerald_glaze, terra_roof, false);
+			// Signature tall Jugendstil verdigris-copper corner spire turret (y ≈ 2.40!)
+			RBox(b, c2x2, rot, 0.74f, 0.88f, 0.74f, 0.40f, 1.64f, 0.40f, sandstone, 7.0f, 0.0f);
+			b.add_prism_cone(RPos(c2x2, rot, 0.74f, 1.70f, 0.74f), 0.26f, 0.18f, 0.24f, 8, copper_green, 5.0f, 0.55f);
+			b.add_prism_cone(RPos(c2x2, rot, 0.74f, 1.94f, 0.74f), 0.20f, 0.016f, 0.46f, 8, copper_green, 5.0f, 0.55f);
+			b.add_prism_cone(RPos(c2x2, rot, 0.74f, 2.40f, 0.74f), 0.022f, 0.008f, 0.12f, 6, gold, 5.0f, 0.85f);
+			return true;
+		}
+		case Godot3DLandmarkKind::DamrakBeurspassageCA: { // 2x3 Damrak 70 C&A / Beurspassage (world-aligned, detailed +X East & +Z/-Z side facades!)
+			const Color bronze_dark(0.28f, 0.24f, 0.18f);
+			const Color shop_glow(1.0f, 0.88f, 0.56f);
+			// Full stone plinth (1.94 E-W x 2.94 N-S)
+			RBox(b, c2x3, 0, 0.0f, 0.03f, 0.0f, 1.94f, 0.06f, 2.94f, Color(0.58f, 0.56f, 0.52f), 7.0f, 0.0f);
+			// Monumental cream-limestone early-20th-c department store block
+			RBox(b, c2x3, 0, 0.0f, 0.65f, 0.0f, 1.84f, 1.18f, 2.84f, travertine, 7.0f, 0.0f);
+			// Double-height illuminated golden display arcade on +X (Damrak / Beurspassage) & +Z/-Z side streets
+			RBox(b, c2x3, 0, 0.928f, 0.22f, 0.0f, 0.024f, 0.30f, 2.58f, shop_glow, 6.0f, 0.82f);
+			RBox(b, c2x3, 0, 0.938f, 0.38f, 0.0f, 0.065f, 0.055f, 2.88f, bronze_dark, 5.0f, 0.68f);
+			for (float sz : {-1.428f, 1.428f}) {
+				RBox(b, c2x3, 0, 0.0f, 0.22f, sz, 1.62f, 0.30f, 0.024f, shop_glow, 6.0f, 0.82f);
+				RBox(b, c2x3, 0, 0.0f, 0.38f, sz, 1.88f, 0.055f, 0.065f, bronze_dark, 5.0f, 0.68f);
+				for (int ix = -2; ix <= 2; ix++) {
+					float px = static_cast<float>(ix) * 0.40f;
+					RBox(b, c2x3, 0, px, 0.80f, sz, 0.10f, 0.82f, 0.052f, sandstone, 7.0f, 0.0f);
+					if (ix < 2) {
+						for (int fy = 0; fy < 3; fy++) {
+							RBox(b, c2x3, 0, px + 0.20f, 0.56f + fy * 0.24f, sz, 0.26f, 0.16f, 0.022f, glass_blue, 6.0f, 0.26f);
+						}
+					}
+				}
+			}
+			// Grand central arched Beurspassage shopping portal
+			RBox(b, c2x3, 0, 0.946f, 0.32f, 0.0f, 0.08f, 0.50f, 0.68f, sandstone, 7.0f, 0.0f);
+			RBox(b, c2x3, 0, 0.958f, 0.28f, 0.0f, 0.06f, 0.40f, 0.48f, Color(1.0f, 0.84f, 0.42f), 6.0f, 0.90f);
+			// 7 monumental full-height limestone pilasters & dark bronze window bays across 5 floors
+			for (int i = -3; i <= 3; i++) {
+				float pz = static_cast<float>(i) * 0.42f;
+				RBox(b, c2x3, 0, 0.934f, 0.80f, pz, 0.052f, 0.82f, 0.11f, sandstone, 7.0f, 0.0f);
+				if (i < 3) {
+					for (int fy = 0; fy < 3; fy++) {
+						float wy = 0.56f + fy * 0.24f;
+						RBox(b, c2x3, 0, 0.926f, wy, pz + 0.21f, 0.022f, 0.16f, 0.28f, glass_blue, 6.0f, 0.26f);
+					}
+				}
+			}
+			// Deep bronze horizontal cornice + steep slate mansard roof + 5 East dormers + glazed skylight crown
+			RBox(b, c2x3, 0, 0.0f, 1.24f, 0.0f, 1.90f, 0.06f, 2.90f, bronze_dark, 5.0f, 0.66f);
+			RRoof(b, c2x3, 0, 0.0f, 1.27f, 0.0f, 1.84f, 2.84f, 0.34f, false, slate, 2.0f, 0.45f, &sandstone, 7.0f, 0.0f);
+			for (int di = -2; di <= 2; di++) {
+				RBox(b, c2x3, 0, 0.72f, 1.40f, static_cast<float>(di) * 0.52f, 0.18f, 0.18f, 0.20f, sandstone, 7.0f, 0.0f);
+				RBox(b, c2x3, 0, 0.815f, 1.40f, static_cast<float>(di) * 0.52f, 0.10f, 0.12f, 0.02f, glass_blue, 6.0f, 0.24f);
+			}
+			RBox(b, c2x3, 0, 0.0f, 1.56f, 0.0f, 0.68f, 0.12f, 1.68f, Color(0.50f, 0.76f, 0.90f), 6.0f, 0.34f);
+			return true;
+		}
+		case Godot3DLandmarkKind::DamrakGrandArcade: { // 2x2 Damrak 74-80 Beaux-Arts commercial palace + copper dome overlooking Beursplein!
+			const Color shop_glow(1.0f, 0.88f, 0.56f);
+			const Color awning_red(0.80f, 0.18f, 0.16f);
+			RBox(b, c2x2, rot, 0.0f, 0.03f, 0.0f, 1.94f, 0.06f, 1.94f, Color(0.60f, 0.58f, 0.54f), 7.0f, 0.0f);
+			RBox(b, c2x2, rot, 0.0f, 0.59f, 0.0f, 1.80f, 1.06f, 1.80f, brick_red, 0.0f, 0.42f);
+			// Cream sandstone ground-floor arcade & horizontal banding on all 4 facades
+			RBox(b, c2x2, rot, 0.0f, 0.20f, 0.0f, 1.84f, 0.28f, 1.84f, pale_stone, 7.0f, 0.0f);
+			for (int f = 0; f < 4; f++) {
+				RBox(b, c2x2, f, 0.0f, 0.19f, 0.928f, 1.56f, 0.20f, 0.020f, shop_glow, 6.0f, 0.80f);
+				RRoof(b, c2x2, f, 0.0f, 0.30f, 0.99f, 1.72f, 0.16f, 0.055f, true, awning_red, 4.0f, 0.65f, &white_c, 4.0f, 0.65f);
+				// Wrought-iron balconies & crisp sandstone window frames
+				RBox(b, c2x2, f, 0.0f, 0.42f, 0.945f, 1.66f, 0.03f, 0.09f, pale_stone, 7.0f, 0.0f);
+				RBox(b, c2x2, f, 0.0f, 0.46f, 0.985f, 1.66f, 0.055f, 0.016f, iron_c, 5.0f, 0.82f);
+				for (int ix = -2; ix <= 2; ix++) {
+					for (int iy = 0; iy < 3; iy++) {
+						RBox(b, c2x2, f, ix * 0.34f, 0.56f + iy * 0.21f, 0.908f, 0.19f, 0.14f, 0.020f, glass_blue, 6.0f, 0.24f);
+					}
+				}
+			}
+			// Steep slate mansard roof + central pediment + gilded copper corner cupola dome (y ≈ 1.82!)
+			RRoof(b, c2x2, rot, 0.0f, 1.12f, 0.0f, 1.84f, 1.84f, 0.30f, true, slate, 2.0f, 0.45f, &pale_stone, 7.0f, 0.0f);
+			RRoof(b, c2x2, rot, 0.0f, 1.14f, 0.84f, 0.82f, 0.22f, 0.24f, false, pale_stone, 7.0f, 0.0f);
+			b.add_prism_cone(RPos(c2x2, rot, -0.72f, 1.12f, 0.72f), 0.26f, 0.22f, 0.28f, 12, pale_stone, 7.0f, 0.0f);
+			b.add_sphere_tank(RPos(c2x2, rot, -0.72f, 1.40f, 0.72f), 0.24f, 0.26f, 0.24f, 12, copper_green, 5.0f, 0.55f);
+			b.add_prism_cone(RPos(c2x2, rot, -0.72f, 1.66f, 0.72f), 0.024f, 0.008f, 0.14f, 6, gold, 5.0f, 0.85f);
+			return true;
+		}
+		case Godot3DLandmarkKind::DamrakNorthHotelBlock: { // 2x2 Damrak 18-26: Neo-Renaissance red-brick hotel & cafe block facing the Damrak piers!
+			const Color shop_glow(1.0f, 0.88f, 0.56f);
+			const Color awning_green(0.14f, 0.38f, 0.24f);
+			RBox(b, c2x2, rot, 0.0f, 0.03f, 0.0f, 1.94f, 0.06f, 1.94f, Color(0.58f, 0.56f, 0.52f), 7.0f, 0.0f);
+			RBox(b, c2x2, rot, 0.0f, 0.60f, 0.0f, 1.82f, 1.08f, 1.82f, brick_red, 0.0f, 0.42f);
+			// Crisp white sandstone horizontal banding (speklagen)
+			for (float sy : {0.32f, 0.56f, 0.80f, 1.08f}) {
+				RBox(b, c2x2, rot, 0.0f, sy, 0.0f, 1.86f, 0.042f, 1.86f, pale_stone, 7.0f, 0.0f);
+			}
+			// Wrap illuminated cafe storefronts, striped bottle-green awnings & bay windows around all street faces
+			for (int f = 0; f < 4; f++) {
+				RBox(b, c2x2, f, 0.0f, 0.19f, 0.918f, 1.62f, 0.22f, 0.022f, shop_glow, 6.0f, 0.80f);
+				RRoof(b, c2x2, f, 0.0f, 0.30f, 0.985f, 1.72f, 0.15f, 0.052f, true, awning_green, 4.0f, 0.65f, &white_c, 4.0f, 0.65f);
+				for (float bx : {-0.48f, 0.48f}) {
+					RBox(b, c2x2, f, bx, 0.66f, 0.955f, 0.36f, 0.46f, 0.09f, pale_stone, 7.0f, 0.0f);
+					RBox(b, c2x2, f, bx, 0.67f, 1.005f, 0.24f, 0.32f, 0.014f, glass_blue, 6.0f, 0.24f);
+				}
+			}
+			// Twin Neo-Renaissance stepped gables on East (+X) facing the Damrak canal piers
+			for (float bx : {-0.48f, 0.48f}) {
+				AddDutchGable(b, c2x2, rot, bx, 1.14f, 0.91f, 0.68f, 0.32f, 0, brick_red, pale_stone, slate, true);
+			}
+			RRoof(b, c2x2, rot, 0.0f, 1.14f, 0.0f, 1.86f, 1.86f, 0.28f, true, slate, 2.0f, 0.45f, &brick_red, 0.0f, 0.42f);
+			// Slender copper corner clock turret facing the Damrak canal
+			RBox(b, c2x2, rot, 0.78f, 0.92f, 0.78f, 0.30f, 0.44f, 0.30f, pale_stone, 7.0f, 0.0f);
+			RBox(b, c2x2, rot, 0.78f, 1.24f, 0.935f, 0.14f, 0.14f, 0.02f, gold, 5.0f, 0.85f);
+			b.add_prism_cone(RPos(c2x2, rot, 0.78f, 1.14f, 0.78f), 0.19f, 0.018f, 0.56f, 8, copper_green, 5.0f, 0.55f);
+			return true;
+		}
 		default:
 			if (td.landmark_id >= 106 && td.landmark_id <= 205) {
 				return TryAddExtendedAmsterdam100(b, td, tile_center, rot);
+			}
+			if (td.landmark_id >= 210 && td.landmark_id <= 225) {
+				return TryAddOverhoeksLandmark(b, td, tile_center, rot);
 			}
 			break;
 	}
@@ -2205,13 +2524,39 @@ inline void AddSquareTile(MeshData &b, MeshData &terrain, const Godot3DTileData 
 				else AddSquareLantern(b, origin + Vector3(0.26f, 0.0f, 0.24f), false);
 				break;
 			case Godot3DSquareKind::Rokin:
-			case Godot3DSquareKind::Damrak:
 				if ((h % 3u) == 0u) AddSquareTreePlanter(b, origin + Vector3(-0.22f, 0.0f, -0.20f), false, true);
 				else if ((h % 3u) == 1u) AddSquareLantern(b, origin + Vector3(0.26f, 0.0f, 0.24f), false);
 				else if ((h % 5u) == 0u) AddCafeUmbrella(b, origin + Vector3(-0.18f, 0.0f, 0.18f), ((h & 1u) == 0) ? Color(0.78f, 0.20f, 0.16f) : Color(0.94f, 0.91f, 0.84f));
 				else AddSquareBench(b, origin + Vector3(0.18f, 0.0f, -0.22f), (h & 1u) == 0);
 				AddBollard(b, origin + Vector3(-0.38f, 0.0f, -0.36f));
 				break;
+			case Godot3DSquareKind::Damrak: {
+				// East waterfront canal-cruise piers & moored glass-topped Amsterdam rondvaartboten!
+				const int east_edge_x = 543 - ((ty - 481) * 6) / 9;
+				if (ty >= 481 && ty <= 490 && tx >= east_edge_x) {
+					const Color pier_wood(0.42f, 0.28f, 0.16f);
+					const Color brass_c(0.80f, 0.64f, 0.24f);
+					b.add_box(origin + Vector3(0.12f, 0.022f, 0.0f), Vector3(0.72f, 0.044f, 0.92f), pier_wood, 4.0f, 0.72f);
+					b.add_prism_cone(origin + Vector3(0.40f, 0.044f, -0.34f), 0.024f, 0.020f, 0.10f, 6, brass_c, 5.0f, 0.85f);
+					b.add_prism_cone(origin + Vector3(0.40f, 0.044f,  0.34f), 0.024f, 0.020f, 0.10f, 6, brass_c, 5.0f, 0.85f);
+					if ((ty % 3) == 1) {
+						// Classic Amsterdam glass-roofed canal tour boat (rondvaartboot) moored right beside the quay!
+						const Color hull_c = ((ty & 1) == 0) ? Color(0.14f, 0.26f, 0.48f) : Color(0.68f, 0.16f, 0.14f);
+						b.add_box(origin + Vector3(0.56f, 0.015f, 0.0f), Vector3(0.28f, 0.07f, 0.86f), hull_c, 5.0f, 0.35f);
+						b.add_box(origin + Vector3(0.56f, 0.068f, 0.0f), Vector3(0.24f, 0.055f, 0.70f), Color(1.0f, 0.90f, 0.62f), 6.0f, 0.82f);
+						b.add_box(origin + Vector3(0.56f, 0.112f, 0.0f), Vector3(0.25f, 0.036f, 0.72f), Color(0.56f, 0.80f, 0.94f), 6.0f, 0.36f);
+					} else if ((ty % 3) == 0) {
+						AddMarketStall(b, origin + Vector3(0.06f, 0.044f, 0.0f), Color(0.12f, 0.34f, 0.22f), false);
+					}
+					break;
+				}
+				if ((h % 3u) == 0u) AddSquareTreePlanter(b, origin + Vector3(-0.22f, 0.0f, -0.20f), false, true);
+				else if ((h % 3u) == 1u) AddSquareLantern(b, origin + Vector3(0.26f, 0.0f, 0.24f), false);
+				else if ((h % 5u) == 0u) AddCafeUmbrella(b, origin + Vector3(-0.18f, 0.0f, 0.18f), ((h & 1u) == 0) ? Color(0.78f, 0.20f, 0.16f) : Color(0.94f, 0.91f, 0.84f));
+				else AddSquareBench(b, origin + Vector3(0.18f, 0.0f, -0.22f), (h & 1u) == 0);
+				AddBollard(b, origin + Vector3(-0.38f, 0.0f, -0.36f));
+				break;
+			}
 			case Godot3DSquareKind::Oudekerksplein:
 			case Godot3DSquareKind::Muntplein:
 			case Godot3DSquareKind::Begijnhof:

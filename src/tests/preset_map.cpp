@@ -192,6 +192,60 @@ TEST_CASE("PresetMapOverlay tile metadata and district fallback round-trip")
 	ov.SetTileMeta(cedar, PresetTileMeta{4, 205, 0x80});
 	CHECK(ov.GetTileMeta(cedar).landmark_id == 205);
 
+	/* Damrak street architecture styles (7=Dancing Houses, 8=Boulevard) and hero landmarks (206..209). */
+	TileIndex dance{484u * 1024u + 546u};
+	ov.SetTileMeta(dance, PresetTileMeta{7, 0, 0x85});
+	PresetTileMeta dance_got = ov.GetTileMeta(dance);
+	CHECK(dance_got.arch_style == 7);
+	CHECK(dance_got.arch_facing == 0x85);
+
+	TileIndex blvd{490u * 1024u + 528u};
+	ov.SetTileMeta(blvd, PresetTileMeta{8, 0, 0x87});
+	PresetTileMeta blvd_got = ov.GetTileMeta(blvd);
+	CHECK(blvd_got.arch_style == 8);
+	CHECK(blvd_got.arch_facing == 0x87);
+
+	TileIndex utrecht{485u * 1024u + 531u};
+	ov.SetTileMeta(utrecht, PresetTileMeta{8, 206, 0x83});
+	CHECK(ov.GetTileMeta(utrecht).landmark_id == 206);
+
+	TileIndex ca_pass{493u * 1024u + 523u};
+	ov.SetTileMeta(ca_pass, PresetTileMeta{8, 207, 0x80});
+	CHECK(ov.GetTileMeta(ca_pass).landmark_id == 207);
+
+	TileIndex arcade{499u * 1024u + 521u};
+	ov.SetTileMeta(arcade, PresetTileMeta{8, 208, 0x83});
+	CHECK(ov.GetTileMeta(arcade).landmark_id == 208);
+
+	TileIndex hotel_blk{481u * 1024u + 535u};
+	ov.SetTileMeta(hotel_blk, PresetTileMeta{8, 209, 0x83});
+	CHECK(ov.GetTileMeta(hotel_blk).landmark_id == 209);
+
+	/* Overhoeks waterfront style (9) and landmarks (210..225). */
+	TileIndex oh_fill{405u * 1024u + 556u};
+	ov.SetTileMeta(oh_fill, PresetTileMeta{9, 0, 0x80});
+	CHECK(ov.GetTileMeta(oh_fill).arch_style == 9);
+
+	TileIndex ytow{413u * 1024u + 572u};
+	ov.SetTileMeta(ytow, PresetTileMeta{9, 210, 0x80});
+	CHECK(ov.GetTileMeta(ytow).landmark_id == 210);
+
+	TileIndex bold{396u * 1024u + 551u};
+	ov.SetTileMeta(bold, PresetTileMeta{9, 216, 0x80});
+	CHECK(ov.GetTileMeta(bold).landmark_id == 216);
+
+	TileIndex tih{420u * 1024u + 557u};
+	ov.SetTileMeta(tih, PresetTileMeta{9, 217, 0x80});
+	CHECK(ov.GetTileMeta(tih).landmark_id == 217);
+
+	TileIndex alab{412u * 1024u + 564u};
+	ov.SetTileMeta(alab, PresetTileMeta{9, 218, 0x80});
+	CHECK(ov.GetTileMeta(alab).landmark_id == 218);
+
+	TileIndex badh{404u * 1024u + 569u};
+	ov.SetTileMeta(badh, PresetTileMeta{9, 225, 0x80});
+	CHECK(ov.GetTileMeta(badh).landmark_id == 225);
+
 	ov.Reset();
 	CHECK(!ov.IsActive());
 }
